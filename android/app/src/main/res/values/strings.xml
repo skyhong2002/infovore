@@ -4,8 +4,11 @@
     <!-- Header and first-run steps -->
     <string name="header_version">版本 %1$s</string>
     <string name="setup_title">開始使用</string>
-    <string name="setup_next_connection">填寫連線設定</string>
-    <string name="setup_next_permissions">授權 Health Connect</string>
+    <string name="setup_view_health_status">查看 Health Connect 狀態</string>
+    <string name="setup_permission_independent">可先授權，再儲存連線設定。\nGarmin Connect 也要開啟 Health Connect。</string>
+    <string name="setup_permission_no_change">這次沒有新增權限。可到設定授權。</string>
+    <string name="setup_permission_no_change_independent">沒有新增權限。仍可先授權，再儲存連線設定。</string>
+    <string name="setup_sync_requirements">完整同步需要已儲存的有效連線設定，以及所有必要讀取權限。</string>
     <string name="footer_privacy">token 加密存在本機，不會備份。\n健康資料與位置只會傳到你的伺服器，不會公開。</string>
 
     <!-- Collapsible sections -->
@@ -132,7 +135,7 @@
     <string name="result_sleep">睡眠</string>
     <string name="action_open_connection">開啟連線設定</string>
     <string name="connection_summary_invalid">%1$d 個欄位需要修正</string>
-    <string name="health_summary_needs_connection">完成連線設定後即可授權</string>
+    <string name="health_summary_needs_connection">已授權讀取，請儲存連線設定</string>
     <string name="location_summary_no_restart">記錄中 · 需要背景位置</string>
     <string name="health_manage_permissions">管理權限</string>
     <string name="health_granted">Health Connect 已授權</string>

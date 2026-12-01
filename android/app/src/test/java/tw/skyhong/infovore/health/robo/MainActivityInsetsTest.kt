@@ -67,16 +67,19 @@ class MainActivityInsetsTest {
         screen.applyInsets()
         val save = Robo.button(screen.root, screen.activity.getString(R.string.action_save_connection))
         assertTrue(save.requestFocusFromTouch())
-        screen.scroll.scrollTo(0, 0)
         val smallerKeyboard = screen.dp(260)
+        // Place the save button where this keyboard will cover it, regardless of the setup card's height.
+        val targetBottom = screen.height - smallerKeyboard / 2
+        screen.scroll.scrollBy(0, screen.topOf(save) + save.height - targetBottom)
         val saveBottom = screen.topOf(save) + save.height
         assertTrue(saveBottom > screen.height - smallerKeyboard)
         assertTrue(screen.topOf(save) < screen.height - screen.navigation)
+        val scrollBeforeIme = screen.scroll.scrollY
 
         screen.applyInsets(ime = smallerKeyboard)
         screen.assertViewport(ime = smallerKeyboard)
         assertTrue(save.hasFocus())
-        assertEquals(0, screen.scroll.scrollY)
+        assertEquals(scrollBeforeIme, screen.scroll.scrollY)
     }
 
     @Test

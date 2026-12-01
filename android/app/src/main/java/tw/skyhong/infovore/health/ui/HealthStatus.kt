@@ -155,8 +155,11 @@ object HealthStatus {
             }
             else -> {
                 headline = "Health Connect 尚缺 ${missing.size} 項讀取權限"
-                detail = noEffectHint(input)
-                    ?: if (sleepGranted) "目前只能同步睡眠；完整同步需要全部 ${input.requiredRead.size} 項權限。" else "完整同步需要全部 ${input.requiredRead.size} 項權限。"
+                detail = noEffectHint(input) ?: when {
+                    sleepGranted && input.connectionProblem == null ->
+                        "目前只能同步睡眠；完整同步需要全部 ${input.requiredRead.size} 項權限。"
+                    else -> "完整同步需要全部 ${input.requiredRead.size} 項權限。"
+                }
                 tone = Tone.WARNING
                 action = if (input.permissionRequestHadNoEffect) HealthAction.MANAGE else HealthAction.GRANT
             }
@@ -166,6 +169,7 @@ object HealthStatus {
             HealthAction.MANAGE -> when {
                 allGranted && tone == Tone.WARNING -> "允許背景讀取"
                 allGranted -> "管理權限"
+                input.permissionRequestHadNoEffect -> "開啟 Health Connect 設定"
                 else -> "在 Health Connect 設定中授權"
             }
             else -> null
@@ -199,7 +203,7 @@ object HealthStatus {
     }
 
     private fun noEffectHint(input: HealthInputs): String? = if (input.permissionRequestHadNoEffect) {
-        "沒有新增權限。請到 Health Connect 設定手動開啟 Infovore 的讀取權限。"
+        "沒有新增權限。請手動開啟 Infovore 的讀取權限。若開啟 Health Connect 首頁，請先選擇應用程式權限。"
     } else {
         null
     }

@@ -1,6 +1,7 @@
 package tw.skyhong.infovore.health.robo
 
 import android.Manifest
+import android.app.Activity
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
@@ -13,6 +14,7 @@ import androidx.health.connect.client.testing.FakePermissionController
 import androidx.test.core.app.ApplicationProvider
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowNotificationManager
+import tw.skyhong.infovore.health.MainActivity
 import tw.skyhong.infovore.health.HealthConnectAccess
 import tw.skyhong.infovore.health.HealthConnectSync
 import tw.skyhong.infovore.health.SecureSettings
@@ -49,6 +51,13 @@ object Robo {
                 grantPermissions(HealthConnectSync.readPermissions)
             },
         )
+    }
+
+    /** Return from the actual permission launcher without adding any permissions to the fake. */
+    fun cancelHealthConnectRequest(activity: MainActivity) {
+        val request = checkNotNull(shadowOf(activity).nextStartedActivityForResult)
+        check(activity.activityResultRegistry.dispatchResult(request.requestCode, Activity.RESULT_CANCELED, null))
+        idle()
     }
 
     fun idle() = shadowOf(Looper.getMainLooper()).idle()

@@ -1,7 +1,11 @@
 package tw.skyhong.infovore.health.robo
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ResolveInfo
 import android.content.res.Configuration
+import android.health.connect.HealthConnectManager
+import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
 import android.widget.CompoundButton
@@ -10,20 +14,29 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.testing.FakeHealthConnectClient
+import androidx.health.connect.client.testing.FakePermissionController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import tw.skyhong.infovore.health.HealthConnectAccess
+import tw.skyhong.infovore.health.HealthConnectSync
 import tw.skyhong.infovore.health.MainActivity
 import tw.skyhong.infovore.health.R
 import tw.skyhong.infovore.health.ReconcileGap
 import tw.skyhong.infovore.health.ReconcileGaps
+import tw.skyhong.infovore.health.SyncRunner
+import tw.skyhong.infovore.health.SyncState
 import tw.skyhong.infovore.health.robo.Robo.descendants
 import tw.skyhong.infovore.health.robo.Robo.hasVisibleText
 import tw.skyhong.infovore.health.robo.Robo.textView
@@ -57,7 +70,7 @@ class MainActivityUiTest {
         assertTrue(hasVisibleText(root, "Infovore"))
         assertTrue(hasVisibleText(root, activity.getString(R.string.footer_privacy)))
 
-        // Nothing saved yet: the connection section starts open, health waits for it.
+        // Nothing saved yet: the connection section starts open and health reports its own status.
         val connection = sectionHeader(activity, activity.getString(R.string.section_connection))
         val health = sectionHeader(activity, activity.getString(R.string.section_health))
         for (header in listOf(connection, health)) {
@@ -70,7 +83,7 @@ class MainActivityUiTest {
         assertFalse(hasVisibleText(root, "手機畫面記錄"))
 
         assertEquals(activity.getString(R.string.state_collapsed), ViewCompat.getStateDescription(health))
-        assertTrue(hasVisibleText(root, activity.getString(R.string.health_summary_needs_connection)))
+        assertTrue(health.contentDescription.toString().contains("尚未授權"))
 
         // Opening a section by tapping its header updates its state.
         health.performClick()
@@ -79,6 +92,89 @@ class MainActivityUiTest {
         // Nothing saved: no sync can start yet.
         assertFalse(Robo.button(root, activity.getString(R.string.action_sync_all)).isEnabled)
         assertTrue(health.contentDescription.toString().startsWith(activity.getString(R.string.section_health)))
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rTW-w360dp-h800dp-xhdpi", fontScale = 2.0f)
+    fun cancelledPermissionCanBeRecoveredBeforeSavingAConnection() {
+        val settings = Robo.settings().apply { endpoint = Robo.ENDPOINT }
+        val permissions = FakePermissionController(grantAll = false)
+        HealthConnectAccess.testClient = FakeHealthConnectClient(permissionController = permissions)
+        HealthConnectAccess.testFeaturesAvailable = false
+        try {
+            val controller = launch().windowFocusChanged(true)
+            val activity = controller.get()
+            val root = activity.root
+            val connection = sectionHeader(activity, activity.getString(R.string.section_connection))
+            val health = sectionHeader(activity, activity.getString(R.string.section_health))
+            val grant = Robo.button(root, "授權 Health Connect")
+            assertTrue(settings.token.isEmpty())
+            assertNull(shadowOf(activity).peekNextStartedActivityForResult())
+            assertTrue(grant.requestFocusFromTouch())
+            assertEquals(connection, grant.focusSearch(View.FOCUS_FORWARD))
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+            Robo.cancelHealthConnectRequest(activity)
+
+            val recovery = Robo.button(root, "開啟 Health Connect 設定")
+            assertEquals(grant, recovery)
+            assertTrue(recovery.hasFocus())
+            assertTrue(recovery.height >= Robo.dp(activity, 48))
+            val deniedCopy = activity.getString(R.string.setup_permission_no_change_independent)
+            val syncCopy = activity.getString(R.string.setup_sync_requirements)
+            for (copy in listOf(deniedCopy, syncCopy)) {
+                assertTrue(hasVisibleText(root, copy))
+                val row = descendants(root).single { it.contentDescription?.contains(copy) == true }
+                assertTrue(ViewCompat.isScreenReaderFocusable(row))
+                assertFalse(row.isFocusable)
+            }
+            assertTrue(health.contentDescription.toString().contains("尚未授權"))
+            recovery.performClick()
+            val destination = shadowOf(activity).nextStartedActivity
+            assertEquals(HealthConnectManager.ACTION_MANAGE_HEALTH_PERMISSIONS, destination.action)
+            assertEquals(activity.packageName, destination.getStringExtra(Intent.EXTRA_PACKAGE_NAME))
+
+            // Simulate an Android build without an exported app-specific permission screen.
+            val fallback = Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
+            shadowOf(activity.packageManager).addResolveInfoForIntent(fallback, ResolveInfo().apply {
+                activityInfo = ActivityInfo().apply {
+                    packageName = "test.health.connect"
+                    name = "HealthSettings"
+                    exported = true
+                }
+            })
+            val shadowApp = shadowOf(Robo.app)
+            shadowApp.checkActivities(true)
+            try {
+                recovery.performClick()
+                assertEquals(fallback.action, shadowOf(activity).nextStartedActivity.action)
+            } finally {
+                shadowApp.checkActivities(false)
+            }
+
+            controller.pause()
+            permissions.grantPermissions(HealthConnectSync.readPermissions)
+            controller.resume()
+            Robo.idle()
+            assertFalse(recovery.isShown)
+            assertTrue(connection.hasFocus())
+            assertTrue(health.contentDescription.toString().contains(activity.getString(R.string.health_summary_needs_connection)))
+            health.performClick()
+            Robo.idle()
+            val fullSync = Robo.button(root, activity.getString(R.string.action_sync_all))
+            assertFalse(fullSync.isEnabled)
+            val token = activity.findViewById<EditText>(R.id.token_input)
+            token.setText(Robo.HEALTH_TOKEN)
+            Robo.idle()
+            assertFalse(fullSync.isEnabled)
+            Robo.button(root, activity.getString(R.string.action_save_connection)).performClick()
+            Robo.idle()
+            assertEquals(Robo.HEALTH_TOKEN, settings.token)
+            assertTrue(fullSync.isEnabled)
+            assertEquals(SyncState(), SyncRunner.state.value)
+        } finally {
+            HealthConnectAccess.testFeaturesAvailable = null
+        }
     }
 
     @Test

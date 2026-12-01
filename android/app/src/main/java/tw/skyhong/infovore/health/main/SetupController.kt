@@ -7,7 +7,6 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import tw.skyhong.infovore.health.R
-import tw.skyhong.infovore.health.ui.HealthAction
 import tw.skyhong.infovore.health.ui.SetupProgress
 import tw.skyhong.infovore.health.ui.SetupStep
 import tw.skyhong.infovore.health.ui.StepState
@@ -15,9 +14,8 @@ import tw.skyhong.infovore.health.ui.ViewKit
 import tw.skyhong.infovore.health.ui.ViewKit.Style
 
 /**
- * The "開始使用" checklist shown until setup is done: connection → Health Connect permission →
- * first sync, each step a row with a marker, title and caption, and a next-step button. Once all
- * three are done the card hides; each section's header then carries its own status.
+ * The "開始使用" checklist. The saved connection and Health Connect permissions can be completed in
+ * either order. Both are required before the first full sync.
  */
 class SetupController(
     private val host: UiHost,
@@ -28,7 +26,8 @@ class SetupController(
     private lateinit var card: View
     private lateinit var summary: TextView
     private lateinit var rows: List<StepRow>
-    private lateinit var nextButton: Button
+    private lateinit var permissionButton: Button
+    private lateinit var syncButton: Button
 
     /** True once all three steps are done and the card is hidden. */
     var complete = false
@@ -41,9 +40,31 @@ class SetupController(
         card.addView(kit.heading(Style.SECTION, host.string(R.string.setup_title)))
         summary = kit.liveText(Style.CAPTION)
         card.addView(summary, ViewKit.matchWrap(kit.dp(2)))
-        rows = SetupStep.entries.map { _ -> stepRow().also { card.addView(it.root, ViewKit.matchWrap(kit.dp(14))) } }
-        nextButton = kit.primaryButton("").apply { setOnClickListener { goToNextStep() } }
-        card.addView(nextButton, ViewKit.matchWrap(kit.dp(16)))
+        permissionButton = kit.primaryButton("").apply {
+            setOnClickListener {
+                if (health.ui?.actionLabel != null) {
+                    if (connection.savedReady()) health.section.setExpanded(true)
+                    health.performAction()
+                } else {
+                    health.section.setExpanded(true)
+                    host.scrollTo(health.section.root)
+                }
+            }
+        }
+        rows = SetupStep.entries.map { step ->
+            stepRow().also {
+                card.addView(it.root, ViewKit.matchWrap(kit.dp(14)))
+                if (step == SetupStep.PERMISSIONS) card.addView(permissionButton, ViewKit.matchWrap(kit.dp(10)))
+            }
+        }
+        syncButton = kit.primaryButton("").apply {
+            setOnClickListener {
+                health.section.setExpanded(true)
+                host.scrollTo(health.section.root)
+                health.performRecommendedFullSyncAction()
+            }
+        }
+        card.addView(syncButton, ViewKit.matchWrap(kit.dp(16)))
         this.card = card
         return card
     }
@@ -52,6 +73,7 @@ class SetupController(
         val marker = kit.text(Style.CAPTION).apply {
             gravity = Gravity.CENTER
             typeface = kit.medium
+            includeFontPadding = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         val title = kit.text(Style.BODY).apply { typeface = kit.medium }
@@ -64,7 +86,11 @@ class SetupController(
         }
         val root = LinearLayout(host.activity).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(marker, LinearLayout.LayoutParams(kit.dp(24), kit.dp(24)).apply { marginEnd = kit.dp(14) })
+            val markerSize = maxOf(kit.dp(24), marker.lineHeight + kit.dp(2))
+            addView(marker, LinearLayout.LayoutParams(markerSize, markerSize).apply {
+                marginEnd = kit.dp(14)
+                topMargin = ((title.lineHeight - markerSize) / 2).coerceAtLeast(0)
+            })
             addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             // One TalkBack stop per step (its full description), not a keyboard-focusable control.
             androidx.core.view.ViewCompat.setScreenReaderFocusable(this, true)
@@ -74,14 +100,18 @@ class SetupController(
 
     fun render() {
         if (!::summary.isInitialized) return
+        val connectionSaved = connection.savedReady()
         val steps = SetupProgress.compute(
-            connectionSaved = connection.savedReady(),
+            connectionSaved = connectionSaved,
             permissionsGranted = health.readPermissionsGranted || host.settings.initialImportDone,
             firstSyncDone = host.settings.initialImportDone,
             background = health.backgroundState(),
             partialImport = host.settings.initialImportPartial,
         )
         val next = SetupProgress.nextStep(steps)
+        val permissionActionLabel = health.ui?.actionLabel
+        val permissionsPending = steps[SetupStep.PERMISSIONS.ordinal].state != StepState.DONE
+        val permissionCanBeGranted = permissionsPending && health.granted != null && permissionActionLabel != null
         complete = next == null
         card.visibility = if (complete) View.GONE else View.VISIBLE
         // The section that holds the step to do now gets the accent dot.
@@ -91,23 +121,34 @@ class SetupController(
         summary.text = SetupProgress.summary(steps)
         steps.forEachIndexed { index, step ->
             val row = rows[index]
+            val caption = when {
+                step.step == SetupStep.PERMISSIONS && permissionCanBeGranted &&
+                    host.model.healthPermissionRequestHadNoEffect ->
+                    host.string(if (connectionSaved) R.string.setup_permission_no_change else R.string.setup_permission_no_change_independent)
+                step.step == SetupStep.PERMISSIONS && !connectionSaved && permissionCanBeGranted ->
+                    host.string(R.string.setup_permission_independent)
+                step.step == SetupStep.FIRST_SYNC && step.state == StepState.PENDING ->
+                    host.string(R.string.setup_sync_requirements)
+                else -> step.text
+            }
             row.title.text = step.step.title
-            row.caption.text = step.text
-            row.root.contentDescription = step.accessibilityText
+            row.caption.text = caption
+            row.root.contentDescription = step.accessibilityText(caption)
             styleMarker(row.marker, step.state, step.number)
             row.title.setTextColor(kit.color(if (step.state == StepState.PENDING) R.color.text_secondary else R.color.text_primary))
         }
-        // The connection form is the card right below: no button needed to reach it.
-        nextButton.visibility = if (next == SetupStep.CONNECTION) View.GONE else View.VISIBLE
-        nextButton.text = when (next) {
-            SetupStep.CONNECTION -> host.string(R.string.setup_next_connection)
-            SetupStep.PERMISSIONS -> health.ui?.actionLabel ?: host.string(R.string.setup_next_permissions)
-            SetupStep.FIRST_SYNC -> health.recommendedFullSyncActionLabel
-            null -> ""
-        }
-        nextButton.isEnabled = when (next) {
-            SetupStep.FIRST_SYNC -> health.recommendedFullSyncActionEnabled
-            else -> !host.model.sync.value.busy
+        val hadPermissionFocus = permissionButton.hasFocus()
+        val showPermission = permissionsPending && (permissionActionLabel != null || next == SetupStep.PERMISSIONS)
+        permissionButton.visibility = if (showPermission) View.VISIBLE else View.GONE
+        permissionButton.text = permissionActionLabel ?: host.string(R.string.setup_view_health_status)
+        kit.setFilled(permissionButton, connectionSaved)
+        permissionButton.isEnabled = !host.model.sync.value.busy
+        syncButton.visibility = if (next == SetupStep.FIRST_SYNC) View.VISIBLE else View.GONE
+        syncButton.text = health.recommendedFullSyncActionLabel
+        syncButton.isEnabled = health.recommendedFullSyncActionEnabled
+        if (hadPermissionFocus && !showPermission) {
+            if (!connectionSaved) connection.section.focusHeader()
+            else if (syncButton.isEnabled) syncButton.requestFocus()
         }
     }
 
@@ -133,23 +174,5 @@ class SetupController(
             }
         }
         marker.background = circle
-    }
-
-    private fun goToNextStep() {
-        val imported = host.settings.initialImportDone
-        val steps = SetupProgress.compute(connection.savedReady(), health.readPermissionsGranted || imported, imported)
-        when (SetupProgress.nextStep(steps)) {
-            SetupStep.CONNECTION -> connection.focusFirstInvalid()
-            SetupStep.PERMISSIONS -> {
-                health.section.setExpanded(true)
-                if (health.ui?.action != HealthAction.NONE) health.performAction() else host.scrollTo(health.section.root)
-            }
-            SetupStep.FIRST_SYNC -> {
-                health.section.setExpanded(true)
-                host.scrollTo(health.section.root)
-                health.performRecommendedFullSyncAction()
-            }
-            null -> Unit
-        }
     }
 }

@@ -250,4 +250,44 @@ class ScreenshotCapture {
         Robo.idle()
         capture(activity, "12-two-fixes-dark")
     }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-rTW-w360dp-h800dp-xhdpi")
+    fun deniedSetupHandset() = deniedSetup("denied-handset")
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-rTW-w360dp-h800dp-xhdpi", fontScale = 2.0f)
+    fun deniedSetupHandsetLargeText() = deniedSetup("denied-handset-large")
+
+    @Test
+    @Config(sdk = [34], qualifiers = "zh-rTW-w840dp-h800dp-xhdpi", fontScale = 2.0f)
+    fun deniedSetupWideLargeText() = deniedSetup("denied-wide-large")
+
+    private fun deniedSetup(name: String) {
+        Robo.settings().endpoint = Robo.ENDPOINT
+        HealthConnectAccess.testClient = FakeHealthConnectClient(
+            permissionController = FakePermissionController(grantAll = false),
+        )
+        HealthConnectAccess.testFeaturesAvailable = true
+        val activity = launch(Intent(Robo.app, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_HEALTH, true))
+        val root = activity.window.decorView
+        Robo.descendants(root).filterIsInstance<android.widget.Button>().last {
+            it.isShown && it.text.toString() == "授權 Health Connect"
+        }.performClick()
+        Robo.cancelHealthConnectRequest(activity)
+        check(Robo.settings().token.isEmpty())
+        check(Robo.hasVisibleText(root, "沒有新增權限"))
+
+        val scroll = activity.findViewById<ScrollView>(R.id.scroll)
+        scroll.scrollTo(0, 0)
+        Robo.idle()
+        capture(activity, name)
+
+        val health = Robo.sectionHeader(root, activity.getString(R.string.section_health))
+        val headerPosition = IntArray(2).apply(health::getLocationInWindow)
+        val scrollPosition = IntArray(2).apply(scroll::getLocationInWindow)
+        scroll.scrollTo(0, headerPosition[1] - scrollPosition[1] - scroll.paddingTop)
+        Robo.idle()
+        capture(activity, "$name-health")
+    }
 }

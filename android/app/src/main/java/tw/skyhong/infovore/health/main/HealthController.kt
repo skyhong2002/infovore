@@ -356,6 +356,12 @@ class HealthController(
         if (!::statusBox.isInitialized) return
         val hadPermissionFocus = actionButton.hasFocus()
         val sync = model.sync.value
+        val setupNeedsSavedConnection = !settings.initialImportDone && !connection().savedReady()
+        val connectionProblem = connection().problem() ?: if (setupNeedsSavedConnection) {
+            host.string(R.string.sync_blocked_no_connection)
+        } else {
+            null
+        }
         val ui = HealthStatus.map(
             HealthInputs(
                 availability = availability,
@@ -364,7 +370,7 @@ class HealthController(
                 sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class),
                 backgroundPermission = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND,
                 historyPermission = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY,
-                connectionProblem = connection().problem(),
+                connectionProblem = connectionProblem,
                 syncing = sync.running != null,
                 backgroundSyncRunning = sync.backgroundRunning,
                 permissionRequestHadNoEffect = model.healthPermissionRequestHadNoEffect,
@@ -511,6 +517,7 @@ class HealthController(
         failureConnectionButton.visibility = if (connectionFixVisible) View.VISIBLE else View.GONE
         val focusRetry = focusAfterCredentialSave && failedRunVisible && tokenReplaced
         when {
+            permissionsRestored && setupNeedsSavedConnection -> connection().section.focusHeader()
             permissionsRestored && connectionRepairPrimary -> failureConnectionButton.requestFocus()
             ui.syncEnabled && (permissionsRestored || focusRetry) -> {
                 if (focusRetry && !section.expanded) section.setExpanded(true, notify = true)
@@ -533,9 +540,8 @@ class HealthController(
         }
 
         val summary = when {
-            // First run, before the connection is saved: nothing to grant yet.
-            !settings.initialImportDone && !connection().savedReady() -> host.string(R.string.health_summary_needs_connection)
             !readPermissionsGranted -> ui.headline
+            setupNeedsSavedConnection -> host.string(R.string.health_summary_needs_connection)
             stale != null -> stale.summary
             fullFailed -> host.string(R.string.health_summary_failed)
             ui.tone != Tone.OK -> ui.headline
@@ -556,8 +562,7 @@ class HealthController(
         section.setSummary(
             if (panel.busy) host.string(R.string.sync_in_progress) else summary,
             if (panel.busy) Tone.NEUTRAL else summaryTone,
-            // Not started yet (first run, before the connection is saved): an empty dot.
-            idle = !panel.busy && !settings.initialImportDone && !connection().savedReady(),
+            idle = !panel.busy && setupNeedsSavedConnection && !readPermissionsGranted,
         )
         // Nothing needs the owner's attention: the section may stay collapsed.
         healthy = !panel.busy && stale == null && ui.tone == Tone.OK && !settings.lastSyncFailed && gaps == null && settings.initialImportDone
@@ -695,9 +700,14 @@ class HealthController(
         val appPermissions = Intent(HealthConnectManager.ACTION_MANAGE_HEALTH_PERMISSIONS)
             .putExtra(Intent.EXTRA_PACKAGE_NAME, activity.packageName)
         if (host.openSafely(appPermissions, showError = false)) return
+        val home = Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
+        if (host.openSafely(home, showError = false)) return
         val manage = runCatching { HealthConnectClient.getHealthConnectManageDataIntent(activity) }.getOrNull()
-        if (manage != null && host.openSafely(manage, showError = false)) return
-        host.openSafely(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
+        if (manage != null && !manage.filterEquals(home)) {
+            host.openSafely(manage)
+        } else {
+            host.toast(host.string(R.string.error_no_activity))
+        }
     }
 
     private fun openHealthConnectInstall() {

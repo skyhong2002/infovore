@@ -33,15 +33,14 @@ data class StepView(
         }
 
     /** Spoken by TalkBack, e.g. "步驟 2，下一步：授權 Health Connect。允許…". */
-    val accessibilityText: String
-        get() {
-            val stateText = when (state) {
-                StepState.DONE -> "已完成"
-                StepState.CURRENT -> "下一步"
-                StepState.PENDING -> "尚未開始"
-            }
-            return "步驟 $number，$stateText：${step.title}。$text"
+    fun accessibilityText(caption: String = text): String {
+        val stateText = when (state) {
+            StepState.DONE -> "已完成"
+            StepState.CURRENT -> "下一步"
+            StepState.PENDING -> if (step == SetupStep.PERMISSIONS) "待授權" else "尚未開始"
         }
+        return "步驟 $number，$stateText：${step.title}。$caption"
+    }
 }
 
 object SetupProgress {

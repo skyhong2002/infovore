@@ -102,6 +102,14 @@ class StatusMappingTest {
     }
 
     @Test
+    fun partialPermissionsDoNotOfferSleepSyncWhenConnectionIsMissing() {
+        val ui = health(granted = setOf(sleep), connectionProblem = "請先儲存")
+        assertEquals(HealthAction.GRANT, ui.action)
+        assertFalse(ui.sleepEnabled || ui.syncEnabled)
+        assertFalse(ui.detail!!.contains("目前只能同步睡眠"))
+    }
+
+    @Test
     fun allGrantedEnablesBothAndReportsOptionalPermissions() {
         val ui = health(granted = required + "perm.HISTORY")
         assertTrue(ui.syncEnabled && ui.sleepEnabled)
@@ -156,7 +164,7 @@ class StatusMappingTest {
     fun deniedPermissionDialogPointsToSettings() {
         val ui = health(granted = emptySet(), noEffect = true)
         assertEquals(HealthAction.MANAGE, ui.action)
-        assertEquals("在 Health Connect 設定中授權", ui.actionLabel)
+        assertEquals("開啟 Health Connect 設定", ui.actionLabel)
         assertTrue(ui.detail!!.contains("手動開啟"))
     }
 
@@ -183,7 +191,7 @@ class StatusMappingTest {
 
         val granted = SetupProgress.compute(connectionSaved = true, permissionsGranted = true, firstSyncDone = false)
         assertEquals(SetupStep.FIRST_SYNC, SetupProgress.nextStep(granted))
-        assertTrue(granted[2].accessibilityText.startsWith("步驟 3，下一步："))
+        assertTrue(granted[2].accessibilityText().startsWith("步驟 3，下一步："))
 
         val done = SetupProgress.compute(connectionSaved = true, permissionsGranted = true, firstSyncDone = true)
         assertNull(SetupProgress.nextStep(done))
