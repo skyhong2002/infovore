@@ -262,6 +262,7 @@ class MainActivity : AppCompatActivity() {
     private class ContentScrollView(context: Context) : ScrollView(context) {
         var imeBottomInset = 0
         private var laidOutImeBottomInset = 0
+        private val editorBounds = Rect()
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             // The platform would scroll to any focused view when the viewport shrinks.
@@ -275,8 +276,8 @@ class MainActivity : AppCompatActivity() {
             laidOutImeBottomInset = imeBottomInset
             if (imeGrew) {
                 val editor = findFocus() as? EditText ?: return
-                val bounds = Rect().also(editor::getDrawingRect)
-                editor.requestRectangleOnScreen(bounds, true)
+                editor.getDrawingRect(editorBounds)
+                editor.requestRectangleOnScreen(editorBounds, true)
             }
         }
     }
