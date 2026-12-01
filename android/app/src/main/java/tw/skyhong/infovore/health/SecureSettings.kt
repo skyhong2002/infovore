@@ -6,6 +6,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
 import java.security.KeyStore
+import java.time.Instant
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -51,6 +52,19 @@ class SecureSettings(context: Context) : HealthSyncStore {
         get() = preferences.getBoolean(KEY_LAST_SYNC_FAILED, false)
         set(value) { preferences.edit { putBoolean(KEY_LAST_SYNC_FAILED, value) } }
 
+    /** Records the outcome of a full sync, preserving the last successful time on failure. */
+    fun recordFullSync(message: String, failed: Boolean = false) {
+        val finishedAt = SyncEnvironment.nowMs()
+        preferences.edit {
+            putString(KEY_LAST_STATUS, "${Instant.ofEpochMilli(finishedAt)}：$message")
+            putBoolean(KEY_LAST_SYNC_FAILED, failed)
+            if (!failed) {
+                putLong(KEY_LAST_SUCCESS, finishedAt)
+                putBoolean(KEY_FIRST_SYNC_DONE, true)
+            }
+        }
+    }
+
     /**
      * True once a full sync (initial history plus the follow-up incremental pass) finished
      * successfully. A saved cursor alone is not enough: it is stored after the history scan,
@@ -76,6 +90,7 @@ class SecureSettings(context: Context) : HealthSyncStore {
             putString(KEY_ENDPOINT, newEndpoint.trim().trimEnd('/'))
             remove(KEY_CHANGES_TOKEN)
             removeHistoryScan()
+            remove(KEY_LAST_SUCCESS)
             // Unverified windows belong to the old destination; the new one gets a full rescan.
             remove(KEY_RECONCILE_GAPS)
             remove(KEY_BACKGROUND_FAILURES)

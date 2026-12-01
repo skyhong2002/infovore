@@ -7,7 +7,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
 import tw.skyhong.infovore.health.ui.ErrorText
-import java.time.Instant
 
 /**
  * The single process-wide [SyncCoordinator] shared by the screen and [SyncWorker]. A manual sync
@@ -57,24 +56,16 @@ object SyncRunner {
         val settings = SecureSettings(context)
         try {
             val sync = HealthConnectSync(context)
-            val report: (String) -> Unit = { text ->
-                // The full-sync status mirrors progress so a background check shows it too.
-                if (kind == SyncKind.FULL) settings.lastStatus = text
-                progress(text)
-            }
             val summary = when (kind) {
-                SyncKind.SLEEP -> sync.runSleep(report)
-                SyncKind.FULL -> sync.run(report)
+                SyncKind.SLEEP -> sync.runSleep(progress)
+                SyncKind.FULL -> sync.run(progress)
                 // Re-verification has its own persistent status (the saved gaps); it never
                 // touches the general sync status.
                 SyncKind.REVERIFY -> sync.reverify(progress)
                 SyncKind.CONFIRM_DELETE -> error("started by startConfirmDelete")
             }
             if (kind == SyncKind.FULL) {
-                settings.lastStatus = "${Instant.now()}：同步完成 · ${ReconcileText.counts(summary.inserted, summary.updated, summary.deleted)}${ReconcileText.note(summary.unverified)}"
-                settings.lastSyncFailed = false
-                settings.lastSuccessfulSyncMs = System.currentTimeMillis()
-                settings.initialImportDone = true
+                settings.recordFullSync("同步完成 · ${ReconcileText.counts(summary.inserted, summary.updated, summary.deleted)}${ReconcileText.note(summary.unverified)}")
                 SyncFailureNotifier.record(context, settings, SyncFailureAlerts.Outcome.SUCCESS)
                 // A background retry scheduled for the server's Retry-After has nothing left to do.
                 SyncScheduler.cancelRetry(context)
@@ -83,8 +74,7 @@ object SyncRunner {
             throw cancelled
         } catch (error: Exception) {
             if (kind == SyncKind.FULL) {
-                settings.lastStatus = "${Instant.now()}：同步失敗：${ErrorText.describe(error)}"
-                settings.lastSyncFailed = true
+                settings.recordFullSync("同步失敗：${ErrorText.describe(error)}", failed = true)
             }
             throw error
         }

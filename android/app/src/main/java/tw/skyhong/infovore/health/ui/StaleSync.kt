@@ -32,8 +32,12 @@ object StaleSync {
      * The last successful full sync: the saved time ([savedMs], 0.4.4+), or for older installs the
      * time on the last status line when that sync did not fail; null when unknown.
      */
-    fun lastSuccess(savedMs: Long?, lastStatus: String, lastSyncFailed: Boolean): Instant? =
-        savedMs?.let(Instant::ofEpochMilli) ?: if (lastSyncFailed) null else TimeText.splitStatus(lastStatus).first
+    fun lastSuccess(savedMs: Long?, lastStatus: String, lastSyncFailed: Boolean): Instant? {
+        if (savedMs != null) return Instant.ofEpochMilli(savedMs)
+        if (lastSyncFailed) return null
+        val (time, message) = TimeText.splitStatus(lastStatus)
+        return time.takeIf { message.removePrefix("背景").startsWith("同步完成") }
+    }
 
     /**
      * [configured]: an endpoint and token are saved and a first full sync has finished (before

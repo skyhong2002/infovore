@@ -6,7 +6,6 @@ import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
 import tw.skyhong.infovore.health.BackgroundRetry.Plan
 import tw.skyhong.infovore.health.ui.ErrorText
-import java.time.Instant
 
 /**
  * The background full sync: the six-hourly periodic work, and the one-off follow-up it schedules
@@ -29,11 +28,8 @@ class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
     }
 
     private suspend fun syncOnce(settings: SecureSettings): Result = try {
-        val result = HealthConnectSync(applicationContext).run { settings.lastStatus = it }
-        settings.lastStatus = "${Instant.now()}：背景同步完成 · ${ReconcileText.counts(result.inserted, result.updated, result.deleted)}${ReconcileText.note(result.unverified)}"
-        settings.lastSyncFailed = false
-        settings.lastSuccessfulSyncMs = System.currentTimeMillis()
-        settings.initialImportDone = true
+        val result = HealthConnectSync(applicationContext).run()
+        settings.recordFullSync("背景同步完成 · ${ReconcileText.counts(result.inserted, result.updated, result.deleted)}${ReconcileText.note(result.unverified)}")
         SyncRunner.coordinator.clearFailure(SyncKind.FULL)
         SyncFailureNotifier.record(applicationContext, settings, SyncFailureAlerts.Outcome.SUCCESS)
         // A follow-up still waiting is not needed any more (one never cancels itself).
@@ -49,8 +45,7 @@ class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
             runAttemptCount = runAttemptCount,
             canScheduleLater = !followUp,
         )
-        settings.lastStatus = "${Instant.now()}：${BackgroundRetry.syncStatus(plan, ErrorText.describe(error))}"
-        settings.lastSyncFailed = true
+        settings.recordFullSync(BackgroundRetry.syncStatus(plan, ErrorText.describe(error)), failed = true)
         // Only a run that gives up for this period counts towards the "同步問題" notification.
         SyncFailureNotifier.record(
             applicationContext,

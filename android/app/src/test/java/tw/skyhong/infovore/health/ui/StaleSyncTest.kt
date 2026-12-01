@@ -71,6 +71,7 @@ class StaleSyncTest {
         assertEquals(Instant.parse("2026-11-10T08:00:00Z"), StaleSync.lastSuccess(null, "2026-11-10T08:00:00Z：背景同步完成，新增 1、更新 0、刪除 0", lastSyncFailed = false))
         // ... a failed one does not, nor a line without a time.
         assertNull(StaleSync.lastSuccess(null, "2026-11-10T08:00:00Z：背景同步失敗：x", lastSyncFailed = true))
+        assertNull(StaleSync.lastSuccess(null, "2026-11-10T08:00:00Z：同步中", lastSyncFailed = false))
         assertNull(StaleSync.lastSuccess(null, "尚未同步", lastSyncFailed = false))
     }
 }
