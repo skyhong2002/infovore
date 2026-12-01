@@ -125,13 +125,6 @@ class ConnectionController(
         InputValidation.endpoint(settings.endpoint).isValid &&
             InputValidation.token(savedHealthToken, "token", required = true).isValid
 
-    /** Expands the section and focuses the first invalid field (the token when all are valid). */
-    fun focusFirstInvalid() {
-        section.setExpanded(true)
-        val target = listOf(endpointField, tokenField, historyDaysField).firstOrNull { !validate(it).isValid } ?: tokenField
-        host.focusField(target)
-    }
-
     /** Endpoint validation plus a note when the edit points to a new sync destination. */
     private fun endpointResult(): FieldResult<String> {
         val result = InputValidation.endpoint(endpointField.value)
