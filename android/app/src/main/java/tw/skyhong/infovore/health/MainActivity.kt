@@ -3,9 +3,12 @@ package tw.skyhong.infovore.health
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.content.Context
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -56,6 +59,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
         val model = ViewModelProvider(this)[MainViewModel::class.java]
         host = UiHost(this, ViewKit(this), SecureSettings(this), model)
         connection = ConnectionController(
@@ -77,6 +83,9 @@ class MainActivity : AppCompatActivity() {
         updates = UpdatePrompt(this)
         autoExpandHealth = savedInstanceState == null
         setContentView(buildContent(savedInstanceState))
+        // The AppCompat sub-decor opts into legacy fitting. Let the screen own the safe area,
+        // including on Android 14 where adjustResize can include the IME in legacy insets.
+        (findViewById<View>(android.R.id.content).parent as? View)?.fitsSystemWindows = false
         built = true
         onBackPressedDispatcher.addCallback(this, backCallback)
         observeModel()
@@ -154,26 +163,29 @@ class MainActivity : AppCompatActivity() {
             setPadding(kit.dp(20), kit.dp(16), kit.dp(20), 0)
         })
 
-        val scroll = ScrollView(this).apply {
+        val scroll = ContentScrollView(this).apply {
             id = R.id.scroll
             isFillViewport = true
-            clipToPadding = false
             addView(content, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER_HORIZONTAL,
             ))
         }
-        ViewCompat.setOnApplyWindowInsetsListener(scroll) { view, insets ->
-            val bars = insets.getInsets(
+        val viewport = FrameLayout(this).apply { addView(scroll) }
+        ViewCompat.setOnApplyWindowInsetsListener(viewport) { view, insets ->
+            // Inset the viewport itself so ScrollView's focus and drawing bounds both end
+            // at the keyboard. The combined inset takes the maximum on each edge.
+            val safeArea = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime(),
             )
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            scroll.imeBottomInset = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            view.setPadding(safeArea.left, safeArea.top, safeArea.right, safeArea.bottom)
             WindowInsetsCompat.CONSUMED
         }
         host.scroll = scroll
         content.requestFocus()
-        return scroll
+        return viewport
     }
 
     private fun buildHeader(): View {
@@ -244,6 +256,28 @@ class MainActivity : AppCompatActivity() {
             finishIfSaved()
         } else if (connection.save(showSuccess = true, afterConfirmedSave = finishIfSaved) == ConnectionController.SaveResult.SAVED) {
             finishIfSaved()
+        }
+    }
+
+    private class ContentScrollView(context: Context) : ScrollView(context) {
+        var imeBottomInset = 0
+        private var laidOutImeBottomInset = 0
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            // The platform would scroll to any focused view when the viewport shrinks.
+            // For IME changes, reveal only the focused editor, after layout.
+            if (imeBottomInset == laidOutImeBottomInset) super.onSizeChanged(w, h, oldw, oldh)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            val imeGrew = imeBottomInset > laidOutImeBottomInset
+            laidOutImeBottomInset = imeBottomInset
+            if (imeGrew) {
+                val editor = findFocus() as? EditText ?: return
+                val bounds = Rect().also(editor::getDrawingRect)
+                editor.requestRectangleOnScreen(bounds, true)
+            }
         }
     }
 
