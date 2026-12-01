@@ -22,6 +22,7 @@ class HealthSyncEngine(
     private val credentialsReady: Boolean,
     private val clock: () -> Long = System::currentTimeMillis,
     private val reconcileTargetIds: Int = ReconcilePlanner.TARGET_IDS,
+    private val verifyAuthRecovery: (onProgress: (String) -> Unit) -> Unit = {},
 ) {
     data class SyncSummary(
         val inserted: Int = 0,
@@ -187,6 +188,8 @@ class HealthSyncEngine(
             for (chunk in deletedIds.chunked(250)) {
                 upload(emptyList(), chunk, onProgress).also { summary += SyncSummary(deleted = it.deleted) }
             }
+            // A retry with no accepted uploads may still need to prove authentication.
+            if (!response.hasMore) verifyAuthRecovery(onProgress)
             currentToken = response.nextToken
             store.changesToken = currentToken
         } while (response.hasMore)

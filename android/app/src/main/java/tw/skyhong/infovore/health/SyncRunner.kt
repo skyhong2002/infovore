@@ -54,8 +54,9 @@ object SyncRunner {
 
     private suspend fun runManual(context: Context, kind: SyncKind, progress: (String) -> Unit) {
         val settings = SecureSettings(context)
+        var activeSync: HealthConnectSync? = null
         try {
-            val sync = HealthConnectSync(context)
+            val sync = HealthConnectSync(context).also { activeSync = it }
             val summary = when (kind) {
                 SyncKind.SLEEP -> sync.runSleep(progress)
                 SyncKind.FULL -> sync.run(progress)
@@ -74,7 +75,7 @@ object SyncRunner {
             throw cancelled
         } catch (error: Exception) {
             if (kind == SyncKind.FULL) {
-                settings.recordFullSync("同步失敗：${ErrorText.describe(error)}", failed = true)
+                settings.recordFullSyncFailure("同步失敗：${ErrorText.describe(error)}", error, activeSync?.credentialsAccepted == true)
             }
             throw error
         }

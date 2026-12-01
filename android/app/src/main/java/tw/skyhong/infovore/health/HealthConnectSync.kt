@@ -32,6 +32,8 @@ class HealthConnectSync(context: Context) {
     private val endpoint = settings.endpoint
     private val authToken = settings.token
     private val deviceId = settings.deviceId
+    internal var credentialsAccepted = false
+        private set
     private val api = InfovoreApi(
         endpoint,
         timing = SyncEnvironment.apiTiming(),
@@ -43,17 +45,30 @@ class HealthConnectSync(context: Context) {
         reader = HealthConnectReader(context),
         uploader = { records, deleted, reconcile, onRetry ->
             api.upload(authToken, deviceId, records.map { it.json }, deleted, reconcile, onRetry)
+                .also { credentialsAccepted = true }
         },
         store = settings,
         ownPackage = context.packageName,
         destination = DestinationChange.normalize(endpoint),
         credentialsReady = endpoint.isNotBlank() && authToken.length >= 32,
         clock = SyncEnvironment::nowMs,
+        verifyAuthRecovery = { onProgress ->
+            if (!credentialsAccepted && settings.hasUnresolvedCredentialRejection) {
+                val status = api.getJson("/api/ingest/health-connect/status", authToken) { attempt, message ->
+                    onProgress("連線中斷，正在進行第 $attempt 次驗證：$message")
+                }
+                check(status.optString("status") == "ready") { "伺服器未確認 Health Connect 連線" }
+                credentialsAccepted = true
+            }
+        },
     )
 
     suspend fun runSleep(onProgress: (String) -> Unit = {}): SyncSummary = engine.runSleep(onProgress)
 
-    suspend fun run(onProgress: (String) -> Unit = {}): SyncSummary = engine.run(onProgress)
+    suspend fun run(onProgress: (String) -> Unit = {}): SyncSummary {
+        credentialsAccepted = false
+        return engine.run(onProgress)
+    }
 
     /** Re-sends the reconcile windows of every saved [ReconcileGap]; see [HealthSyncEngine.reverify]. */
     suspend fun reverify(onProgress: (String) -> Unit = {}): SyncSummary = engine.reverify(onProgress)

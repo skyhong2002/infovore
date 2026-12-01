@@ -27,38 +27,44 @@ class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
         return SyncRunner.coordinator.runBackground { syncOnce(settings) } ?: Result.retry()
     }
 
-    private suspend fun syncOnce(settings: SecureSettings): Result = try {
-        val result = HealthConnectSync(applicationContext).run()
-        settings.recordFullSync("背景同步完成 · ${ReconcileText.counts(result.inserted, result.updated, result.deleted)}${ReconcileText.note(result.unverified)}")
-        SyncRunner.coordinator.clearFailure(SyncKind.FULL)
-        SyncFailureNotifier.record(applicationContext, settings, SyncFailureAlerts.Outcome.SUCCESS)
-        // A follow-up still waiting is not needed any more (one never cancels itself).
-        if (!followUp) SyncScheduler.cancelRetry(applicationContext)
-        Result.success()
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: Exception) {
-        val plan = BackgroundRetry.plan(
-            kind = BackgroundRetry.classify(error),
-            retryAfterMs = BackgroundRetry.retryAfterMs(error),
-            attempt = attempt,
-            runAttemptCount = runAttemptCount,
-            canScheduleLater = !followUp,
-        )
-        settings.recordFullSync(BackgroundRetry.syncStatus(plan, ErrorText.describe(error)), failed = true)
-        // Only a run that gives up for this period counts towards the "同步問題" notification.
-        SyncFailureNotifier.record(
-            applicationContext,
-            settings,
-            if (BackgroundRetry.countsAsFinal(plan)) SyncFailureAlerts.Outcome.FINAL_FAILURE else SyncFailureAlerts.Outcome.RETRY,
-        )
-        when (plan) {
-            Plan.Backoff -> Result.retry()
-            is Plan.Later -> {
-                SyncScheduler.scheduleRetry(applicationContext, plan.delayMs, attempt + 1)
-                Result.failure()
+    private suspend fun syncOnce(settings: SecureSettings): Result {
+        var activeSync: HealthConnectSync? = null
+        return try {
+            val sync = HealthConnectSync(applicationContext).also { activeSync = it }
+            val result = sync.run()
+            settings.recordFullSync("背景同步完成 · ${ReconcileText.counts(result.inserted, result.updated, result.deleted)}${ReconcileText.note(result.unverified)}")
+            SyncRunner.coordinator.clearFailure(SyncKind.FULL)
+            SyncFailureNotifier.record(applicationContext, settings, SyncFailureAlerts.Outcome.SUCCESS)
+            // A follow-up still waiting is not needed any more (one never cancels itself).
+            if (!followUp) SyncScheduler.cancelRetry(applicationContext)
+            Result.success()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            val plan = BackgroundRetry.plan(
+                kind = BackgroundRetry.classify(error),
+                retryAfterMs = BackgroundRetry.retryAfterMs(error),
+                attempt = attempt,
+                runAttemptCount = runAttemptCount,
+                canScheduleLater = !followUp,
+            )
+            settings.recordFullSyncFailure(
+                BackgroundRetry.syncStatus(plan, ErrorText.describe(error)), error, activeSync?.credentialsAccepted == true,
+            )
+            // Only a run that gives up for this period counts towards the "同步問題" notification.
+            SyncFailureNotifier.record(
+                applicationContext,
+                settings,
+                if (BackgroundRetry.countsAsFinal(plan)) SyncFailureAlerts.Outcome.FINAL_FAILURE else SyncFailureAlerts.Outcome.RETRY,
+            )
+            when (plan) {
+                Plan.Backoff -> Result.retry()
+                is Plan.Later -> {
+                    SyncScheduler.scheduleRetry(applicationContext, plan.delayMs, attempt + 1)
+                    Result.failure()
+                }
+                Plan.NeedsAction, Plan.GiveUp -> Result.failure()
             }
-            Plan.NeedsAction, Plan.GiveUp -> Result.failure()
         }
     }
 

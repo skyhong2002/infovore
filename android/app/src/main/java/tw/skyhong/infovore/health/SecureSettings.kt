@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
+import tw.skyhong.infovore.health.ui.ErrorText
 import tw.skyhong.infovore.health.ui.StaleSync
 import java.security.KeyStore
 import java.time.Instant
@@ -63,6 +64,16 @@ class SecureSettings(context: Context) : HealthSyncStore {
     var lastSyncFailed: Boolean
         get() = preferences.getBoolean(KEY_LAST_SYNC_FAILED, false)
         set(value) { preferences.edit { putBoolean(KEY_LAST_SYNC_FAILED, value) } }
+
+    internal val hasUnresolvedCredentialRejection: Boolean
+        get() = lastSyncFailed && ErrorText.tokenRejected(lastStatus)
+
+    internal fun recordFullSyncFailure(message: String, error: Exception, credentialsAccepted: Boolean) {
+        val status = (error as? InfovoreApi.HttpStatusException)?.status
+        // Keep the original repair action until the server accepts or rejects the saved token.
+        if (!credentialsAccepted && status != 401 && status != 403 && hasUnresolvedCredentialRejection) return
+        recordFullSync(message, failed = true)
+    }
 
     /** Records the outcome of a full sync, preserving the last successful time on failure. */
     fun recordFullSync(message: String, failed: Boolean = false) {

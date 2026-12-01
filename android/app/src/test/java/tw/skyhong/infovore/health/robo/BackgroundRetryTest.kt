@@ -19,16 +19,18 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import tw.skyhong.infovore.health.BackgroundRetry
+import tw.skyhong.infovore.health.DestinationChange
 import tw.skyhong.infovore.health.EndpointPolicy
 import tw.skyhong.infovore.health.FakeIngestServer
 import tw.skyhong.infovore.health.HealthConnectAccess
+import tw.skyhong.infovore.health.HealthConnectReader
 import tw.skyhong.infovore.health.HealthConnectSync
 import tw.skyhong.infovore.health.InfovoreApi
 import tw.skyhong.infovore.health.SyncEnvironment
 import tw.skyhong.infovore.health.SyncFailureAlerts
 import tw.skyhong.infovore.health.SyncScheduler
 import tw.skyhong.infovore.health.SyncWorker
-import tw.skyhong.infovore.health.DestinationChange
+import tw.skyhong.infovore.health.ui.ErrorText
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -46,6 +48,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 class BackgroundRetryTest {
     private val server = FakeIngestServer()
     private val sleeps: MutableList<Long> = CopyOnWriteArrayList()
+    private val permissions = FakePermissionController(grantAll = false).apply {
+        grantPermissions(HealthConnectSync.readPermissions)
+    }
 
     @Before
     fun setUp() {
@@ -63,7 +68,7 @@ class BackgroundRetryTest {
         // One synthetic steps record, so every sync sends at least one batch.
         val now = Instant.now()
         val fake = FakeHealthConnectClient(
-            permissionController = FakePermissionController(grantAll = false).apply { grantPermissions(HealthConnectSync.readPermissions) },
+            permissionController = permissions,
         )
         runBlocking {
             fake.insertRecords(
@@ -116,6 +121,93 @@ class BackgroundRetryTest {
         // Counted at once: this period will not try again.
         assertEquals(1, Robo.settings().backgroundFailures)
         assertTrue(followUps().isEmpty())
+    }
+
+    @Test
+    fun restoringRequiredReadPermissionKeepsTheUnresolvedCredentialRepair() = runBlocking {
+        val settings = Robo.settings()
+        val lastSuccess = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
+        settings.lastSuccessfulSyncMs = lastSuccess
+        answer(401, """{"error":"Unauthorized"}""")
+        assertEquals(Result.failure(), syncWorker().doWork())
+        assertEquals(1, server.requests.size)
+        val rejectedStatus = settings.lastStatus
+        assertTrue(ErrorText.tokenRejected(rejectedStatus))
+        val scan = requireNotNull(settings.historyScan)
+
+        val required = HealthConnectSync.readPermissions.first { it.endsWith("READ_STEPS") }
+        permissions.revokePermission(required)
+        assertEquals(Result.failure(), syncWorker().doWork())
+        assertEquals(1, server.requests.size)
+        assertEquals(scan, settings.historyScan)
+        assertEquals(lastSuccess, settings.lastSuccessfulSyncMs)
+
+        permissions.grantPermission(required)
+        assertTrue(settings.lastSyncFailed)
+        assertEquals(rejectedStatus, settings.lastStatus)
+        assertTrue(ErrorText.fixableByConnection(settings.lastStatus))
+        assertFalse(settings.tokenChangedAfterFailure)
+
+        val acceptedReplacement = "synthetic-accepted-replacement-token-0123456789"
+        settings.token = acceptedReplacement
+        server.responder = { request ->
+            if (request.authorization == "Bearer $acceptedReplacement") {
+                FakeIngestServer.Response(200, """{"ok":true,"reconciled":{}}""")
+            } else {
+                FakeIngestServer.Response(401, """{"error":"Unauthorized"}""")
+            }
+        }
+        assertEquals(Result.success(), syncWorker().doWork())
+        val recoveryRequests = server.requests.drop(1)
+        assertTrue(recoveryRequests.isNotEmpty())
+        assertTrue(recoveryRequests.all { it.method == "POST" && it.authorization == "Bearer $acceptedReplacement" })
+        assertFalse(settings.lastSyncFailed)
+    }
+
+    @Test
+    fun anEmptyIncrementalRetryValidatesTheSavedTokenBeforeRecordingRecovery() = runBlocking {
+        val settings = Robo.settings()
+        val cursor = HealthConnectReader(Robo.app).changesToken()
+        settings.changesToken = cursor
+        // A persisted rejection from an older app, with an established incremental cursor.
+        val lastSuccess = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
+        settings.lastSuccessfulSyncMs = lastSuccess
+        settings.lastStatus = "2026-01-01T01:00:00Z：同步失敗：伺服器拒絕了 token（HTTP 401）"
+        settings.lastSyncFailed = true
+        val wrongReplacement = "synthetic-wrong-replacement-token-0123456789"
+        val acceptedReplacement = "synthetic-accepted-replacement-token-0123456789"
+        server.responder = { request ->
+            when {
+                request.method != "GET" || request.path != "/api/ingest/health-connect/status" || request.body.isNotEmpty() ->
+                    FakeIngestServer.Response(400, """{"error":"Expected read-only status request"}""")
+                request.authorization != "Bearer $acceptedReplacement" ->
+                    FakeIngestServer.Response(401, """{"error":"Unauthorized"}""")
+                else -> FakeIngestServer.Response(200, """{"status":"ready"}""")
+            }
+        }
+
+        settings.token = wrongReplacement
+        assertTrue(settings.tokenChangedAfterFailure)
+        assertEquals(Result.failure(), syncWorker().doWork())
+        assertEquals("Bearer $wrongReplacement", server.requests.single().authorization)
+        assertTrue(ErrorText.tokenRejected(settings.lastStatus))
+        assertTrue(settings.lastSyncFailed)
+        assertFalse(settings.tokenChangedAfterFailure)
+        assertEquals(lastSuccess, settings.lastSuccessfulSyncMs)
+        assertEquals(cursor, settings.changesToken)
+
+        settings.token = acceptedReplacement
+        assertEquals(Result.success(), syncWorker().doWork())
+        assertEquals(listOf("Bearer $wrongReplacement", "Bearer $acceptedReplacement"), server.requests.map { it.authorization })
+        assertFalse(settings.lastSyncFailed)
+        assertFalse(settings.tokenChangedAfterFailure)
+        assertFalse(ErrorText.tokenRejected(settings.lastStatus))
+        assertTrue(requireNotNull(settings.lastSuccessfulSyncMs) > lastSuccess)
+        assertTrue(settings.initialImportDone)
+        assertEquals(cursor, settings.changesToken)
+
+        assertEquals(Result.success(), syncWorker().doWork())
+        assertEquals("a normal empty sync needs no request", 2, server.requests.size)
     }
 
     @Test
