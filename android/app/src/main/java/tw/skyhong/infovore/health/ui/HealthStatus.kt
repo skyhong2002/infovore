@@ -1,6 +1,7 @@
 package tw.skyhong.infovore.health.ui
 
 import androidx.health.connect.client.HealthConnectClient
+import tw.skyhong.infovore.health.HealthCatalog
 
 /** Health Connect availability as the UI needs it, mapped from [HealthConnectClient.getSdkStatus]. */
 enum class HealthConnectAvailability {
@@ -62,6 +63,7 @@ data class HealthInputs(
     val backgroundSupported: Boolean? = null,
     /** Setup is still running: a permission not granted yet is a to-do, not a problem. */
     val firstRun: Boolean = false,
+    val previouslySynced: Boolean = false,
 )
 
 object HealthStatus {
@@ -124,7 +126,15 @@ object HealthStatus {
             else -> "$historyText · $BACKGROUND_NOT_ALLOWED"
         }
         val grantedDetailGap = if (allGranted && !background && input.backgroundSupported != false) BACKGROUND_NOT_ALLOWED else null
+        val revoked = input.previouslySynced && !allGranted
         when {
+            revoked -> {
+                headline = "Health Connect 讀取權限已撤銷"
+                val labels = HealthCatalog.all.filter { it.readPermission in missing }.joinToString("、") { it.label }
+                detail = "請重新允許讀取$labels，即可恢復完整同步。"
+                tone = Tone.WARNING
+                action = HealthAction.MANAGE
+            }
             allGranted && !background && input.backgroundSupported == true -> {
                 headline = "未允許背景讀取"
                 detail = "背景同步會被略過，新資料要手動同步。"
@@ -170,7 +180,7 @@ object HealthStatus {
             input.backgroundSyncRunning -> "背景同步正在進行，完成後即可手動同步"
             connection != null -> connection
             !sleepGranted -> "請先授權 Health Connect 讀取睡眠等資料"
-            !allGranted -> "「立即同步」需要全部讀取權限；目前可先只同步睡眠"
+            !allGranted -> "完整同步需要全部讀取權限；目前可先只同步睡眠"
             else -> null
         }
         val ready = !input.syncing && !input.backgroundSyncRunning && connection == null
@@ -189,7 +199,7 @@ object HealthStatus {
     }
 
     private fun noEffectHint(input: HealthInputs): String? = if (input.permissionRequestHadNoEffect) {
-        "沒有新增權限。若授權畫面沒有出現，可能是先前已拒絕過：請按「在 Health Connect 設定中授權」手動開啟 Infovore 的讀取權限。"
+        "沒有新增權限。請到 Health Connect 設定手動開啟 Infovore 的讀取權限。"
     } else {
         null
     }

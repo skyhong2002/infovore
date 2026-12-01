@@ -1,6 +1,7 @@
 package tw.skyhong.infovore.health
 
 import kotlinx.coroutines.CancellationException
+import tw.skyhong.infovore.health.ui.ErrorText
 import tw.skyhong.infovore.health.ui.HealthStatus
 import java.time.Instant
 
@@ -92,7 +93,7 @@ class HealthSyncEngine(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            store.lastSleepStatus = "${now()}：睡眠未完成：${error.message ?: error.javaClass.simpleName}"
+            store.lastSleepStatus = "${now()}：睡眠未完成：${ErrorText.describe(error)}"
             onProgress(store.lastSleepStatus)
             throw error
         }

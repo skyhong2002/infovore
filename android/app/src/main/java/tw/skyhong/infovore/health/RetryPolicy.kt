@@ -114,7 +114,7 @@ object BackgroundRetry {
 
     /** The background sync's status line (after the time) for a failed run; [reason] is ErrorText's. */
     fun syncStatus(plan: Plan, reason: String): String = when (plan) {
-        Plan.NeedsAction -> "背景同步失敗，需要處理：$reason 背景同步不會重試這個錯誤，下次排程（約 ${SyncFailureAlerts.PERIOD_HOURS} 小時後）才會再試；修正後可按「立即同步」。"
+        Plan.NeedsAction -> "背景同步失敗，需要處理：$reason 背景同步不會重試這個錯誤，下次排程（約 ${SyncFailureAlerts.PERIOD_HOURS} 小時後）才會再試；修正後可手動重試。"
         Plan.Backoff -> "背景同步失敗：$reason 稍後自動重試。"
         is Plan.Later -> "背景同步延後：$reason 約 ${RetryAfter.describe(plan.delayMs)}後自動重試。"
         Plan.GiveUp -> "背景同步失敗：$reason"

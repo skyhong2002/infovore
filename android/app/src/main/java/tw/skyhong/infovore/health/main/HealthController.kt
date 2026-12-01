@@ -23,14 +23,17 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import tw.skyhong.infovore.health.DestinationChange
 import tw.skyhong.infovore.health.HealthConnectAccess
 import tw.skyhong.infovore.health.HealthConnectSync
 import tw.skyhong.infovore.health.R
+import tw.skyhong.infovore.health.SyncEnvironment
 import tw.skyhong.infovore.health.SyncFailureAlerts
 import tw.skyhong.infovore.health.SyncFailureNotifier
 import tw.skyhong.infovore.health.SyncKind
 import tw.skyhong.infovore.health.ui.BackgroundSync
 import tw.skyhong.infovore.health.ui.CollapsibleSection
+import tw.skyhong.infovore.health.ui.ErrorText
 import tw.skyhong.infovore.health.ui.HealthAction
 import tw.skyhong.infovore.health.ui.HealthConnectAvailability
 import tw.skyhong.infovore.health.ui.HealthInputs
@@ -75,7 +78,8 @@ class HealthController(
         private set
     private lateinit var staleBox: TextView
     private lateinit var staleNotifyButton: Button
-    private lateinit var staleConnectionButton: Button
+    private lateinit var failureConnectionButton: Button
+    private lateinit var fullFailureBox: TextView
     private lateinit var statusBox: TextView
     private lateinit var actionButton: Button
     private lateinit var okRow: View
@@ -87,7 +91,6 @@ class HealthController(
     private lateinit var syncButton: Button
     private lateinit var syncTextButton: Button
     private lateinit var syncHint: TextView
-    private lateinit var sleepNote: TextView
     private lateinit var pinnedSyncButton: Button
     private lateinit var backgroundNote: TextView
     private lateinit var progress: ProgressBar
@@ -107,8 +110,6 @@ class HealthController(
         private set
     private var backgroundSupported: Boolean? = null
     private var permissionError: String? = null
-    private var permissionRequestHadNoEffect = false
-    private var grantedBeforeRequest: Set<String> = emptySet()
     private var updatingNotifySwitch = false
 
     /** Set when the user just denied the notification permission, to explain it once. */
@@ -122,12 +123,12 @@ class HealthController(
     var ui: HealthUi? = null
         private set
 
-    private val permissionLauncher = activity.registerForActivityResult(HealthConnectSync.permissionContract()) { result ->
-        val newlyGranted = result - grantedBeforeRequest
+    private val permissionLauncher = activity.registerForActivityResult(HealthConnectSync.permissionContract()) {
         activity.lifecycleScope.launch {
             refresh()
-            val missing = HealthConnectSync.readPermissions - granted.orEmpty()
-            permissionRequestHadNoEffect = newlyGranted.isEmpty() && missing.isNotEmpty()
+            model.healthPermissionRequestHadNoEffect = granted?.let { current ->
+                !readPermissionsGranted && (current - model.healthPermissionsBeforeRequest).none { it in HealthConnectSync.readPermissions }
+            } == true
             render()
         }
     }
@@ -160,7 +161,6 @@ class HealthController(
                 if (notifyBlocked()) openNotificationSettings() else onNotifySwitch(true)
             }
         }
-        section.add(staleNotifyButton)
 
         // Health Connect when something needs fixing: a tinted box with its fix (filled).
         statusBox = kit.statusBox()
@@ -168,14 +168,27 @@ class HealthController(
         actionButton = kit.primaryButton("").apply { setOnClickListener { performAction() } }
         // Buttons have a 2dp inset: 10dp here reads as the same 12dp gap everywhere.
         section.add(actionButton, 10)
-        // While a fix is offered: syncing anyway is a text button centred right under the fix, as its pair.
+        fullFailureBox = kit.statusBox().apply {
+            visibility = View.GONE
+            kit.setTone(this, Tone.ERROR)
+        }
+        section.add(fullFailureBox, 12)
+        failureConnectionButton = kit.textButton(host.string(R.string.action_open_connection)).apply {
+            visibility = View.GONE
+            setOnClickListener {
+                val card = connection().section
+                card.setExpanded(true, notify = true)
+                card.focusHeader()
+                host.scrollTo(card.root)
+            }
+        }
+        section.add(failureConnectionButton)
+        // A full sync remains available under a permission fix when only background access is missing.
         syncTextButton = kit.textButton(host.string(R.string.action_sync_all)).apply {
             visibility = View.GONE
             setOnClickListener { startSync(SyncKind.FULL) }
         }
-        section.add(syncTextButton, 0)
-
-        reconcile.build(section)
+        section.add(syncTextButton)
 
         // The main action and the quicker sleep-only sync, side by side.
         // The workaround, not the everyday action: outlined, so 立即同步 is the card's one tonal button.
@@ -187,21 +200,8 @@ class HealthController(
         }
         val buttons = kit.buttonRow(sleepButton, syncButton)
         section.add(buttons, 10)
-        // A failure may be the endpoint or token: the connection settings, one tap away, centred under
-        // the retry as its pair (the same pattern as 立即同步 under a fix).
-        staleConnectionButton = kit.textButton(host.string(R.string.action_open_connection)).apply {
-            visibility = View.GONE
-            setOnClickListener {
-                val card = connection().section
-                card.setExpanded(true, notify = true)
-                host.scrollTo(card.root)
-            }
-        }
-        section.add(staleConnectionButton, 0)
         syncHint = kit.liveText(Style.CAPTION).apply { setPadding(0, kit.dp(4), 0, 0) }
         section.add(syncHint)
-        sleepNote = kit.text(Style.CAPTION, host.string(R.string.health_sync_sleep_note)).apply { setPadding(0, kit.dp(4), 0, 0) }
-        section.add(sleepNote)
 
         // Health Connect when all is well, below the buttons (in a failure the retry sits right
         // under its cause): the headline with its action on one line, the detail at full width.
@@ -264,7 +264,6 @@ class HealthController(
             // Its 48dp box adds air of its own: pulled up so the action stays with the detail.
             addView(okManageBelow, ViewKit.matchWrap(-kit.dp(8)).apply { marginStart = dotSize + kit.dp(12) })
         }
-        section.add(okRow, 12)
 
         progress = kit.progress(host.string(R.string.sync_in_progress))
         section.add(progress, 12)
@@ -280,11 +279,15 @@ class HealthController(
         }
         section.add(retryButton)
 
+        reconcile.build(section)
+
         section.add(kit.heading(Style.SUBHEAD, host.string(R.string.health_last_heading)), 20)
         lastSyncText = kit.liveText()
         section.add(kit.labelRow(host.string(R.string.result_full_sync), lastSyncText), 8)
         lastSleepText = kit.text(Style.BODY)
         section.add(kit.labelRow(host.string(R.string.result_sleep), lastSleepText), 8)
+        section.add(okRow, 12)
+        section.add(staleNotifyButton)
 
         notifySwitch = kit.switch(host.string(R.string.label_notify_switch)).apply {
             setOnCheckedChangeListener { _, checked -> onNotifySwitch(checked) }
@@ -311,31 +314,15 @@ class HealthController(
         return section
     }
 
-    /** A saved status as "when" and, on the next line, "what"; a failure's line in the error color. */
-    private fun resultText(status: String, failed: Boolean, causeShownAbove: Boolean, now: Instant, zone: ZoneId, warning: Boolean = false): CharSequence {
+    /** A saved result displays its local time above the outcome. */
+    private fun resultText(status: String, now: Instant, zone: ZoneId, tone: Tone = Tone.NEUTRAL): CharSequence {
         val (instant, message) = TimeText.splitStatus(status)
         if (instant == null) return status
-        // The cause is in the box above: the row adds how long it has been failing in the background.
-        val what = when {
-            failed && causeShownAbove && settings.backgroundFailures > 0 ->
-                host.string(R.string.result_failed_count, settings.backgroundFailures)
-            failed && causeShownAbove -> host.string(R.string.result_failed)
-            else -> message
-        }
         val text = android.text.SpannableStringBuilder(TimeText.friendlyWrapped(instant, now, zone, host.use24Hour)).append("\n")
         val start = text.length
-        text.append(TimeText.result(what))
-        // A failure whose cause is in the box above: only its outcome word is red, so the table says
-        // "failed" at a glance while the box carries the cause.
-        if (failed && causeShownAbove) {
-            val word = host.string(R.string.result_failed)
-            if (what.startsWith(word)) {
-                // The shown text may carry invisible joiners: end the span at the word's last character.
-                val end = text.indexOf(word.last(), start) + 1
-                if (end > start) text.setSpan(android.text.style.ForegroundColorSpan(kit.color(R.color.tone_error)), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-        } else if (failed || warning) {
-            val color = kit.color(if (failed) R.color.tone_error else R.color.tone_warning)
+        text.append(TimeText.result(message))
+        if (tone == Tone.ERROR || tone == Tone.WARNING) {
+            val color = kit.color(if (tone == Tone.ERROR) R.color.tone_error else R.color.tone_warning)
             text.setSpan(android.text.style.ForegroundColorSpan(color), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         return text
@@ -352,7 +339,13 @@ class HealthController(
         }
         try {
             val client = HealthConnectAccess.client(activity)
-            granted = client.permissionController.getGrantedPermissions()
+            val latest = client.permissionController.getGrantedPermissions()
+            if (model.healthPermissionRequestHadNoEffect &&
+                (latest - model.healthPermissionsBeforeRequest).any { it in HealthConnectSync.readPermissions }
+            ) {
+                model.healthPermissionRequestHadNoEffect = false
+            }
+            granted = latest
             backgroundSupported = HealthConnectAccess.featureAvailable(client, HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND)
             permissionError = null
         } catch (cancelled: CancellationException) {
@@ -365,6 +358,7 @@ class HealthController(
 
     fun render() {
         if (!::statusBox.isInitialized) return
+        val hadPermissionFocus = actionButton.hasFocus()
         val sync = model.sync.value
         val ui = HealthStatus.map(
             HealthInputs(
@@ -377,10 +371,11 @@ class HealthController(
                 connectionProblem = connection().problem(),
                 syncing = sync.running != null,
                 backgroundSyncRunning = sync.backgroundRunning,
-                permissionRequestHadNoEffect = permissionRequestHadNoEffect,
+                permissionRequestHadNoEffect = model.healthPermissionRequestHadNoEffect,
                 permissionError = permissionError,
                 backgroundSupported = backgroundSupported,
                 firstRun = !settings.initialImportDone,
+                previouslySynced = settings.initialImportDone,
             ),
         )
         this.ui = ui
@@ -419,49 +414,56 @@ class HealthController(
         syncButton.isEnabled = ui.syncEnabled
         pinnedSyncButton.isEnabled = ui.syncEnabled
         pinnedSyncButton.visibility = if (settings.initialImportDone) View.VISIBLE else View.GONE
+        val lastStatus = settings.lastStatus
+        val (lastAttempt, lastMessage) = TimeText.splitStatus(lastStatus)
+        val fullFailed = settings.lastSyncFailed
+        val fullAction = fullSyncActionLabel()
+        for (button in listOf(syncButton, pinnedSyncButton, syncTextButton)) {
+            if (button.text.toString() != fullAction) button.text = fullAction
+        }
         describeDisabled(sleepButton, ui.syncHint)
         describeDisabled(syncButton, ui.syncHint)
         describeDisabled(pinnedSyncButton, ui.syncHint)
-        syncHint.text = ui.syncHint
-        syncHint.visibility = if (ui.syncHint == null) View.GONE else View.VISIBLE
-        // Only worth saying when the sleep sync is the one that works.
-        sleepNote.visibility = if (ui.sleepEnabled && !ui.syncEnabled) View.VISIBLE else View.GONE
+        val hint = ui.syncHint ?: lastMessage.takeIf(DestinationChange::isResetStatus)
+        syncHint.text = hint
+        syncHint.visibility = if (hint == null) View.GONE else View.VISIBLE
         sleepButton.visibility = if (fixOffered && ui.syncEnabled) View.GONE else View.VISIBLE
         // While a fix is offered it is the one big button; syncing anyway is a text button under it.
         val syncAsText = fixOffered && ui.syncEnabled
         syncButton.visibility = if (syncAsText) View.GONE else View.VISIBLE
         syncTextButton.visibility = if (syncAsText) View.VISIBLE else View.GONE
-        // The text button's 48dp box already leaves air below it: keep the usual group rhythm.
-
+        if (hadPermissionFocus && !fixOffered && ui.syncEnabled) syncButton.requestFocus()
 
         val panel = SyncPanel.map(sync, sleepEnabled = ui.sleepEnabled, syncEnabled = ui.syncEnabled)
         progress.visibility = if (panel.progressVisible) View.VISIBLE else View.GONE
         progressText.visibility = progress.visibility
         progressText.text = panel.progressText ?: if (panel.showBackgroundProgress) host.string(R.string.background_sync_in_progress) else null
-        val errorKind = panel.errorKind
+        val errorKind = panel.errorKind?.takeUnless { it == SyncKind.FULL }
         errorBox.visibility = if (errorKind == null) View.GONE else View.VISIBLE
-        errorBox.text = sync.error?.let {
+        errorBox.text = errorKind?.let {
             host.string(
                 when (errorKind) {
                     SyncKind.SLEEP -> R.string.sync_failed_sleep
                     SyncKind.REVERIFY -> R.string.sync_failed_reverify
                     SyncKind.CONFIRM_DELETE -> R.string.sync_failed_confirm_delete
-                    else -> R.string.sync_failed_full
+                    SyncKind.FULL -> error("Full sync failures are shown above the action")
                 },
-                it,
+                sync.error.orEmpty(),
             )
         }
         kit.setTone(errorBox, Tone.ERROR)
-        retryButton.visibility = if (panel.retryVisible) View.VISIBLE else View.GONE
+        retryButton.visibility = if (panel.retryVisible && errorKind != null) View.VISIBLE else View.GONE
         retryButton.isEnabled = panel.retryEnabled
 
-        val now = Instant.now()
+        val now = Instant.ofEpochMilli(SyncEnvironment.nowMs())
         val zone = ZoneId.systemDefault()
-        val sleepFailed = HealthStatus.sleepStatusFailed(settings.lastSleepStatus)
-        lastSleepText.text = resultText(
-            settings.lastSleepStatus, sleepFailed, causeShownAbove = false, now, zone,
-            warning = HealthStatus.sleepStatusEmpty(settings.lastSleepStatus),
-        )
+        val sleepStatus = settings.lastSleepStatus
+        val sleepTone = when {
+            HealthStatus.sleepStatusFailed(sleepStatus) -> Tone.ERROR
+            HealthStatus.sleepStatusEmpty(sleepStatus) -> Tone.WARNING
+            else -> Tone.NEUTRAL
+        }
+        lastSleepText.text = resultText(sleepStatus, now, zone, sleepTone)
         // Only promise a schedule that will actually run; while the fix is offered, the box says it.
         // The Health Connect row already says the background cadence (or the box says what is missing).
         backgroundNote.visibility = if (fixOffered || okRow.visibility == View.VISIBLE) View.GONE else View.VISIBLE
@@ -479,49 +481,60 @@ class HealthController(
         val delivery = SyncFailureNotifier.delivery(activity)
         val notificationsOn = settings.notifyOnSyncFailure && delivery.shown
         val blocked = notifyBlocked(delivery)
-        val lastError = if (settings.lastSyncFailed) TimeText.splitStatus(settings.lastStatus).second.removePrefix("同步失敗：") else null
+        val lastError = lastMessage.takeIf { fullFailed }
+        val lastSuccess = StaleSync.lastSuccess(settings.lastSuccessfulSyncMs, lastStatus, fullFailed)
         val stale = StaleSync.map(
-            lastSuccess = StaleSync.lastSuccess(settings.lastSuccessfulSyncMs, settings.lastStatus, settings.lastSyncFailed),
+            lastSuccess = lastSuccess,
             now = now,
-            configured = settings.initialImportDone && connection().problem() == null,
+            configured = settings.initialImportDone && ui.syncEnabled,
             busy = panel.busy,
             notificationsOn = notificationsOn,
             lastError = lastError,
         )
-        staleBox.visibility = if (stale == null) View.GONE else View.VISIBLE
-        // After a failure the one thing to do is retry (立即同步); the sleep-only shortcut steps aside.
-        if (lastError != null && stale != null) sleepButton.visibility = View.GONE
+        staleBox.visibility = if (stale == null || fullFailed) View.GONE else View.VISIBLE
+        if (fullFailed && stale != null) sleepButton.visibility = View.GONE
         staleBox.text = stale?.let { kit.headlined(it.headline, it.detail) }
-        lastSyncText.text = resultText(settings.lastStatus, settings.lastSyncFailed, causeShownAbove = stale != null, now, zone)
-        kit.setTone(staleBox, if (lastError != null) Tone.ERROR else Tone.WARNING)
+        kit.setTone(staleBox, Tone.WARNING)
         staleNotifyButton.visibility = if (stale?.notifyLabel == null) View.GONE else View.VISIBLE
-        staleConnectionButton.visibility =
-            if (stale != null && lastError != null && tw.skyhong.infovore.health.ui.ErrorText.fixableByConnection(lastError)) View.VISIBLE else View.GONE
-        // A centred text button's 48dp box already leaves air below it: keep the usual group rhythm.
-        val pairedTextButton = syncTextButton.visibility == View.VISIBLE || staleConnectionButton.visibility == View.VISIBLE
-        (okRow.layoutParams as? LinearLayout.LayoutParams)?.let { it.topMargin = kit.dp(if (pairedTextButton) -6 else 12); okRow.layoutParams = it }
+
+        val failedRunVisible = fullFailed && sync.running != SyncKind.FULL && !sync.backgroundRunning
+        fullFailureBox.visibility = if (failedRunVisible) View.VISIBLE else View.GONE
+        if (failedRunVisible && lastError != null) {
+            val reason = lastError.removePrefix("同步失敗：")
+            val time = lastAttempt?.let { TimeText.friendlyWrapped(it, now, zone, host.use24Hour) }
+            val text = kit.headlined(reason, time, R.color.text_secondary)
+            if (fullFailureBox.text.toString() != text.toString()) fullFailureBox.text = text
+        }
+        val connectionFixVisible = failedRunVisible && lastError != null && ErrorText.fixableByConnection(lastError)
+        failureConnectionButton.visibility = if (connectionFixVisible) View.VISIBLE else View.GONE
+
+        val successText = when {
+            lastSuccess == null -> host.string(R.string.result_no_success)
+            fullFailed || lastAttempt?.toEpochMilli() != lastSuccess.toEpochMilli() ->
+                TimeText.friendlyWrapped(lastSuccess, now, zone, host.use24Hour)
+            else -> resultText(lastStatus, now, zone)
+        }
+        if (lastSyncText.text.toString() != successText.toString()) lastSyncText.text = successText
         staleNotifyButton.text = if (stale?.notifyLabel != null && blocked) {
             host.string(R.string.action_open_notification_settings)
         } else {
             stale?.notifyLabel
         }
 
-        val lastSync = TimeText.splitStatus(settings.lastStatus).first
         val summary = when {
-            stale != null -> stale.summary
             // First run, before the connection is saved: nothing to grant yet.
             !settings.initialImportDone && !connection().savedReady() -> host.string(R.string.health_summary_needs_connection)
+            !readPermissionsGranted -> ui.headline
+            stale != null -> stale.summary
+            fullFailed -> host.string(R.string.health_summary_failed)
             ui.tone != Tone.OK -> ui.headline
             else -> listOfNotNull(
-                lastSync?.let {
-                    host.string(if (settings.lastSyncFailed) R.string.health_summary_failed else R.string.health_summary_last, TimeText.relative(it, now))
-                },
+                lastSuccess?.let { host.string(R.string.health_summary_last, TimeText.relative(it, now)) },
                 if (gaps != null) host.string(R.string.health_summary_unverified) else null,
             ).joinToString(" · ").ifEmpty { ui.headline }
         }
         val summaryTone = when {
-            stale != null && lastError != null -> Tone.ERROR
-            settings.lastSyncFailed && ui.tone == Tone.OK -> Tone.ERROR
+            fullFailed && readPermissionsGranted -> Tone.ERROR
             else -> SyncPanel.summaryTone(ui.tone, unverified = gaps != null || stale != null, busy = panel.busy)
         }
         // The header already says the headline: the box keeps only the explanation.
@@ -624,6 +637,9 @@ class HealthController(
         activity.lifecycleScope.launch(Dispatchers.IO) { SyncFailureNotifier.catchUp(context, settings) }
     }
 
+    fun fullSyncActionLabel(): String =
+        host.string(if (settings.lastSyncFailed) R.string.action_retry_full else R.string.action_sync_all)
+
     fun performAction() {
         when (ui?.action) {
             HealthAction.INSTALL_OR_UPDATE -> openHealthConnectInstall()
@@ -635,11 +651,13 @@ class HealthController(
 
     private fun requestPermissions() {
         if (availability != HealthConnectAvailability.AVAILABLE) return
-        grantedBeforeRequest = granted.orEmpty()
-        permissionRequestHadNoEffect = false
+        model.healthPermissionsBeforeRequest = granted.orEmpty()
+        model.healthPermissionRequestHadNoEffect = false
         try {
             permissionLauncher.launch(permissionsToRequest(HealthConnectAccess.client(activity)))
         } catch (_: ActivityNotFoundException) {
+            model.healthPermissionRequestHadNoEffect = true
+            render()
             openHealthConnectSettings()
         }
     }

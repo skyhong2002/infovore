@@ -1,6 +1,11 @@
 package tw.skyhong.infovore.health.robo
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
 import androidx.appcompat.app.AlertDialog
@@ -33,7 +38,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import tw.skyhong.infovore.health.CanonicalJson
 import tw.skyhong.infovore.health.EndpointPolicy
@@ -41,6 +49,7 @@ import tw.skyhong.infovore.health.FakeIngestServer
 import tw.skyhong.infovore.health.HealthCatalog
 import tw.skyhong.infovore.health.HealthConnectAccess
 import tw.skyhong.infovore.health.HealthConnectSync
+import tw.skyhong.infovore.health.InfovoreApi
 import tw.skyhong.infovore.health.MainActivity
 import tw.skyhong.infovore.health.MiniJson
 import tw.skyhong.infovore.health.R
@@ -50,7 +59,9 @@ import tw.skyhong.infovore.health.SyncRunner
 import tw.skyhong.infovore.health.repoFile
 import tw.skyhong.infovore.health.robo.Robo.descendants
 import tw.skyhong.infovore.health.robo.Robo.hasVisibleText
+import java.io.File
 import java.time.Clock
+import java.util.concurrent.TimeUnit
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -100,13 +111,14 @@ class SyncFlowUiTest {
         SyncEnvironment.testSyncIds = null
     }
 
-    private fun healthConnect(records: List<Record>) {
+    private fun healthConnect(records: List<Record>): FakePermissionController {
         val permissions = FakePermissionController(grantAll = false).apply {
             grantPermissions(HealthConnectSync.readPermissions + HealthCatalog.HISTORY_PERMISSION + HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
         }
         val fake = FakeHealthConnectClient(packageName = ORIGIN, clock = TickingClock(NOW.toEpochMilli() - 3_600_000L), permissionController = permissions)
         runBlocking { fake.insertRecords(records) }
         HealthConnectAccess.testClient = fake
+        return permissions
     }
 
     private fun launch(): MainActivity {
@@ -222,6 +234,162 @@ class SyncFlowUiTest {
             file.readText(),
             produced,
         )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "zh-rTW-w360dp-h800dp-xhdpi")
+    fun revokedPermissionAndFailedSyncKeepTheLastSuccessVisibleAndRecover() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        val backoffMs = mutableListOf<Long>()
+        SyncEnvironment.testApiTiming = InfovoreApi.Timing(sleep = { backoffMs.add(it) })
+        val permissions = healthConnect(goldenRecords())
+        val settings = Robo.settings()
+        settings.initialImportDone = true
+        val previousSuccess = NOW.minusSeconds(3_600)
+        settings.lastSuccessfulSyncMs = previousSuccess.toEpochMilli()
+        settings.lastStatus = "${previousSuccess}：同步完成 · 新增 9"
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val root = activity.root
+        Robo.idle()
+        val health = Robo.sectionHeader(root, activity.getString(R.string.section_health))
+        if (!hasVisibleText(root, activity.getString(R.string.result_sleep))) health.performClick()
+
+        controller.pause()
+        permissions.revokePermission(HealthCatalog.readPermissions.first { it.endsWith("READ_STEPS") })
+        controller.resume()
+        Robo.idle()
+        val revokedIsExplained = health.contentDescription.toString().contains("權限已撤銷") &&
+            hasVisibleText(root, "步數")
+        val setupStaysComplete = !hasVisibleText(root, activity.getString(R.string.setup_title))
+        assertFalse(syncButton(activity).isEnabled)
+        assertTrue(Robo.button(root, activity.getString(R.string.action_sync_sleep)).isEnabled)
+        assertEquals(0, server.requests.size)
+        captureRecovery(root, "revoked")
+
+        val repair = descendants(root).filterIsInstance<Button>().last {
+            it.isShown && Robo.asRead(it.text.toString()).let { label -> label.contains("Health Connect") && label.contains("授權") }
+        }
+        assertTrue(repair.requestFocusFromTouch())
+        assertTrue(repair.height >= Robo.dp(activity, 48))
+        repair.performClick()
+        val settingsOpened = shadowOf(activity).nextStartedActivity?.action ==
+            android.health.connect.HealthConnectManager.ACTION_MANAGE_HEALTH_PERMISSIONS
+
+        controller.pause()
+        permissions.grantPermissions(HealthCatalog.readPermissions)
+        controller.resume()
+        Robo.idle()
+        val sync = syncButton(activity)
+        assertTrue(sync.isEnabled)
+        val focusReturnsToSync = sync.hasFocus()
+
+        server.responder = { FakeIngestServer.Response(502, """{"error":"synthetic outage"}""") }
+        val failureStart = System.nanoTime()
+        sync.performClick()
+        waitForSyncToFinish()
+        val failureMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - failureStart)
+        val failedRequests = server.requests.size
+        assertEquals(4, failedRequests)
+        assertEquals(listOf(1_000L, 2_000L, 4_000L), backoffMs)
+        assertEquals(previousSuccess.toEpochMilli(), settings.lastSuccessfulSyncMs)
+        assertTrue(hasVisibleText(root, "HTTP 502"))
+        val errorIsReadable = !hasVisibleText(root, "synthetic outage")
+        val successReadable = descendants(root).any {
+            it.isShown && it.contentDescription?.let { description ->
+                description.startsWith("上次成功同步") && Robo.asRead(description.toString()).contains("1 小時前")
+            } == true && androidx.core.view.ViewCompat.isScreenReaderFocusable(it)
+        }
+        captureRecovery(root, "failure")
+
+        server.responder = ::freshServerAnswer
+        val action = descendants(root).filterIsInstance<Button>().firstOrNull {
+            it.isShown && it.isEnabled && Robo.asRead(it.text.toString()) == "重試完整同步"
+        }
+        val recoveryStart = System.nanoTime()
+        (action ?: Robo.button(root, activity.getString(R.string.action_retry))).performClick()
+        waitForSyncToFinish()
+        val recoveryMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - recoveryStart)
+        val recoveryRequests = server.requests.size - failedRequests
+        assertEquals(16, recoveryRequests)
+        assertTrue(settings.lastSuccessfulSyncMs!! > previousSuccess.toEpochMilli())
+        assertFalse(hasVisibleText(root, "HTTP 502"))
+        assertTrue(hasVisibleText(root, "同步完成"))
+        captureRecovery(root, "recovered")
+        println("health recovery: HTTP requests 0 / ${failedRequests} / ${recoveryRequests}; " +
+            "failure ${failureMs} ms; retry ${recoveryMs} ms; backoff ${backoffMs} ms (Robolectric, waits stubbed)")
+        assertEquals(
+            "revocation explained / setup stays complete / settings opened / sync regains focus / last success accessible / named retry / no raw HTTP body",
+            listOf(true, true, true, true, true, true, true),
+            listOf(revokedIsExplained, setupStaysComplete, settingsOpened, focusReturnsToSync, successReadable, action != null, errorIsReadable),
+        )
+    }
+
+    @Test
+    fun denyingThePermissionRequestOffersSettingsAndLeavesSyncBlocked() {
+        healthConnect(emptyList()).replaceGrantedPermissions(emptySet())
+        val activity = launch()
+        val root = activity.root
+        Robo.button(root, "授權 Health Connect").performClick()
+        val shadow = shadowOf(activity)
+        val request = requireNotNull(shadow.nextStartedActivityForResult)
+        shadow.receiveResult(request.intent, Activity.RESULT_CANCELED, Intent())
+        Robo.idle()
+        assertTrue(hasVisibleText(root, "沒有新增權限"))
+        assertTrue(Robo.button(root, "在 Health Connect 設定中授權").isEnabled)
+        assertFalse(syncButton(activity).isEnabled)
+        assertEquals(0, server.requests.size)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "zh-rTW-w411dp-h891dp-night-xxhdpi")
+    fun savedAuthFailureOffersKeyboardRecoveryAfterOpeningTheApp() {
+        RuntimeEnvironment.setFontScale(2f)
+        healthConnect(goldenRecords())
+        Robo.settings().apply {
+            initialImportDone = true
+            lastSuccessfulSyncMs = NOW.minusSeconds(7_200).toEpochMilli()
+            lastStatus = "${NOW.minusSeconds(600)}：同步失敗：伺服器拒絕了 token（HTTP 401），請確認填入的 token 與伺服器設定相同。"
+            lastSyncFailed = true
+        }
+        assertNull(SyncRunner.state.value.error)
+        val activity = launch()
+        val root = activity.root
+        val retry = Robo.button(root, "重試完整同步")
+        val openConnection = Robo.button(root, activity.getString(R.string.action_open_connection))
+        assertTrue(retry.isEnabled)
+        assertTrue(openConnection.requestFocusFromTouch())
+        assertEquals(retry, openConnection.focusSearch(View.FOCUS_FORWARD))
+        assertTrue(hasVisibleText(root, "HTTP 401"))
+        assertTrue(retry.height >= Robo.dp(activity, 48))
+        captureRecovery(root, "saved-auth-failure")
+        openConnection.performClick()
+        Robo.idle()
+        val connection = Robo.sectionHeader(root, activity.getString(R.string.section_connection))
+        assertTrue(connection.isFocused)
+        assertEquals(activity.getString(R.string.state_expanded), connection.stateDescription)
+
+        server.responder = ::freshServerAnswer
+        assertTrue(retry.requestFocus())
+        assertTrue(retry.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)))
+        assertTrue(retry.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)))
+        waitForSyncToFinish()
+        assertFalse(Robo.settings().lastSyncFailed)
+        assertFalse(hasVisibleText(root, "HTTP 401"))
+    }
+
+    private fun captureRecovery(root: View, name: String) {
+        val directory = System.getProperty("infovore.screenshots")?.takeIf { it.isNotBlank() } ?: return
+        val scroll = root.findViewById<android.widget.ScrollView>(R.id.scroll)
+        scroll.scrollTo(0, 0)
+        Robo.idle()
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
+        File(directory).mkdirs()
+        File(directory, "recovery-$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
     }
 
     // ---- A refused reconcile window, confirmed on screen ----

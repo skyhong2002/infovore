@@ -92,6 +92,10 @@ object DestinationChange {
         else -> "這是新的同步目的地：儲存後，下次同步會重新匯入歷史資料"
     }
 
-    /** The full-sync status saved after a reset, shown as the last result until the next sync. */
-    fun resetStatus(days: Int): String = "同步目的地已變更；下次「立即同步」會重新匯入最近 $days 天的歷史資料"
+    private const val RESET_MESSAGE = "同步目的地已變更"
+
+    fun isResetStatus(message: String): Boolean = message.startsWith(RESET_MESSAGE)
+
+    /** The full-sync status saved after a reset, shown until the next sync. */
+    fun resetStatus(days: Int): String = "$RESET_MESSAGE；下次「立即同步」會重新匯入最近 $days 天的歷史資料"
 }

@@ -13,6 +13,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** In-memory only; see [SecretDrafts]. */
     val drafts = SecretDrafts()
 
+    var healthPermissionsBeforeRequest: Set<String> = emptySet()
+    var healthPermissionRequestHadNoEffect = false
+
     val sync: StateFlow<SyncState> = SyncRunner.state
 
     fun startSync(kind: SyncKind): Boolean = SyncRunner.start(getApplication(), kind)

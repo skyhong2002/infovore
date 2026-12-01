@@ -1,6 +1,6 @@
 # Infovore Health for Android
 
-This private companion (current version 0.10.1) reads selected records from Android Health Connect,
+This private companion (current version 0.10.2) reads selected records from Android Health Connect,
 records the phone's location when asked, and uploads them to infovore's authenticated ingest service. Garmin Connect can
 write its activity and wellness records to Health Connect on Android 14+; this
 app then transports those records to infovore without handling Garmin or
@@ -127,6 +127,9 @@ its current state.
   only the sleep permission and **立即同步** needs all of them; a disabled
   button always shows why. If the permission dialog does not appear (after
   repeated denials), the app links to Health Connect's settings instead.
+  If read permissions are removed after a successful full sync, the health
+  card lists the missing types and opens the app's Health Connect permissions.
+  The setup checklist stays complete.
 - Manual syncs run in a process-wide runner rather than the screen, so
   rotating the phone, switching dark mode, pressing back, or leaving the app
   does not cancel them (while the process lives; without the background-read
@@ -135,7 +138,9 @@ its current state.
   syncs share one lock and never run at the same time: a background sync that
   finds a manual one running is retried later by WorkManager, and a manual
   request waits for a running background sync. Failures show a plain-language
-  reason and **重試**.
+  reason and **重試完整同步** (or **重試** for a sleep-only sync). The last
+  successful full sync stays visible even after a later attempt fails. Full
+  sync failures remain visible after reopening the app.
 - Background failures (0.4.7) are split by what can fix them. One only the
   user (or the server's owner) can fix ends the run at once without retrying:
   HTTP 400/401/403/404/413, a 503 the server marks `"retryable": false` (the

@@ -93,6 +93,10 @@ class CollapsibleSection(
         if (notify) onToggle(value)
     }
 
+    fun focusHeader() {
+        header.requestFocus()
+    }
+
     /** [idle]: off or not started yet ("未開啟"), an empty dot; a filled grey one is set up and quiet. */
     fun setSummary(text: CharSequence?, tone: Tone = Tone.NEUTRAL, idle: Boolean = false) {
         summary = text

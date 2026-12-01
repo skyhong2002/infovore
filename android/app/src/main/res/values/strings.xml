@@ -42,7 +42,6 @@
     <string name="action_sync_all">立即同步</string>
     <string name="sync_in_progress">同步進行中</string>
     <string name="background_sync_in_progress">背景同步進行中…</string>
-    <string name="sync_failed_full">同步失敗：%1$s</string>
     <string name="sync_failed_sleep">睡眠同步失敗：%1$s</string>
     <string name="sync_failed_reverify">重新核實失敗（提醒會保留）：%1$s</string>
     <string name="sync_failed_confirm_delete">確認刪除未完成（未刪除的資料會保留，提醒也會保留）：%1$s</string>
@@ -65,9 +64,10 @@
     <string name="sync_blocked_invalid_inputs">連線設定有未修正的錯誤，請先修正後再同步</string>
     <string name="sync_blocked_no_connection">請先在「連線設定」儲存網址與 token</string>
     <string name="action_retry">重試</string>
+    <string name="action_retry_full">重試完整同步</string>
     <string name="health_last_heading">最近結果</string>
-    <string name="health_summary_last">上次同步 %1$s</string>
-    <string name="health_summary_failed">同步失敗 · %1$s</string>
+    <string name="health_summary_last">上次成功 %1$s</string>
+    <string name="health_summary_failed">完整同步失敗</string>
     <string name="health_background_note">背景約每 6 小時同步一次。</string>
 
     <string name="action_cancel">取消</string>
@@ -127,11 +127,9 @@
     <string name="update_downloading_percent">正在下載 %1$s… %2$d%%</string>
     <string name="update_failed_title">更新沒有完成</string>
     <!-- Overview (the top card once setup is done) -->
-    <string name="health_sync_sleep_note">「只同步睡眠」只需睡眠權限，可以先用</string>
-    <string name="result_full_sync">完整同步</string>
+    <string name="result_full_sync">上次成功同步</string>
+    <string name="result_no_success">無成功同步紀錄</string>
     <string name="result_sleep">睡眠</string>
-    <string name="result_failed">失敗</string>
-    <string name="result_failed_count">失敗 · 背景連續 %1$d 次</string>
     <string name="action_open_connection">開啟連線設定</string>
     <string name="connection_summary_invalid">%1$d 個欄位需要修正</string>
     <string name="health_summary_needs_connection">完成連線設定後即可授權</string>

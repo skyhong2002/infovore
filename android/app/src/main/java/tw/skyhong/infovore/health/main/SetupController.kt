@@ -77,7 +77,7 @@ class SetupController(
         if (!::summary.isInitialized) return
         val steps = SetupProgress.compute(
             connectionSaved = connection.savedReady(),
-            permissionsGranted = health.readPermissionsGranted,
+            permissionsGranted = health.readPermissionsGranted || host.settings.initialImportDone,
             firstSyncDone = host.settings.initialImportDone,
             background = health.backgroundState(),
             partialImport = host.settings.initialImportPartial,
@@ -103,7 +103,7 @@ class SetupController(
         nextButton.text = when (next) {
             SetupStep.CONNECTION -> host.string(R.string.setup_next_connection)
             SetupStep.PERMISSIONS -> health.ui?.actionLabel ?: host.string(R.string.setup_next_permissions)
-            SetupStep.FIRST_SYNC -> host.string(R.string.action_sync_all)
+            SetupStep.FIRST_SYNC -> health.fullSyncActionLabel()
             null -> ""
         }
         nextButton.isEnabled = when (next) {
@@ -137,7 +137,8 @@ class SetupController(
     }
 
     private fun goToNextStep() {
-        val steps = SetupProgress.compute(connection.savedReady(), health.readPermissionsGranted, host.settings.initialImportDone)
+        val imported = host.settings.initialImportDone
+        val steps = SetupProgress.compute(connection.savedReady(), health.readPermissionsGranted || imported, imported)
         when (SetupProgress.nextStep(steps)) {
             SetupStep.CONNECTION -> connection.focusFirstInvalid()
             SetupStep.PERMISSIONS -> {
