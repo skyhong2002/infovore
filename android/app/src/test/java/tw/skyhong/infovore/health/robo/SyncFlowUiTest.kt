@@ -444,18 +444,60 @@ class SyncFlowUiTest {
         }
     }
 
-    @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "zh-rTW-w411dp-h891dp-night-xxhdpi")
-    fun savedAuthFailureOffersKeyboardRecoveryAfterOpeningTheApp() {
-        RuntimeEnvironment.setFontScale(2f)
-        healthConnect(goldenRecords())
+    private fun seedAuthFailure() {
         Robo.settings().apply {
             initialImportDone = true
             lastSuccessfulSyncMs = NOW.minusSeconds(7_200).toEpochMilli()
             lastStatus = "${NOW.minusSeconds(600)}：同步失敗：伺服器拒絕了 token（HTTP 401），請確認填入的 token 與伺服器設定相同。"
             lastSyncFailed = true
         }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "zh-rTW-w360dp-h800dp-xxhdpi")
+    fun restoringReadPermissionsWithA401FocusesConnectionRepair() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        seedAuthFailure()
+        val permissions = healthConnect(goldenRecords())
+        val sleep = HealthCatalog.SLEEP.readPermission
+        permissions.revokePermission(sleep)
+        permissions.revokePermission(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
+        HealthConnectAccess.testFeaturesAvailable = true
+        try {
+            val controller = Robolectric.buildActivity(MainActivity::class.java).setup().windowFocusChanged(true)
+            val activity = controller.get()
+            val root = activity.root
+            Robo.idle()
+
+            val permissionRepair = Robo.button(root, "在 Health Connect 設定中授權")
+            assertEquals(activity.getColor(R.color.brand_primary), ViewCompat.getBackgroundTintList(permissionRepair)?.defaultColor)
+            assertTrue(permissionRepair.requestFocusFromTouch())
+            press(activity, KeyEvent.KEYCODE_ENTER)
+            assertEquals(android.health.connect.HealthConnectManager.ACTION_MANAGE_HEALTH_PERMISSIONS, shadowOf(activity).nextStartedActivity?.action)
+            controller.pause()
+            permissions.grantPermission(sleep)
+            controller.resume()
+            Robo.idle()
+
+            val openConnection = Robo.button(root, activity.getString(R.string.action_open_connection))
+            assertEquals(activity.getColor(R.color.brand_primary), ViewCompat.getBackgroundTintList(openConnection)?.defaultColor)
+            assertTrue(Robo.button(root, "允許背景讀取").isShown)
+            captureRecovery(root, "permission-return-with-401")
+            assertEquals(openConnection, root.findFocus())
+            assertEquals(0, server.requests.size)
+        } finally {
+            HealthConnectAccess.testFeaturesAvailable = null
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "zh-rTW-w411dp-h891dp-night-xxhdpi")
+    fun savedAuthFailureOffersKeyboardRecoveryAfterOpeningTheApp() {
+        RuntimeEnvironment.setFontScale(2f)
+        healthConnect(goldenRecords())
+        seedAuthFailure()
         assertNull(SyncRunner.state.value.error)
         val activity = launch()
         val root = activity.root
@@ -479,14 +521,18 @@ class SyncFlowUiTest {
         assertEquals("Bearer $TOKEN", server.requests.single().authorization)
         assertTrue(Robo.settings().lastSyncFailed)
 
-        openConnection.performClick()
+        assertTrue(openConnection.requestFocusFromTouch())
+        press(activity, KeyEvent.KEYCODE_ENTER)
         Robo.idle()
         val connection = Robo.sectionHeader(root, activity.getString(R.string.section_connection))
         assertTrue(connection.isFocused)
         assertEquals(activity.getString(R.string.state_expanded), connection.stateDescription)
 
-        activity.findViewById<EditText>(R.id.token_input).setText(replacement)
-        Robo.button(root, activity.getString(R.string.action_save_connection)).performClick()
+        val tokenInput = activity.findViewById<EditText>(R.id.token_input)
+        tabTo(activity, tokenInput)
+        tokenInput.setText(replacement)
+        tabTo(activity, Robo.button(root, activity.getString(R.string.action_save_connection)))
+        press(activity, KeyEvent.KEYCODE_ENTER)
         Robo.idle()
         assertEquals(replacement, Robo.settings().token)
         assertTrue(Robo.settings().lastSyncFailed)
@@ -494,14 +540,31 @@ class SyncFlowUiTest {
         assertFalse(openConnection.isShown)
         assertEquals(activity.getColor(R.color.brand_primary), ViewCompat.getBackgroundTintList(retry)?.defaultColor)
 
-        assertTrue(retry.requestFocus())
-        assertTrue(retry.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)))
-        assertTrue(retry.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)))
+        captureRecovery(root, "credentials-saved-ready-to-retry")
+        assertEquals(retry, root.findFocus())
+        press(activity, KeyEvent.KEYCODE_ENTER)
         waitForSyncToFinish()
         assertFalse(Robo.settings().lastSyncFailed)
         assertFalse(hasVisibleText(root, "HTTP 401"))
         assertTrue(server.requests.size > 1)
         assertTrue(server.requests.drop(1).all { it.authorization == "Bearer $replacement" })
+    }
+
+    private fun press(activity: MainActivity, key: Int) {
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+        Robo.idle()
+    }
+
+    private fun tabTo(activity: MainActivity, target: View) {
+        repeat(8) {
+            val focused = requireNotNull(activity.root.findFocus())
+            if (focused == target) return
+            // Robolectric has no hardware input pipeline. Follow Android's forward focus search.
+            assertTrue(focused.focusSearch(View.FOCUS_FORWARD)?.requestFocus() == true)
+            Robo.idle()
+        }
+        assertEquals(target, activity.root.findFocus())
     }
 
     private fun captureRecovery(root: View, name: String) {

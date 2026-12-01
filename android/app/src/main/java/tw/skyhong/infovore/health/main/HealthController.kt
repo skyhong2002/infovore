@@ -352,7 +352,7 @@ class HealthController(
         }
     }
 
-    fun render() {
+    fun render(focusAfterCredentialSave: Boolean = false) {
         if (!::statusBox.isInitialized) return
         val hadPermissionFocus = actionButton.hasFocus()
         val sync = model.sync.value
@@ -374,7 +374,7 @@ class HealthController(
                 previouslySynced = settings.initialImportDone,
             ),
         )
-        val restoreSyncFocus = hadPermissionFocus && this.ui?.grantedDetail == null && ui.syncEnabled
+        val permissionsRestored = hadPermissionFocus && this.ui?.grantedDetail == null && readPermissionsGranted
         this.ui = ui
         val compact = ui.tone == Tone.OK
         // The permission context stays in place while a background-reading fix is offered.
@@ -437,9 +437,6 @@ class HealthController(
         val syncAsText = permissionFixPrimary && ui.syncEnabled
         syncButton.visibility = if (syncAsText) View.GONE else View.VISIBLE
         syncTextButton.visibility = if (syncAsText) View.VISIBLE else View.GONE
-        if (restoreSyncFocus) {
-            if (syncAsText) syncTextButton.requestFocus() else syncButton.requestFocus()
-        }
 
         val panel = SyncPanel.map(sync, sleepEnabled = ui.sleepEnabled, syncEnabled = ui.syncEnabled)
         progress.visibility = if (panel.progressVisible) View.VISIBLE else View.GONE
@@ -511,6 +508,15 @@ class HealthController(
             if (fullFailureBox.text.toString() != text.toString()) fullFailureBox.text = text
         }
         failureConnectionButton.visibility = if (connectionFixVisible) View.VISIBLE else View.GONE
+        val focusRetry = focusAfterCredentialSave && failedRunVisible && tokenReplaced
+        when {
+            permissionsRestored && connectionRepairPrimary -> failureConnectionButton.requestFocus()
+            ui.syncEnabled && (permissionsRestored || focusRetry) -> {
+                if (focusRetry && !section.expanded) section.setExpanded(true, notify = true)
+                val syncAction = if (syncAsText) syncTextButton else syncButton
+                syncAction.requestFocus()
+            }
+        }
 
         val successText = when {
             lastSuccess == null -> host.string(R.string.result_no_success)

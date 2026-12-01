@@ -213,9 +213,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderAll() {
+    private fun renderAll(focusAfterCredentialSave: Boolean = false) {
         connection.render()
-        health.render()
+        health.render(focusAfterCredentialSave)
         location.render()
     }
 

@@ -2,6 +2,7 @@ package tw.skyhong.infovore.health.main
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.view.View
+import android.widget.Button
 import android.widget.TextView
 import androidx.core.net.toUri
 import tw.skyhong.infovore.health.DestinationChange
@@ -33,8 +34,8 @@ class ConnectionController(
     private val historyPermissionGranted: () -> Boolean,
     /** A field changed: the health section re-checks whether syncing may start. */
     private val onEdited: () -> Unit,
-    /** Settings were written: everything re-renders. */
-    private val onSaved: () -> Unit,
+    /** Re-render after saving. True when the focused Save button replaced a token at the same destination. */
+    private val onSaved: (focusAfterCredentialSave: Boolean) -> Unit,
     /** Unsaved edits changed: the activity re-evaluates its back handling. */
     private val onDirtyChanged: () -> Unit,
 ) {
@@ -51,6 +52,7 @@ class ConnectionController(
     private lateinit var endpointField: Field
     private lateinit var tokenField: Field
     private lateinit var historyDaysField: Field
+    private lateinit var saveButton: Button
     private lateinit var saveState: TextView
 
     private var justSaved = false
@@ -98,9 +100,10 @@ class ConnectionController(
                 if (!focused && field.value.isNotBlank()) field.show(validate(field))
             }
         }
-        section.add(kit.primaryButton(host.string(R.string.action_save_connection)).apply {
+        saveButton = kit.primaryButton(host.string(R.string.action_save_connection)).apply {
             setOnClickListener { save(showSuccess = true) }
-        }, 16)
+        }
+        section.add(saveButton, 16)
         saveState = kit.liveText(Style.CAPTION).apply { setPadding(0, kit.dp(8), 0, 0) }
         section.add(saveState)
         return section
@@ -197,6 +200,7 @@ class ConnectionController(
 
     /** Writes validated values; [reset] also clears the sync cursor for a new destination. */
     private fun commit(endpointValue: String, tokenValue: String, daysValue: Int, reset: ResetKind?, showSuccess: Boolean): SaveResult {
+        val focusAfterCredentialSave = reset == null && showSuccess && saveButton.hasFocus() && tokenValue != savedHealthToken
         if (reset == null) {
             settings.endpoint = endpointValue
             reimportDaysAfterSave = null
@@ -225,7 +229,7 @@ class ConnectionController(
         endpointField.show(endpointResult())
         historyDaysField.show(InputValidation.historyDays(daysValue.toString()))
         justSaved = showSuccess || reimportDaysAfterSave != null
-        onSaved()
+        onSaved(focusAfterCredentialSave)
         return SaveResult.SAVED
     }
 
