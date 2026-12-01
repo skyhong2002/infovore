@@ -7,7 +7,6 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import tw.skyhong.infovore.health.R
-import tw.skyhong.infovore.health.SyncKind
 import tw.skyhong.infovore.health.ui.HealthAction
 import tw.skyhong.infovore.health.ui.SetupProgress
 import tw.skyhong.infovore.health.ui.SetupStep
@@ -103,11 +102,11 @@ class SetupController(
         nextButton.text = when (next) {
             SetupStep.CONNECTION -> host.string(R.string.setup_next_connection)
             SetupStep.PERMISSIONS -> health.ui?.actionLabel ?: host.string(R.string.setup_next_permissions)
-            SetupStep.FIRST_SYNC -> health.fullSyncActionLabel()
+            SetupStep.FIRST_SYNC -> health.recommendedFullSyncActionLabel
             null -> ""
         }
         nextButton.isEnabled = when (next) {
-            SetupStep.FIRST_SYNC -> health.ui?.syncEnabled == true
+            SetupStep.FIRST_SYNC -> health.recommendedFullSyncActionEnabled
             else -> !host.model.sync.value.busy
         }
     }
@@ -148,7 +147,7 @@ class SetupController(
             SetupStep.FIRST_SYNC -> {
                 health.section.setExpanded(true)
                 host.scrollTo(health.section.root)
-                health.startSync(SyncKind.FULL)
+                health.performRecommendedFullSyncAction()
             }
             null -> Unit
         }

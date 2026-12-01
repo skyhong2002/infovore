@@ -69,6 +69,9 @@ class StaleSyncTest {
         assertEquals(Instant.ofEpochMilli(saved), StaleSync.lastSuccess(saved, "2026-11-12T11:00:00Z：同步失敗：x", lastSyncFailed = true))
         // 0.4.3 and earlier saved no time: a successful last status line gives it ...
         assertEquals(Instant.parse("2026-11-10T08:00:00Z"), StaleSync.lastSuccess(null, "2026-11-10T08:00:00Z：背景同步完成，新增 1、更新 0、刪除 0", lastSyncFailed = false))
+        // The earliest releases stored only counts, with no completion label.
+        assertEquals(Instant.parse("2026-11-10T08:00:00Z"), StaleSync.lastSuccess(null, "2026-11-10T08:00:00Z：新增 1、更新 0、刪除 0", lastSyncFailed = false))
+        assertNull(StaleSync.lastSuccess(null, "2026-11-10T08:00:00Z：新增 1、更新 0、刪除 0", lastSyncFailed = true))
         // ... a failed one does not, nor a line without a time.
         assertNull(StaleSync.lastSuccess(null, "2026-11-10T08:00:00Z：背景同步失敗：x", lastSyncFailed = true))
         assertNull(StaleSync.lastSuccess(null, "2026-11-10T08:00:00Z：同步中", lastSyncFailed = false))

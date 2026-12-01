@@ -79,6 +79,7 @@ class HealthController(
     private lateinit var staleBox: TextView
     private lateinit var staleNotifyButton: Button
     private lateinit var failureConnectionButton: Button
+    private var connectionRepairPrimary = false
     private lateinit var fullFailureBox: TextView
     private lateinit var statusBox: TextView
     private lateinit var actionButton: Button
@@ -173,16 +174,11 @@ class HealthController(
             kit.setTone(this, Tone.ERROR)
         }
         section.add(fullFailureBox, 12)
-        failureConnectionButton = kit.textButton(host.string(R.string.action_open_connection)).apply {
+        failureConnectionButton = kit.primaryButton(host.string(R.string.action_open_connection)).apply {
             visibility = View.GONE
-            setOnClickListener {
-                val card = connection().section
-                card.setExpanded(true, notify = true)
-                card.focusHeader()
-                host.scrollTo(card.root)
-            }
+            setOnClickListener { openConnectionSettings() }
         }
-        section.add(failureConnectionButton)
+        section.add(failureConnectionButton, 10)
         // A full sync remains available under a permission fix when only background access is missing.
         syncTextButton = kit.textButton(host.string(R.string.action_sync_all)).apply {
             visibility = View.GONE
@@ -306,7 +302,7 @@ class HealthController(
         // Collapsed, the card still offers its main action under the status line.
         // Tonal: the dot and summary carry the state, and a fix elsewhere stays the one filled button.
         pinnedSyncButton = kit.secondaryButton(host.string(R.string.action_sync_all)).apply {
-            setOnClickListener { startSync(SyncKind.FULL) }
+            setOnClickListener { performRecommendedFullSyncAction() }
         }
         section.setCollapsedFooter(kit.column().apply {
             addView(pinnedSyncButton, ViewKit.matchWrap().apply { bottomMargin = kit.dp(16) })
@@ -378,6 +374,7 @@ class HealthController(
                 previouslySynced = settings.initialImportDone,
             ),
         )
+        val restoreSyncFocus = hadPermissionFocus && this.ui?.grantedDetail == null && ui.syncEnabled
         this.ui = ui
         val compact = ui.tone == Tone.OK
         // The permission context stays in place while a background-reading fix is offered.
@@ -402,37 +399,47 @@ class HealthController(
         kit.setTone(statusBox, ui.tone)
         actionButton.visibility = if (compact || ui.actionLabel == null) View.GONE else View.VISIBLE
         actionButton.text = ui.actionLabel
-        // One filled button per screen: while a fix is offered, syncing steps back to tonal and the
-        // sleep-only shortcut steps aside.
-        val fixOffered = actionButton.visibility == View.VISIBLE
-        kit.setFilled(syncButton, !fixOffered && !fixOfferedElsewhere())
-        if (fixOffered != this.fixOffered) {
-            this.fixOffered = fixOffered
-            onFixChanged(fixOffered)
-        }
-        sleepButton.isEnabled = ui.sleepEnabled
-        syncButton.isEnabled = ui.syncEnabled
-        pinnedSyncButton.isEnabled = ui.syncEnabled
-        pinnedSyncButton.visibility = if (settings.initialImportDone) View.VISIBLE else View.GONE
         val lastStatus = settings.lastStatus
         val (lastAttempt, lastMessage) = TimeText.splitStatus(lastStatus)
         val fullFailed = settings.lastSyncFailed
+        val lastError = lastMessage.takeIf { fullFailed }
+        val failedRunVisible = fullFailed && sync.running != SyncKind.FULL && !sync.backgroundRunning
+        val tokenReplaced = lastError != null && ErrorText.tokenRejected(lastError) && settings.tokenChangedAfterFailure
+        val connectionFixVisible = failedRunVisible && lastError != null && ErrorText.fixableByConnection(lastError) && !tokenReplaced
+        val permissionFixVisible = actionButton.visibility == View.VISIBLE
+        val permissionFixPrimary = permissionFixVisible && (!readPermissionsGranted || !fullFailed)
+        connectionRepairPrimary = connectionFixVisible && !permissionFixPrimary
+        val healthFixVisible = permissionFixPrimary || connectionFixVisible
+        kit.setFilled(actionButton, permissionFixPrimary)
+        kit.setFilled(failureConnectionButton, connectionRepairPrimary)
+        kit.setFilled(syncButton, !healthFixVisible && !fixOfferedElsewhere())
+        if (healthFixVisible != fixOffered) {
+            fixOffered = healthFixVisible
+            onFixChanged(healthFixVisible)
+        }
+        sleepButton.isEnabled = ui.sleepEnabled
+        syncButton.isEnabled = ui.syncEnabled
+        pinnedSyncButton.isEnabled = recommendedFullSyncActionEnabled
+        pinnedSyncButton.visibility = if (settings.initialImportDone) View.VISIBLE else View.GONE
         val fullAction = fullSyncActionLabel()
-        for (button in listOf(syncButton, pinnedSyncButton, syncTextButton)) {
+        for (button in listOf(syncButton, syncTextButton)) {
             if (button.text.toString() != fullAction) button.text = fullAction
         }
+        pinnedSyncButton.text = recommendedFullSyncActionLabel
         describeDisabled(sleepButton, ui.syncHint)
         describeDisabled(syncButton, ui.syncHint)
         describeDisabled(pinnedSyncButton, ui.syncHint)
         val hint = ui.syncHint ?: lastMessage.takeIf(DestinationChange::isResetStatus)
         syncHint.text = hint
         syncHint.visibility = if (hint == null) View.GONE else View.VISIBLE
-        sleepButton.visibility = if (fixOffered && ui.syncEnabled) View.GONE else View.VISIBLE
-        // While a fix is offered it is the one big button; syncing anyway is a text button under it.
-        val syncAsText = fixOffered && ui.syncEnabled
+        sleepButton.visibility = if (permissionFixVisible && ui.syncEnabled) View.GONE else View.VISIBLE
+        // Keep the manual action reachable while the optional background permission is offered.
+        val syncAsText = permissionFixPrimary && ui.syncEnabled
         syncButton.visibility = if (syncAsText) View.GONE else View.VISIBLE
         syncTextButton.visibility = if (syncAsText) View.VISIBLE else View.GONE
-        if (hadPermissionFocus && !fixOffered && ui.syncEnabled) syncButton.requestFocus()
+        if (restoreSyncFocus) {
+            if (syncAsText) syncTextButton.requestFocus() else syncButton.requestFocus()
+        }
 
         val panel = SyncPanel.map(sync, sleepEnabled = ui.sleepEnabled, syncEnabled = ui.syncEnabled)
         progress.visibility = if (panel.progressVisible) View.VISIBLE else View.GONE
@@ -481,8 +488,7 @@ class HealthController(
         val delivery = SyncFailureNotifier.delivery(activity)
         val notificationsOn = settings.notifyOnSyncFailure && delivery.shown
         val blocked = notifyBlocked(delivery)
-        val lastError = lastMessage.takeIf { fullFailed }
-        val lastSuccess = StaleSync.lastSuccess(settings.lastSuccessfulSyncMs, lastStatus, fullFailed)
+        val lastSuccess = settings.lastSuccessfulSyncMs?.let(Instant::ofEpochMilli)
         val stale = StaleSync.map(
             lastSuccess = lastSuccess,
             now = now,
@@ -497,7 +503,6 @@ class HealthController(
         kit.setTone(staleBox, Tone.WARNING)
         staleNotifyButton.visibility = if (stale?.notifyLabel == null) View.GONE else View.VISIBLE
 
-        val failedRunVisible = fullFailed && sync.running != SyncKind.FULL && !sync.backgroundRunning
         fullFailureBox.visibility = if (failedRunVisible) View.VISIBLE else View.GONE
         if (failedRunVisible && lastError != null) {
             val reason = lastError.removePrefix("同步失敗：")
@@ -505,7 +510,6 @@ class HealthController(
             val text = kit.headlined(reason, time, R.color.text_secondary)
             if (fullFailureBox.text.toString() != text.toString()) fullFailureBox.text = text
         }
-        val connectionFixVisible = failedRunVisible && lastError != null && ErrorText.fixableByConnection(lastError)
         failureConnectionButton.visibility = if (connectionFixVisible) View.VISIBLE else View.GONE
 
         val successText = when {
@@ -637,7 +641,24 @@ class HealthController(
         activity.lifecycleScope.launch(Dispatchers.IO) { SyncFailureNotifier.catchUp(context, settings) }
     }
 
-    fun fullSyncActionLabel(): String =
+    private fun openConnectionSettings() {
+        val card = connection().section
+        card.setExpanded(true, notify = true)
+        card.focusHeader()
+        host.scrollTo(card.root)
+    }
+
+    val recommendedFullSyncActionLabel: String
+        get() = if (connectionRepairPrimary) host.string(R.string.action_open_connection) else fullSyncActionLabel()
+
+    val recommendedFullSyncActionEnabled: Boolean
+        get() = connectionRepairPrimary || ui?.syncEnabled == true
+
+    fun performRecommendedFullSyncAction() {
+        if (connectionRepairPrimary) openConnectionSettings() else startSync(SyncKind.FULL)
+    }
+
+    private fun fullSyncActionLabel(): String =
         host.string(if (settings.lastSyncFailed) R.string.action_retry_full else R.string.action_sync_all)
 
     fun performAction() {

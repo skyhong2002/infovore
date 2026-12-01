@@ -28,6 +28,9 @@ object StaleSync {
     /** Four of the six-hourly background syncs; the server shows Health as delayed after the same 24 h. */
     const val THRESHOLD_HOURS = 24L
 
+    // Before the completion labels were introduced, both full-sync paths wrote just these counts.
+    private val legacyCounts = Regex("新增 [0-9]+、更新 [0-9]+、刪除 [0-9]+")
+
     /**
      * The last successful full sync: the saved time ([savedMs], 0.4.4+), or for older installs the
      * time on the last status line when that sync did not fail; null when unknown.
@@ -36,7 +39,10 @@ object StaleSync {
         if (savedMs != null) return Instant.ofEpochMilli(savedMs)
         if (lastSyncFailed) return null
         val (time, message) = TimeText.splitStatus(lastStatus)
-        return time.takeIf { message.removePrefix("背景").startsWith("同步完成") }
+        return time.takeIf {
+            val result = message.removePrefix("背景")
+            result.startsWith("同步完成") || legacyCounts.matches(message)
+        }
     }
 
     /**

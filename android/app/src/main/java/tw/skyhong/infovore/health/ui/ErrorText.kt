@@ -28,6 +28,8 @@ object ErrorText {
         }
     }
 
+    fun tokenRejected(message: String): Boolean = message.contains("HTTP 401") || message.contains("HTTP 403")
+
     /**
      * A failure the connection settings can fix (wrong address, unknown host, TLS, refused token,
      * no sync service at that URL), as opposed to a server that is down or busy.

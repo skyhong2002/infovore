@@ -8,8 +8,10 @@ import android.graphics.Canvas
 import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.edit
+import androidx.core.view.ViewCompat
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.BodyFatRecord
 import androidx.health.connect.client.records.DistanceRecord
@@ -21,6 +23,7 @@ import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.request.ChangesTokenRequest
 import androidx.health.connect.client.testing.FakeHealthConnectClient
 import androidx.health.connect.client.testing.FakePermissionController
 import androidx.health.connect.client.units.Energy
@@ -343,6 +346,105 @@ class SyncFlowUiTest {
     }
 
     @Test
+    fun upgradeFromLegacySuccessPreservesSetupThroughFailureAndRecovery() {
+        healthConnect(goldenRecords())
+        val cursor = runBlocking {
+            requireNotNull(HealthConnectAccess.testClient).getChangesToken(ChangesTokenRequest(HealthConnectSync.recordTypes))
+        }
+        // Releases before the success-time and first-full-sync keys used the status line and cursor.
+        val previousSuccess = NOW.minusSeconds(3_600)
+        val preferences = Robo.app.getSharedPreferences("infovore_health", Context.MODE_PRIVATE)
+        preferences.edit {
+            putString("last_status", "$previousSuccess：背景同步完成，新增 9、更新 0、刪除 0")
+            putString("changes_token", cursor)
+        }
+        assertFalse(preferences.contains("last_successful_sync_ms"))
+        assertFalse(preferences.contains("first_full_sync_done"))
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val root = activity.root
+        Robo.idle()
+        assertFalse(hasVisibleText(root, activity.getString(R.string.setup_title)))
+        val health = Robo.sectionHeader(root, activity.getString(R.string.section_health))
+        health.performClick()
+        Robo.idle()
+        assertTrue(hasVisibleText(root, "1 小時前"))
+
+        SyncEnvironment.testApiTiming = InfovoreApi.Timing(sleep = {})
+        server.responder = { FakeIngestServer.Response(502, """{"error":"synthetic legacy outage"}""") }
+        syncButton(activity).performClick()
+        waitForSyncToFinish()
+
+        assertEquals(4, server.requests.size)
+        assertTrue(Robo.settings().lastSyncFailed)
+        assertEquals(previousSuccess.toEpochMilli(), preferences.getLong("last_successful_sync_ms", -1))
+        assertTrue(preferences.getBoolean("first_full_sync_done", false))
+        assertEquals(cursor, Robo.settings().changesToken)
+
+        controller.pause().stop().destroy()
+        val reopened = launch()
+        assertTrue(hasVisibleText(reopened.root, "HTTP 502"))
+        assertTrue(hasVisibleText(reopened.root, "1 小時前"))
+        assertFalse(hasVisibleText(reopened.root, reopened.getString(R.string.setup_title)))
+        server.responder = ::freshServerAnswer
+
+        Robo.button(reopened.root, reopened.getString(R.string.action_retry_full)).performClick()
+        waitForSyncToFinish()
+
+        assertTrue(server.requests.size > 4)
+        assertFalse(Robo.settings().lastSyncFailed)
+        assertEquals(NOW.toEpochMilli(), Robo.settings().lastSuccessfulSyncMs)
+        assertTrue(Robo.settings().initialImportDone)
+        assertTrue(hasVisibleText(reopened.root, "剛剛"))
+        assertFalse(hasVisibleText(reopened.root, "HTTP 502"))
+    }
+
+    @Test
+    fun anInterruptedLegacyCursorDoesNotProveCompletion() {
+        val settings = Robo.settings()
+        settings.changesToken = "synthetic-interrupted-cursor"
+        settings.lastStatus = "${NOW.minusSeconds(600)}：同步中"
+        assertFalse(settings.initialImportDone)
+        settings.recordFullSync("同步失敗：合成錯誤", failed = true)
+        assertNull(settings.lastSuccessfulSyncMs)
+        assertFalse(settings.initialImportDone)
+    }
+
+    @Test
+    fun restoringReadPermissionsMovesFocusEvenWithBackgroundAccessMissing() {
+        val permissions = healthConnect(goldenRecords())
+        HealthConnectAccess.testFeaturesAvailable = true
+        try {
+            val background = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
+            permissions.revokePermission(background)
+            permissions.revokePermission(HealthCatalog.SLEEP.readPermission)
+            Robo.settings().initialImportDone = true
+            val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+            val activity = controller.get()
+            val root = activity.root
+            Robo.idle()
+
+            val repair = Robo.button(root, "在 Health Connect 設定中授權")
+            assertTrue(repair.requestFocusFromTouch())
+            repair.performClick()
+            assertEquals(android.health.connect.HealthConnectManager.ACTION_MANAGE_HEALTH_PERMISSIONS, shadowOf(activity).nextStartedActivity?.action)
+            controller.pause()
+            permissions.grantPermission(HealthCatalog.SLEEP.readPermission)
+            controller.resume()
+            Robo.idle()
+
+            val sync = syncButton(activity)
+            assertTrue(Robo.button(root, "允許背景讀取").isShown)
+            assertTrue(sync.isEnabled)
+            assertTrue(sync.hasFocus())
+            assertEquals(0, server.requests.size)
+        } finally {
+            HealthConnectAccess.testFeaturesAvailable = null
+        }
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "zh-rTW-w411dp-h891dp-night-xxhdpi")
     fun savedAuthFailureOffersKeyboardRecoveryAfterOpeningTheApp() {
@@ -360,24 +462,46 @@ class SyncFlowUiTest {
         val retry = Robo.button(root, "重試完整同步")
         val openConnection = Robo.button(root, activity.getString(R.string.action_open_connection))
         assertTrue(retry.isEnabled)
+        assertEquals(activity.getColor(R.color.brand_primary), ViewCompat.getBackgroundTintList(openConnection)?.defaultColor)
+        assertEquals(activity.getColor(R.color.primary_container), ViewCompat.getBackgroundTintList(retry)?.defaultColor)
         assertTrue(openConnection.requestFocusFromTouch())
         assertEquals(retry, openConnection.focusSearch(View.FOCUS_FORWARD))
         assertTrue(hasVisibleText(root, "HTTP 401"))
         assertTrue(retry.height >= Robo.dp(activity, 48))
         captureRecovery(root, "saved-auth-failure")
+        val replacement = "synthetic-replacement-token-0123456789"
+        server.responder = { request ->
+            if (request.authorization == "Bearer $replacement") freshServerAnswer(request)
+            else FakeIngestServer.Response(401, """{"error":"invalid token"}""")
+        }
+        retry.performClick()
+        waitForSyncToFinish()
+        assertEquals("Bearer $TOKEN", server.requests.single().authorization)
+        assertTrue(Robo.settings().lastSyncFailed)
+
         openConnection.performClick()
         Robo.idle()
         val connection = Robo.sectionHeader(root, activity.getString(R.string.section_connection))
         assertTrue(connection.isFocused)
         assertEquals(activity.getString(R.string.state_expanded), connection.stateDescription)
 
-        server.responder = ::freshServerAnswer
+        activity.findViewById<EditText>(R.id.token_input).setText(replacement)
+        Robo.button(root, activity.getString(R.string.action_save_connection)).performClick()
+        Robo.idle()
+        assertEquals(replacement, Robo.settings().token)
+        assertTrue(Robo.settings().lastSyncFailed)
+        assertEquals(1, server.requests.size)
+        assertFalse(openConnection.isShown)
+        assertEquals(activity.getColor(R.color.brand_primary), ViewCompat.getBackgroundTintList(retry)?.defaultColor)
+
         assertTrue(retry.requestFocus())
         assertTrue(retry.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)))
         assertTrue(retry.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)))
         waitForSyncToFinish()
         assertFalse(Robo.settings().lastSyncFailed)
         assertFalse(hasVisibleText(root, "HTTP 401"))
+        assertTrue(server.requests.size > 1)
+        assertTrue(server.requests.drop(1).all { it.authorization == "Bearer $replacement" })
     }
 
     private fun captureRecovery(root: View, name: String) {

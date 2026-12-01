@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
+import tw.skyhong.infovore.health.ui.StaleSync
 import java.security.KeyStore
 import java.time.Instant
 import java.util.UUID
@@ -23,7 +24,18 @@ class SecureSettings(context: Context) : HealthSyncStore {
 
     var token: String
         get() = cipher.decrypt(preferences.getString(KEY_TOKEN, null))
-        set(value) { preferences.edit { putString(KEY_TOKEN, cipher.encrypt(value.trim())) } }
+        set(value) {
+            val trimmed = value.trim()
+            val changedAfterFailure = lastSyncFailed && trimmed != token
+            preferences.edit {
+                putString(KEY_TOKEN, cipher.encrypt(trimmed))
+                if (changedAfterFailure) putBoolean(KEY_TOKEN_CHANGED_AFTER_FAILURE, true)
+            }
+        }
+
+    /** The user saved a replacement since the displayed failure. A finished attempt clears this. */
+    val tokenChangedAfterFailure: Boolean
+        get() = preferences.getBoolean(KEY_TOKEN_CHANGED_AFTER_FAILURE, false)
 
     val deviceId: String
         get() {
@@ -55,13 +67,15 @@ class SecureSettings(context: Context) : HealthSyncStore {
     /** Records the outcome of a full sync, preserving the last successful time on failure. */
     fun recordFullSync(message: String, failed: Boolean = false) {
         val finishedAt = SyncEnvironment.nowMs()
+        // Read the legacy status before replacing it, then persist the recovered facts in the same edit.
+        val success = if (failed) lastSuccessfulSyncMs else finishedAt
+        val completedSetup = !failed || initialImportDone
         preferences.edit {
             putString(KEY_LAST_STATUS, "${Instant.ofEpochMilli(finishedAt)}：$message")
             putBoolean(KEY_LAST_SYNC_FAILED, failed)
-            if (!failed) {
-                putLong(KEY_LAST_SUCCESS, finishedAt)
-                putBoolean(KEY_FIRST_SYNC_DONE, true)
-            }
+            remove(KEY_TOKEN_CHANGED_AFTER_FAILURE)
+            if (success != null) putLong(KEY_LAST_SUCCESS, success)
+            if (completedSetup) putBoolean(KEY_FIRST_SYNC_DONE, true)
         }
     }
 
@@ -69,11 +83,11 @@ class SecureSettings(context: Context) : HealthSyncStore {
      * True once a full sync (initial history plus the follow-up incremental pass) finished
      * successfully. A saved cursor alone is not enough: it is stored after the history scan,
      * before the incremental pass that can still fail. Installs from before this flag existed
-     * fall back to "has a cursor and the last sync did not fail".
+     * can prove completion with a saved successful result.
      */
     var initialImportDone: Boolean
         get() = if (preferences.contains(KEY_FIRST_SYNC_DONE)) preferences.getBoolean(KEY_FIRST_SYNC_DONE, false)
-            else changesToken != null && !lastSyncFailed
+            else lastSuccessfulSyncMs != null
         set(value) { preferences.edit { putBoolean(KEY_FIRST_SYNC_DONE, value) } }
 
     /** A change token exists or a full sync has finished, i.e. there is sync state tied to the endpoint. */
@@ -91,6 +105,7 @@ class SecureSettings(context: Context) : HealthSyncStore {
             remove(KEY_CHANGES_TOKEN)
             removeHistoryScan()
             remove(KEY_LAST_SUCCESS)
+            remove(KEY_TOKEN_CHANGED_AFTER_FAILURE)
             // Unverified windows belong to the old destination; the new one gets a full rescan.
             remove(KEY_RECONCILE_GAPS)
             remove(KEY_BACKGROUND_FAILURES)
@@ -169,11 +184,12 @@ class SecureSettings(context: Context) : HealthSyncStore {
         set(value) { preferences.edit { putInt(KEY_BACKGROUND_FAILURES, value) } }
 
     /**
-     * When the last full sync (manual or background) finished successfully; null before the
-     * first one or on installs from before 0.4.4 (see [tw.skyhong.infovore.health.ui.StaleSync.lastSuccess]).
+     * When the last full sync (manual or background) finished successfully. Versions before 0.4.4
+     * kept the time in the result text.
      */
     var lastSuccessfulSyncMs: Long?
         get() = preferences.getLong(KEY_LAST_SUCCESS, 0L).takeIf { it > 0 }
+            ?: StaleSync.lastSuccess(null, lastStatus, lastSyncFailed)?.toEpochMilli()
         set(value) { preferences.edit { if (value == null) remove(KEY_LAST_SUCCESS) else putLong(KEY_LAST_SUCCESS, value) } }
 
     /**
@@ -197,6 +213,7 @@ class SecureSettings(context: Context) : HealthSyncStore {
         private const val KEY_HISTORY_DAYS = "history_days"
         private const val KEY_ENDPOINT = "endpoint"
         private const val KEY_TOKEN = "token"
+        private const val KEY_TOKEN_CHANGED_AFTER_FAILURE = "token_changed_after_sync_failure"
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_CHANGES_TOKEN = "changes_token"
         private const val KEY_LAST_STATUS = "last_status"
