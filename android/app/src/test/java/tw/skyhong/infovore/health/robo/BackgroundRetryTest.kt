@@ -28,9 +28,12 @@ import tw.skyhong.infovore.health.HealthConnectSync
 import tw.skyhong.infovore.health.InfovoreApi
 import tw.skyhong.infovore.health.SyncEnvironment
 import tw.skyhong.infovore.health.SyncFailureAlerts
+import tw.skyhong.infovore.health.SyncKind
+import tw.skyhong.infovore.health.SyncRunner
 import tw.skyhong.infovore.health.SyncScheduler
 import tw.skyhong.infovore.health.SyncWorker
 import tw.skyhong.infovore.health.ui.ErrorText
+import tw.skyhong.infovore.health.ui.TimeText
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -65,7 +68,7 @@ class BackgroundRetryTest {
         settings.endpoint = server.endpoint
         settings.token = Robo.HEALTH_TOKEN
         settings.initialImportDone = true
-        // One synthetic steps record, so every sync sends at least one batch.
+        // One synthetic steps record for runs that need to scan history.
         val now = Instant.now()
         val fake = FakeHealthConnectClient(
             permissionController = permissions,
@@ -211,6 +214,101 @@ class BackgroundRetryTest {
     }
 
     @Test
+    fun aBackgroundVerificationOutageIsSavedUntilAnExplicitRetryVerifiesTheToken() = runBlocking {
+        val cursor = seedEmptyAuthRecovery()
+        answer(502, """{"error":"Synthetic outage"}""")
+
+        assertEquals(Result.retry(), syncWorker().doWork())
+        assertEquals(4, server.requests.size)
+        assertVerificationRequests()
+        assertPendingAuthFailure("HTTP 502", cursor)
+        assertTrue(Robo.settings().lastStatus.contains("稍後自動重試"))
+
+        finishEmptyAuthRecovery(cursor, failedRequests = 4)
+    }
+
+    @Test
+    fun aManualVerificationTimeoutIsSavedUntilAnExplicitRetryVerifiesTheToken() = runBlocking {
+        val cursor = seedEmptyAuthRecovery()
+        SyncEnvironment.testApiTiming = requireNotNull(SyncEnvironment.testApiTiming).copy(
+            readTimeoutMs = 200,
+            retryDelaysMs = emptyList(),
+        )
+        server.responder = { FakeIngestServer.Response(200, """{"status":"ready"}""", delayMs = 2_000) }
+
+        runManualSync()
+        assertEquals(SyncKind.FULL, SyncRunner.state.value.failed)
+        assertEquals(1, server.requests.size)
+        assertVerificationRequests()
+        assertPendingAuthFailure("連線逾時", cursor)
+
+        finishEmptyAuthRecovery(cursor, failedRequests = 1)
+    }
+
+    private suspend fun seedEmptyAuthRecovery(): String {
+        val cursor = HealthConnectReader(Robo.app).changesToken()
+        Robo.settings().apply {
+            changesToken = cursor
+            lastSuccessfulSyncMs = PREVIOUS_SUCCESS.toEpochMilli()
+            lastStatus = "${PREVIOUS_SUCCESS.plusSeconds(3_600)}：同步失敗：伺服器拒絕了 token（HTTP 401）"
+            lastSyncFailed = true
+            notifyOnSyncFailure = true
+            token = REPLACEMENT_TOKEN
+        }
+        SyncEnvironment.testClock = { FAILED_RETRY.toEpochMilli() }
+        assertTrue(server.requests.isEmpty())
+        return cursor
+    }
+
+    private suspend fun assertPendingAuthFailure(reason: String, cursor: String) {
+        val settings = Robo.settings()
+        val (time, message) = TimeText.splitStatus(settings.lastStatus)
+        assertTrue(settings.lastStatus, message.contains(reason))
+        assertEquals(FAILED_RETRY, time)
+        assertTrue(settings.lastSyncFailed)
+        assertTrue(settings.hasUnresolvedCredentialRejection)
+        assertTrue(settings.tokenChangedAfterFailure)
+        assertEquals(PREVIOUS_SUCCESS.toEpochMilli(), settings.lastSuccessfulSyncMs)
+        assertTrue(settings.initialImportDone)
+        assertEquals(cursor, settings.changesToken)
+        assertTrue(settings.notifyOnSyncFailure)
+        assertEquals(HealthConnectSync.readPermissions, permissions.getGrantedPermissions())
+    }
+
+    private fun assertVerificationRequests() {
+        assertTrue(server.requests.all {
+            it.method == "GET" && it.path == "/api/ingest/health-connect/status" &&
+                it.authorization == "Bearer $REPLACEMENT_TOKEN" && it.body.isEmpty()
+        })
+    }
+
+    private fun finishEmptyAuthRecovery(cursor: String, failedRequests: Int) {
+        val recoveredAt = FAILED_RETRY.plusSeconds(3_600)
+        SyncEnvironment.testClock = { recoveredAt.toEpochMilli() }
+        // Restore the normal fixture timing before the manual retry.
+        SyncEnvironment.testApiTiming = requireNotNull(SyncEnvironment.testApiTiming).copy(readTimeoutMs = 2_000)
+        answer(200, """{"status":"ready"}""")
+        runManualSync()
+
+        assertEquals(failedRequests + 1, server.requests.size)
+        assertVerificationRequests()
+        val settings = Robo.settings()
+        assertFalse(settings.lastSyncFailed)
+        assertFalse(settings.hasUnresolvedCredentialRejection)
+        assertFalse(settings.tokenChangedAfterFailure)
+        assertEquals(recoveredAt.toEpochMilli(), settings.lastSuccessfulSyncMs)
+        assertEquals(cursor, settings.changesToken)
+
+        runManualSync()
+        assertEquals("a normal empty sync needs no request", failedRequests + 1, server.requests.size)
+    }
+
+    private fun runManualSync() {
+        assertTrue(SyncRunner.start(Robo.app, SyncKind.FULL))
+        Robo.waitFor { !SyncRunner.state.value.busy }
+    }
+
+    @Test
     fun badRequestsForbiddenAndUnconfiguredServersAreNotRetried() = runBlocking {
         for ((status, body) in listOf(
             400 to """{"error":"Invalid batch"}""",
@@ -344,5 +442,11 @@ class BackgroundRetryTest {
         answer(201, """{"ok":true,"inserted":1,"updated":0,"deleted":0}""")
         assertEquals(Result.success(), syncWorker().doWork())
         assertEquals(WorkInfo.State.CANCELLED, followUps().single().state)
+    }
+
+    private companion object {
+        val PREVIOUS_SUCCESS = Instant.parse("2026-01-01T00:00:00Z")
+        val FAILED_RETRY = Instant.parse("2026-01-01T03:00:00Z")
+        const val REPLACEMENT_TOKEN = "synthetic-accepted-replacement-token-0123456789"
     }
 }

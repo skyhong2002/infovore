@@ -34,7 +34,7 @@ class SecureSettings(context: Context) : HealthSyncStore {
             }
         }
 
-    /** The user saved a replacement since the displayed failure. A finished attempt clears this. */
+    /** The user saved a replacement. A full sync outcome that settles authentication clears this. */
     val tokenChangedAfterFailure: Boolean
         get() = preferences.getBoolean(KEY_TOKEN_CHANGED_AFTER_FAILURE, false)
 
@@ -56,9 +56,18 @@ class SecureSettings(context: Context) : HealthSyncStore {
         get() = preferences.getInt(KEY_HISTORY_DAYS, DEFAULT_HISTORY_DAYS).coerceIn(1, MAX_HISTORY_DAYS)
         set(value) { preferences.edit { putInt(KEY_HISTORY_DAYS, value.coerceIn(1, MAX_HISTORY_DAYS)) } }
 
-    var lastStatus: String
+    private val savedFullSyncStatus: String
         get() = preferences.getString(KEY_LAST_STATUS, "尚未同步") ?: "尚未同步"
-        set(value) { preferences.edit { putString(KEY_LAST_STATUS, value) } }
+
+    /** The latest full-sync result, including a retry that could not verify a replacement token. */
+    var lastStatus: String
+        get() = preferences.getString(KEY_AUTH_RETRY_STATUS, null) ?: savedFullSyncStatus
+        set(value) {
+            preferences.edit {
+                putString(KEY_LAST_STATUS, value)
+                remove(KEY_AUTH_RETRY_STATUS)
+            }
+        }
 
     /** Whether the most recent finished full sync (manual or background) failed. */
     var lastSyncFailed: Boolean
@@ -66,12 +75,19 @@ class SecureSettings(context: Context) : HealthSyncStore {
         set(value) { preferences.edit { putBoolean(KEY_LAST_SYNC_FAILED, value) } }
 
     internal val hasUnresolvedCredentialRejection: Boolean
-        get() = lastSyncFailed && ErrorText.tokenRejected(lastStatus)
+        get() = lastSyncFailed && ErrorText.tokenRejected(savedFullSyncStatus)
 
     internal fun recordFullSyncFailure(message: String, error: Exception, credentialsAccepted: Boolean) {
         val status = (error as? InfovoreApi.HttpStatusException)?.status
-        // Keep the original repair action until the server accepts or rejects the saved token.
-        if (!credentialsAccepted && status != 401 && status != 403 && hasUnresolvedCredentialRejection) return
+        if (!credentialsAccepted && status != 401 && status != 403 && hasUnresolvedCredentialRejection) {
+            // Keep the rejection for credential verification. Once a replacement was saved,
+            // show why its latest retry failed, along with the time of that attempt.
+            if (tokenChangedAfterFailure) {
+                val finishedAt = Instant.ofEpochMilli(SyncEnvironment.nowMs())
+                preferences.edit { putString(KEY_AUTH_RETRY_STATUS, "$finishedAt：$message") }
+            }
+            return
+        }
         recordFullSync(message, failed = true)
     }
 
@@ -84,6 +100,7 @@ class SecureSettings(context: Context) : HealthSyncStore {
         preferences.edit {
             putString(KEY_LAST_STATUS, "${Instant.ofEpochMilli(finishedAt)}：$message")
             putBoolean(KEY_LAST_SYNC_FAILED, failed)
+            remove(KEY_AUTH_RETRY_STATUS)
             remove(KEY_TOKEN_CHANGED_AFTER_FAILURE)
             if (success != null) putLong(KEY_LAST_SUCCESS, success)
             if (completedSetup) putBoolean(KEY_FIRST_SYNC_DONE, true)
@@ -116,6 +133,7 @@ class SecureSettings(context: Context) : HealthSyncStore {
             remove(KEY_CHANGES_TOKEN)
             removeHistoryScan()
             remove(KEY_LAST_SUCCESS)
+            remove(KEY_AUTH_RETRY_STATUS)
             remove(KEY_TOKEN_CHANGED_AFTER_FAILURE)
             // Unverified windows belong to the old destination; the new one gets a full rescan.
             remove(KEY_RECONCILE_GAPS)
@@ -228,6 +246,7 @@ class SecureSettings(context: Context) : HealthSyncStore {
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_CHANGES_TOKEN = "changes_token"
         private const val KEY_LAST_STATUS = "last_status"
+        private const val KEY_AUTH_RETRY_STATUS = "auth_retry_status"
         private const val KEY_LAST_SYNC_FAILED = "last_sync_failed"
         private const val KEY_FIRST_SYNC_DONE = "first_full_sync_done"
         private const val KEY_ALIAS = "infovore-health-ingest-token"

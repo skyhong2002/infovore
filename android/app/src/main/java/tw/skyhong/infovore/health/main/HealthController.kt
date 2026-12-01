@@ -404,8 +404,9 @@ class HealthController(
         val fullFailed = settings.lastSyncFailed
         val lastError = lastMessage.takeIf { fullFailed }
         val failedRunVisible = fullFailed && sync.running != SyncKind.FULL && !sync.backgroundRunning
-        val tokenReplaced = lastError != null && ErrorText.tokenRejected(lastError) && settings.tokenChangedAfterFailure
-        val connectionFixVisible = failedRunVisible && lastError != null && ErrorText.fixableByConnection(lastError) && !tokenReplaced
+        val tokenReplaced = settings.hasUnresolvedCredentialRejection && settings.tokenChangedAfterFailure
+        val connectionFixVisible = failedRunVisible && lastError != null && ErrorText.fixableByConnection(lastError) &&
+            !(tokenReplaced && ErrorText.tokenRejected(lastError))
         val permissionFixVisible = actionButton.visibility == View.VISIBLE
         val permissionFixPrimary = permissionFixVisible && (!readPermissionsGranted || !fullFailed)
         connectionRepairPrimary = connectionFixVisible && !permissionFixPrimary
