@@ -55,6 +55,7 @@ import tw.skyhong.infovore.health.FakeIngestServer
 import tw.skyhong.infovore.health.HealthCatalog
 import tw.skyhong.infovore.health.HealthConnectAccess
 import tw.skyhong.infovore.health.HealthConnectSync
+import tw.skyhong.infovore.health.HistoryScan
 import tw.skyhong.infovore.health.InfovoreApi
 import tw.skyhong.infovore.health.MainActivity
 import tw.skyhong.infovore.health.MiniJson
@@ -348,6 +349,44 @@ class SyncFlowUiTest {
         assertTrue(Robo.button(root, "開啟 Health Connect 設定").isEnabled)
         assertFalse(syncButton(activity).isEnabled)
         assertEquals(0, server.requests.size)
+    }
+
+    @Test
+    fun switchingDestinationWhileTheInitialHistoryScanIsIncompleteRequiresConfirmation() {
+        healthConnect(goldenRecords())
+        val settings = Robo.settings()
+        val scan = HistoryScan(
+            changesToken = "partial-history",
+            startMs = NOW.minusSeconds(86_400).toEpochMilli(),
+            endMs = NOW.toEpochMilli(),
+            destination = server.endpoint,
+            completed = setOf("sleep_session"),
+        )
+        settings.saveHistoryScan(scan)
+        assertNull(settings.changesToken)
+        assertFalse(settings.initialImportDone)
+
+        val activity = launch()
+        val root = activity.root
+        Robo.sectionHeader(root, activity.getString(R.string.section_connection)).performClick()
+        FakeIngestServer(::freshServerAnswer).use { replacement ->
+            activity.findViewById<EditText>(R.id.endpoint_input).setText(replacement.endpoint)
+            val save = Robo.button(root, activity.getString(R.string.action_save_connection))
+            save.performClick()
+            val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+            assertTrue(hasVisibleText(dialog.window!!.decorView, "清除目前的同步進度"))
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+            Robo.idle()
+            assertEquals(server.endpoint, settings.endpoint)
+            assertEquals(scan, settings.historyScan)
+
+            save.performClick()
+            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            Robo.idle()
+            assertEquals(replacement.endpoint, settings.endpoint)
+            assertNull(settings.historyScan)
+            assertTrue(replacement.requests.isEmpty())
+        }
     }
 
     @Test

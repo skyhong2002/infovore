@@ -176,8 +176,8 @@ class SecureSettings(context: Context) : HealthSyncStore {
             else lastSuccessfulSyncMs != null
         set(value) { preferences.edit { putBoolean(KEY_FIRST_SYNC_DONE, value) } }
 
-    /** A change token exists or a full sync has finished, i.e. there is sync state tied to the endpoint. */
-    val hasSyncProgress: Boolean get() = changesToken != null || initialImportDone
+    /** The endpoint owns a saved history scan, a change token, or a finished full sync. */
+    val hasSyncProgress: Boolean get() = changesToken != null || initialImportDone || historyScan != null
 
     /**
      * Saves the connection in one edit. Destination changes must run under the sync coordinator's

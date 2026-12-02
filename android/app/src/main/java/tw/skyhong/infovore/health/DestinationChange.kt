@@ -25,7 +25,7 @@ object DestinationChange {
 
     /** What is tied to the saved destination when it changes. */
     data class Ties(
-        /** A change token exists or a full sync has finished. */
+        /** A history scan, change token, or finished full sync exists. */
         val hasSyncProgress: Boolean,
         val hasQueuedLocations: Boolean = false,
         val isRecordingLocation: Boolean = false,
@@ -54,7 +54,6 @@ object DestinationChange {
     fun isNewDestination(savedEndpoint: String, newEndpoint: String): Boolean =
         normalize(savedEndpoint) != normalize(newEndpoint)
 
-    /** [hasSyncProgress]: a change token exists or a full sync has finished. */
     fun decide(savedEndpoint: String, newEndpoint: String, hasSyncProgress: Boolean): Action =
         decide(savedEndpoint, newEndpoint, Ties(hasSyncProgress))
 
@@ -72,7 +71,7 @@ object DestinationChange {
         add("同步目的地將變更為 $newHost。之前上傳的資料會留在原伺服器。")
         if (ties.hasSyncProgress && reimportDays != null) {
             add(
-                "健康資料：儲存後會清除增量同步游標，下次「立即同步」會重新匯入最近 $reimportDays 天的歷史資料，" +
+                "健康資料：儲存後會清除目前的同步進度，下次「立即同步」會重新匯入最近 $reimportDays 天的歷史資料，" +
                     "並重新完成「第一次同步」。",
             )
         }
