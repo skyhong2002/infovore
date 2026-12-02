@@ -6,7 +6,6 @@
     <string name="setup_title">開始使用</string>
     <string name="setup_view_health_status">查看 Health Connect 狀態</string>
     <string name="setup_permission_independent">可先授權，再儲存連線設定。\nGarmin Connect 也要開啟 Health Connect。</string>
-    <string name="setup_permission_no_change">沒有新增權限。若開啟 Health Connect 首頁，請選「應用程式權限」→「Infovore」。</string>
     <string name="setup_sync_requirements">完整同步需要已儲存的有效連線設定，以及所有必要讀取權限。</string>
     <string name="footer_privacy">token 加密存在本機，不會備份。\n健康資料與位置只會傳到你的伺服器，不會公開。</string>
 

@@ -7,6 +7,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import tw.skyhong.infovore.health.R
+import tw.skyhong.infovore.health.ui.HealthStatus
 import tw.skyhong.infovore.health.ui.SetupProgress
 import tw.skyhong.infovore.health.ui.SetupStep
 import tw.skyhong.infovore.health.ui.StepState
@@ -124,7 +125,7 @@ class SetupController(
             val caption = when {
                 step.step == SetupStep.PERMISSIONS && permissionCanBeGranted &&
                     host.model.healthPermissionRequestHadNoEffect ->
-                    host.string(R.string.setup_permission_no_change)
+                    HealthStatus.PERMISSION_RECOVERY
                 step.step == SetupStep.PERMISSIONS && !connectionSaved && permissionCanBeGranted ->
                     host.string(R.string.setup_permission_independent)
                 step.step == SetupStep.FIRST_SYNC && step.state == StepState.PENDING ->

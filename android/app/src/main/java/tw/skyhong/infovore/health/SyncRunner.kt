@@ -31,8 +31,18 @@ object SyncRunner {
     fun startConfirmDelete(context: Context, dataType: String, expected: Int): Boolean {
         val app = context.applicationContext
         return coordinator.startManual(SyncKind.CONFIRM_DELETE) { progress ->
-            val outcome = HealthConnectSync(app).confirmDelete(dataType, expected, progress)
-            ReconcileText.confirmOutcome(outcome)?.let(progress)
+            val settings = SecureSettings(app)
+            val credential = settings.syncCredential()
+            try {
+                val outcome = HealthConnectSync(app, credential).confirmDelete(dataType, expected, progress)
+                settings.requireCurrentCredential(credential)
+                ReconcileText.confirmOutcome(outcome)?.let(progress)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                settings.requireCurrentCredential(credential)
+                throw error
+            }
         }
     }
 
@@ -66,21 +76,21 @@ object SyncRunner {
                 SyncKind.REVERIFY -> sync.reverify(progress)
                 SyncKind.CONFIRM_DELETE -> error("started by startConfirmDelete")
             }
-            if (kind == SyncKind.FULL && settings.whenCredentialIsCurrent(credential) {
+            if (!settings.whenCredentialIsCurrent(credential) {
+                if (kind == SyncKind.FULL) {
                     settings.recordFullSync("同步完成 · ${ReconcileText.counts(summary.inserted, summary.updated, summary.deleted)}${ReconcileText.note(summary.unverified)}")
                     SyncFailureNotifier.record(context, settings, SyncFailureAlerts.Outcome.SUCCESS)
-                }) {
-                // A background retry scheduled for the server's Retry-After has nothing left to do.
-                SyncScheduler.cancelRetry(context)
-            }
+                    SyncScheduler.cancelRetry(context)
+                }
+            }) throw SecureSettings.CredentialReplaced()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            if (kind == SyncKind.FULL) {
-                settings.whenCredentialIsCurrent(credential) {
+            if (!settings.whenCredentialIsCurrent(credential) {
+                if (kind == SyncKind.FULL) {
                     settings.recordFullSyncFailure("同步失敗：${ErrorText.describe(error)}", error, activeSync?.credentialsAccepted == true)
                 }
-            }
+            }) throw SecureSettings.CredentialReplaced()
             throw error
         }
     }

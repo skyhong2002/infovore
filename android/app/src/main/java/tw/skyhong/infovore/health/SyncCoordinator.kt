@@ -136,6 +136,11 @@ class SyncCoordinator(
         _state.update { if (it.running == null && it.failed == kind) it.copy(failed = null, error = null) else it }
     }
 
+    /** Drops the previous destination's manual error or result. Call under [tryExclusive]. */
+    internal fun clearOutcome() {
+        _state.update { it.copy(failed = null, error = null, notice = null) }
+    }
+
     private fun setProgress(kind: SyncKind, text: String) {
         _state.update { if (it.running == kind) it.copy(progress = text) else it }
     }

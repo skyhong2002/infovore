@@ -68,6 +68,7 @@ data class HealthInputs(
 
 object HealthStatus {
     const val BACKGROUND_NOT_ALLOWED = "未允許背景讀取"
+    const val PERMISSION_RECOVERY = "沒有新增權限。\n若開啟 Health Connect 首頁，請選「應用程式權限」→「Infovore」。"
 
     /** A saved sleep status reports failure with this prefix (see HealthConnectSync.runSleep). */
     fun sleepStatusFailed(status: String): Boolean = TimeText.splitStatus(status).second.startsWith("睡眠未完成")
@@ -203,7 +204,7 @@ object HealthStatus {
     }
 
     private fun noEffectHint(input: HealthInputs): String? = if (input.permissionRequestHadNoEffect) {
-        "沒有新增權限。請手動開啟 Infovore 的讀取權限。若開啟 Health Connect 首頁，請先選擇應用程式權限。"
+        PERMISSION_RECOVERY
     } else {
         null
     }

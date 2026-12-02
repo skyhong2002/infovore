@@ -165,7 +165,7 @@ class StatusMappingTest {
         val ui = health(granted = emptySet(), noEffect = true)
         assertEquals(HealthAction.MANAGE, ui.action)
         assertEquals("開啟 Health Connect 設定", ui.actionLabel)
-        assertTrue(ui.detail!!.contains("手動開啟"))
+        assertTrue(ui.detail!!.contains("請選「應用程式權限」→「Infovore」"))
     }
 
     @Test

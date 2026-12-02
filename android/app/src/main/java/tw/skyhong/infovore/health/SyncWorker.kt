@@ -37,11 +37,13 @@ class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
                 settings.recordFullSync("背景同步完成 · ${ReconcileText.counts(result.inserted, result.updated, result.deleted)}${ReconcileText.note(result.unverified)}")
                 SyncRunner.coordinator.clearFailure(SyncKind.FULL)
                 SyncFailureNotifier.record(applicationContext, settings, SyncFailureAlerts.Outcome.SUCCESS)
+                // A follow-up still waiting is no longer needed. One never cancels itself.
+                if (!followUp) SyncScheduler.cancelRetry(applicationContext)
             }
             if (!recorded) return Result.retry()
-            // A follow-up still waiting is not needed any more (one never cancels itself).
-            if (!followUp) SyncScheduler.cancelRetry(applicationContext)
             Result.success()
+        } catch (_: SecureSettings.CredentialReplaced) {
+            Result.retry()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -62,15 +64,12 @@ class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
                     settings,
                     if (BackgroundRetry.countsAsFinal(plan)) SyncFailureAlerts.Outcome.FINAL_FAILURE else SyncFailureAlerts.Outcome.RETRY,
                 )
+                if (plan is Plan.Later) SyncScheduler.scheduleRetry(applicationContext, plan.delayMs, attempt + 1)
             }
             if (!recorded) return Result.retry()
             when (plan) {
                 Plan.Backoff -> Result.retry()
-                is Plan.Later -> {
-                    SyncScheduler.scheduleRetry(applicationContext, plan.delayMs, attempt + 1)
-                    Result.failure()
-                }
-                Plan.NeedsAction, Plan.GiveUp -> Result.failure()
+                is Plan.Later, Plan.NeedsAction, Plan.GiveUp -> Result.failure()
             }
         }
     }

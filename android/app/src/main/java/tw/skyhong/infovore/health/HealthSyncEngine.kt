@@ -67,8 +67,7 @@ class HealthSyncEngine(
     // when a large historical step import has never finished.
     // [reconcile]: the read is part of a history rescan, so also re-verify deletions (see ReconcilePlanner).
     suspend fun runSleep(onProgress: (String) -> Unit = {}, reconcile: Boolean = false): SyncSummary {
-        store.lastSleepStatus = "正在讀取睡眠…"
-        onProgress(store.lastSleepStatus)
+        onProgress("正在讀取睡眠…")
         try {
             require(credentialsReady) { "請先儲存 endpoint 與 token" }
             val granted = reader.grantedPermissions()
@@ -78,24 +77,23 @@ class HealthSyncEngine(
             val days = historyDays(granted)
             val end = clock()
             val result = uploadHistoryType(
-                HealthCatalog.SLEEP, end - days * DAY_MS, end, { progress ->
-                    store.lastSleepStatus = progress
-                    onProgress(progress)
-                }, newestFirst = true, reconcile = reconcile,
+                HealthCatalog.SLEEP, end - days * DAY_MS, end, onProgress, newestFirst = true, reconcile = reconcile,
             )
             val count = result.inserted + result.updated
-            store.lastSleepStatus = if (count == 0) {
+            val status = if (count == 0) {
                 "${now()}：${HealthStatus.SLEEP_EMPTY}（查詢 $days 天）"
             } else {
                 "${now()}：睡眠同步完成 · ${ReconcileText.counts(result.inserted, result.updated, 0)}"
             }
-            onProgress(store.lastSleepStatus)
+            store.lastSleepStatus = status
+            onProgress(status)
             return result
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            store.lastSleepStatus = "${now()}：睡眠未完成：${ErrorText.describe(error)}"
-            onProgress(store.lastSleepStatus)
+            val status = "${now()}：睡眠未完成：${ErrorText.describe(error)}"
+            store.lastSleepStatus = status
+            onProgress(status)
             throw error
         }
     }

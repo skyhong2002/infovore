@@ -1,7 +1,9 @@
 package tw.skyhong.infovore.health.robo
 
+import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.response.ChangesResponse
 import androidx.health.connect.client.testing.FakeHealthConnectClient
 import androidx.health.connect.client.testing.FakePermissionController
 import androidx.work.ListenableWorker.Result
@@ -25,6 +27,7 @@ import tw.skyhong.infovore.health.FakeIngestServer
 import tw.skyhong.infovore.health.HealthConnectAccess
 import tw.skyhong.infovore.health.HealthConnectReader
 import tw.skyhong.infovore.health.HealthConnectSync
+import tw.skyhong.infovore.health.HistoryScan
 import tw.skyhong.infovore.health.InfovoreApi
 import tw.skyhong.infovore.health.SyncEnvironment
 import tw.skyhong.infovore.health.SyncFailureAlerts
@@ -230,6 +233,12 @@ class BackgroundRetryTest {
     @Test
     fun anInFlightVerificationCannotSettleANewerToken() = runBlocking {
         val cursor = seedEmptyAuthRecovery()
+        val nextCursor = "synthetic-next-health-connect-cursor"
+        val client = requireNotNull(HealthConnectAccess.testClient)
+        HealthConnectAccess.testClient = object : HealthConnectClient by client {
+            override suspend fun getChanges(changesToken: String) =
+                ChangesResponse(emptyList(), nextCursor, hasMore = false, changesTokenExpired = false)
+        }
         val settings = Robo.settings()
         val rejection = settings.lastStatus
         val newerToken = "another-synthetic-token-for-this-test-only"
@@ -242,7 +251,7 @@ class BackgroundRetryTest {
         for (reply in replies) {
             settings.token = REPLACEMENT_TOKEN
             server.responder = {
-                settings.token = newerToken
+                settings.saveConnection(server.endpoint, newerToken, settings.historyDays, resetDestination = false)
                 reply
             }
             assertEquals(Result.retry(), syncWorker().doWork())
@@ -259,6 +268,41 @@ class BackgroundRetryTest {
         assertEquals("Bearer $newerToken", server.requests.last().authorization)
         assertFalse(settings.hasUnresolvedCredentialRejection)
         assertFalse(settings.tokenChangedAfterFailure)
+        assertEquals(nextCursor, settings.changesToken)
+    }
+
+    @Test
+    fun replacingTheTokenDuringHistoryUploadKeepsTheLastSavedProgress() = runBlocking {
+        val settings = Robo.settings()
+        val cursor = HealthConnectReader(Robo.app).changesToken()
+        val scan = HistoryScan(
+            changesToken = cursor,
+            startMs = PREVIOUS_SUCCESS.toEpochMilli(),
+            endMs = FAILED_RETRY.toEpochMilli(),
+            destination = server.endpoint,
+        )
+        settings.saveHistoryScan(scan)
+        val sleepStatus = "$PREVIOUS_SUCCESS：睡眠同步完成 · 新增 1"
+        settings.lastSleepStatus = sleepStatus
+        val fullStatus = settings.lastStatus
+        server.responder = {
+            settings.saveConnection(server.endpoint, REPLACEMENT_TOKEN, 14, resetDestination = false)
+            FakeIngestServer.Response(200, """{"ok":true,"reconciled":{}}""")
+        }
+
+        assertEquals(Result.retry(), syncWorker().doWork())
+        assertEquals("Bearer ${Robo.HEALTH_TOKEN}", server.requests.single().authorization)
+        assertEquals(scan, settings.historyScan)
+        assertEquals(null, settings.changesToken)
+        assertEquals(sleepStatus, settings.lastSleepStatus)
+        assertEquals(fullStatus, settings.lastStatus)
+        assertEquals("", settings.reconcileGapsText)
+
+        answer(200, """{"ok":true,"reconciled":{}}""")
+        assertEquals(Result.success(), syncWorker().doWork())
+        assertTrue(server.requests.drop(1).all { it.authorization == "Bearer $REPLACEMENT_TOKEN" })
+        assertEquals(null, settings.historyScan)
+        assertTrue(settings.changesToken != null)
     }
 
     @Test

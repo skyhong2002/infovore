@@ -31,7 +31,7 @@ class HealthConnectSync internal constructor(context: Context, credential: Secur
     constructor(context: Context) : this(context, SecureSettings(context).syncCredential())
 
     private val settings = SecureSettings(context)
-    private val endpoint = settings.endpoint
+    private val endpoint = credential.endpoint
     private val authToken = credential.token
     private val deviceId = settings.deviceId
     internal var credentialsAccepted = false
@@ -46,16 +46,18 @@ class HealthConnectSync internal constructor(context: Context, credential: Secur
     private val engine = HealthSyncEngine(
         reader = HealthConnectReader(context),
         uploader = { records, deleted, reconcile, onRetry ->
+            settings.requireCurrentCredential(credential)
             api.upload(authToken, deviceId, records.map { it.json }, deleted, reconcile, onRetry)
                 .also { credentialsAccepted = true }
         },
-        store = settings,
+        store = settings.syncStore(credential),
         ownPackage = context.packageName,
         destination = DestinationChange.normalize(endpoint),
         credentialsReady = endpoint.isNotBlank() && authToken.length >= 32,
         clock = SyncEnvironment::nowMs,
         verifyAuthRecovery = { onProgress ->
             if (!credentialsAccepted && settings.hasUnresolvedCredentialRejection) {
+                settings.requireCurrentCredential(credential)
                 val status = api.getJson("/api/ingest/health-connect/status", authToken) { attempt, message ->
                     onProgress("連線中斷，正在進行第 $attempt 次驗證：$message")
                 }

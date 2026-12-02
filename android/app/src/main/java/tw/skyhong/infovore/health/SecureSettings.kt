@@ -1,10 +1,12 @@
 package tw.skyhong.infovore.health
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
+import kotlinx.coroutines.CancellationException
 import tw.skyhong.infovore.health.ui.ErrorText
 import tw.skyhong.infovore.health.ui.StaleSync
 import java.security.KeyStore
@@ -21,37 +23,75 @@ class SecureSettings(context: Context) : HealthSyncStore {
 
     var endpoint: String
         get() = preferences.getString(KEY_ENDPOINT, DEFAULT_ENDPOINT) ?: DEFAULT_ENDPOINT
-        set(value) { preferences.edit { putString(KEY_ENDPOINT, value.trim().trimEnd('/')) } }
+        internal set(value) = synchronized(connectionLock) {
+            preferences.edit {
+                putString(KEY_ENDPOINT, value.trim().trimEnd('/'))
+                if (DestinationChange.isNewDestination(endpoint, value)) putLong(KEY_TOKEN_REVISION, tokenRevision + 1)
+            }
+        }
 
     var token: String
         get() = cipher.decrypt(preferences.getString(KEY_TOKEN, null))
-        set(value) = synchronized(tokenLock) {
-            val trimmed = value.trim()
-            if (trimmed != token) {
-                preferences.edit {
-                    putString(KEY_TOKEN, cipher.encrypt(trimmed))
-                    putLong(KEY_TOKEN_REVISION, tokenRevision + 1)
-                    remove(KEY_AUTH_RETRY_STATUS)
-                    if (lastSyncFailed) putBoolean(KEY_TOKEN_CHANGED_AFTER_FAILURE, true)
-                }
-            }
+        internal set(value) = synchronized(connectionLock) {
+            preferences.edit { updateToken(value.trim()) }
         }
 
     private val tokenRevision: Long get() = preferences.getLong(KEY_TOKEN_REVISION, 0L)
 
-    internal class SyncCredential(val token: String, val revision: Long)
+    internal class SyncCredential(val endpoint: String, val token: String, val historyDays: Int, val revision: Long)
 
-    internal fun syncCredential(): SyncCredential = synchronized(tokenLock) {
-        SyncCredential(token, tokenRevision)
+    internal fun syncCredential(): SyncCredential = synchronized(connectionLock) {
+        SyncCredential(endpoint, token, historyDays, tokenRevision)
     }
 
-    /** A response from a replaced credential cannot update the currently saved sync outcome. */
+    private fun SharedPreferences.Editor.updateToken(value: String) {
+        if (value == token) return
+        putString(KEY_TOKEN, cipher.encrypt(value))
+        putLong(KEY_TOKEN_REVISION, tokenRevision + 1)
+        remove(KEY_AUTH_RETRY_STATUS)
+        if (lastSyncFailed) putBoolean(KEY_TOKEN_CHANGED_AFTER_FAILURE, true)
+    }
+
+    /** A run with a replaced credential cannot update the currently saved sync state. */
     internal fun whenCredentialIsCurrent(credential: SyncCredential, record: () -> Unit): Boolean =
-        synchronized(tokenLock) {
+        synchronized(connectionLock) {
             if (credential.revision != tokenRevision) return@synchronized false
             record()
             true
         }
+
+    internal class CredentialReplaced : CancellationException()
+
+    internal fun requireCurrentCredential(credential: SyncCredential) {
+        if (!whenCredentialIsCurrent(credential) {}) throw CredentialReplaced()
+    }
+
+    internal fun syncStore(credential: SyncCredential): HealthSyncStore = object : HealthSyncStore {
+        override val historyDays: Int get() = credential.historyDays
+        override val historyScan: HistoryScan? get() = this@SecureSettings.historyScan
+
+        override var changesToken: String?
+            get() = this@SecureSettings.changesToken
+            set(value) = update { changesToken = value }
+
+        override var lastSleepStatus: String
+            get() = this@SecureSettings.lastSleepStatus
+            set(value) = update { lastSleepStatus = value }
+
+        override var reconcileGapsText: String
+            get() = this@SecureSettings.reconcileGapsText
+            set(value) = update { reconcileGapsText = value }
+
+        override fun saveHistoryScan(scan: HistoryScan) = update { saveHistoryScan(scan) }
+
+        override fun finishHistoryScan(changesToken: String) = update { finishHistoryScan(changesToken) }
+
+        override fun resetChangesToken() = update { resetChangesToken() }
+
+        private fun update(write: SecureSettings.() -> Unit) {
+            if (!whenCredentialIsCurrent(credential) { this@SecureSettings.write() }) throw CredentialReplaced()
+        }
+    }
 
     /** The user saved a replacement. A full sync outcome that settles authentication clears this. */
     val tokenChangedAfterFailure: Boolean
@@ -71,9 +111,8 @@ class SecureSettings(context: Context) : HealthSyncStore {
         set(value) { preferences.edit { putString(KEY_CHANGES_TOKEN, value) } }
 
     /** Days of history read during the initial scan and each sleep refresh. */
-    override var historyDays: Int
+    override val historyDays: Int
         get() = preferences.getInt(KEY_HISTORY_DAYS, DEFAULT_HISTORY_DAYS).coerceIn(1, MAX_HISTORY_DAYS)
-        set(value) { preferences.edit { putInt(KEY_HISTORY_DAYS, value.coerceIn(1, MAX_HISTORY_DAYS)) } }
 
     private val savedFullSyncStatus: String
         get() = preferences.getString(KEY_LAST_STATUS, "尚未同步") ?: "尚未同步"
@@ -141,17 +180,27 @@ class SecureSettings(context: Context) : HealthSyncStore {
     val hasSyncProgress: Boolean get() = changesToken != null || initialImportDone
 
     /**
-     * Saves [newEndpoint] and forgets the sync state of the previous destination in one write: the
-     * change token is cleared so the next full sync re-imports history, and the first-sync and
-     * failure flags start over. [status] becomes the last full-sync status shown on screen
-     * (null shows "尚未同步").
+     * Saves the connection in one edit. Destination changes must run under the sync coordinator's
+     * exclusive lock and also clear the previous destination's sync state. [status] is shown
+     * until the next full sync (null shows "尚未同步").
      */
-    fun changeEndpointAndResetSync(newEndpoint: String, status: String?) {
+    internal fun saveConnection(
+        newEndpoint: String,
+        newToken: String,
+        newHistoryDays: Int,
+        resetDestination: Boolean,
+        status: String? = null,
+    ) = synchronized(connectionLock) {
         preferences.edit {
             putString(KEY_ENDPOINT, newEndpoint.trim().trimEnd('/'))
+            updateToken(newToken.trim())
+            putInt(KEY_HISTORY_DAYS, newHistoryDays.coerceIn(1, MAX_HISTORY_DAYS))
+            if (!resetDestination) return@edit
+            putLong(KEY_TOKEN_REVISION, tokenRevision + 1)
             remove(KEY_CHANGES_TOKEN)
             removeHistoryScan()
             remove(KEY_LAST_SUCCESS)
+            remove(KEY_LAST_SLEEP_STATUS)
             remove(KEY_AUTH_RETRY_STATUS)
             remove(KEY_TOKEN_CHANGED_AFTER_FAILURE)
             // Unverified windows belong to the old destination; the new one gets a full rescan.
@@ -203,7 +252,7 @@ class SecureSettings(context: Context) : HealthSyncStore {
         }
     }
 
-    private fun android.content.SharedPreferences.Editor.removeHistoryScan() {
+    private fun SharedPreferences.Editor.removeHistoryScan() {
         remove(KEY_SCAN_TOKEN)
         remove(KEY_SCAN_START)
         remove(KEY_SCAN_END)
@@ -215,8 +264,8 @@ class SecureSettings(context: Context) : HealthSyncStore {
     val initialImportPartial: Boolean get() = !initialImportDone && changesToken != null
 
     override var lastSleepStatus: String
-        get() = preferences.getString("last_sleep_status", "睡眠尚未檢查") ?: "睡眠尚未檢查"
-        set(value) { preferences.edit { putString("last_sleep_status", value) } }
+        get() = preferences.getString(KEY_LAST_SLEEP_STATUS, "睡眠尚未檢查") ?: "睡眠尚未檢查"
+        set(value) { preferences.edit { putString(KEY_LAST_SLEEP_STATUS, value) } }
 
     /**
      * Windows whose deletions could not be re-verified ([ReconcileGaps] format): data types, times
@@ -262,11 +311,12 @@ class SecureSettings(context: Context) : HealthSyncStore {
         private const val KEY_ENDPOINT = "endpoint"
         private const val KEY_TOKEN = "token"
         private const val KEY_TOKEN_REVISION = "token_revision"
-        private val tokenLock = Any()
+        private val connectionLock = Any()
         private const val KEY_TOKEN_CHANGED_AFTER_FAILURE = "token_changed_after_sync_failure"
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_CHANGES_TOKEN = "changes_token"
         private const val KEY_LAST_STATUS = "last_status"
+        private const val KEY_LAST_SLEEP_STATUS = "last_sleep_status"
         private const val KEY_AUTH_RETRY_STATUS = "auth_retry_status"
         private const val KEY_LAST_SYNC_FAILED = "last_sync_failed"
         private const val KEY_FIRST_SYNC_DONE = "first_full_sync_done"

@@ -195,15 +195,15 @@ class ConnectionController(
     private fun commit(endpointValue: String, tokenValue: String, daysValue: Int, reset: ResetKind?, showSuccess: Boolean): SaveResult {
         val focusAfterCredentialSave = reset == null && showSuccess && saveButton.hasFocus() && tokenValue != savedHealthToken
         if (reset == null) {
-            settings.endpoint = endpointValue
+            settings.saveConnection(endpointValue, tokenValue, daysValue, resetDestination = false)
             reimportDaysAfterSave = null
         } else {
             val reimportDays = DestinationChange.reimportDays(daysValue, historyPermissionGranted())
             val status = if (reset == ResetKind.REIMPORT) "${Instant.now()}：${DestinationChange.resetStatus(reimportDays)}" else null
-            // Under the sync lock, so no sync can straddle the change or write the old
-            // destination's state afterwards.
+            // Hold the sync lock through the connection save and progress reset.
             val done = SyncRunner.coordinator.tryExclusive {
-                settings.changeEndpointAndResetSync(endpointValue, status)
+                settings.saveConnection(endpointValue, tokenValue, daysValue, resetDestination = true, status = status)
+                SyncRunner.coordinator.clearOutcome()
             }
             if (!done) {
                 showDestinationBusy()
@@ -211,10 +211,8 @@ class ConnectionController(
             }
             reimportDaysAfterSave = if (reset == ResetKind.REIMPORT) reimportDays else null
         }
-        settings.token = tokenValue
         savedHealthToken = tokenValue
         model.drafts.clear(SecretDrafts.Key.HEALTH_TOKEN)
-        settings.historyDays = daysValue
         // Show the normalised values (e.g. a trailing slash removed) so the form matches what was saved.
         if (endpointField.value != endpointValue) endpointField.setValue(endpointValue)
         if (tokenField.value != tokenValue) tokenField.setValue(tokenValue)

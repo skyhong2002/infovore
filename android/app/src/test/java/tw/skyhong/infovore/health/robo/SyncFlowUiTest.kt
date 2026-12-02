@@ -3,6 +3,7 @@ package tw.skyhong.infovore.health.robo
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.KeyEvent
@@ -30,6 +31,8 @@ import androidx.health.connect.client.units.Energy
 import androidx.health.connect.client.units.Length
 import androidx.health.connect.client.units.Mass
 import androidx.health.connect.client.units.Percentage
+import androidx.work.ListenableWorker.Result
+import androidx.work.testing.TestListenableWorkerBuilder
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -59,6 +62,7 @@ import tw.skyhong.infovore.health.R
 import tw.skyhong.infovore.health.ReconcileGaps
 import tw.skyhong.infovore.health.SyncEnvironment
 import tw.skyhong.infovore.health.SyncRunner
+import tw.skyhong.infovore.health.SyncWorker
 import tw.skyhong.infovore.health.repoFile
 import tw.skyhong.infovore.health.robo.Robo.descendants
 import tw.skyhong.infovore.health.robo.Robo.hasVisibleText
@@ -344,6 +348,58 @@ class SyncFlowUiTest {
         assertTrue(Robo.button(root, "開啟 Health Connect 設定").isEnabled)
         assertFalse(syncButton(activity).isEnabled)
         assertEquals(0, server.requests.size)
+    }
+
+    @Test
+    fun changingDestinationPublishesTheWholeConnectionBeforeBackgroundSyncCanRun() {
+        healthConnect(goldenRecords())
+        val settings = Robo.settings()
+        settings.initialImportDone = true
+        settings.changesToken = "previous-destination-cursor"
+        settings.lastSleepStatus = "$NOW：睡眠同步完成 · 新增 1"
+        val activity = launch()
+        val root = activity.root
+        Robo.sectionHeader(root, activity.getString(R.string.section_connection)).performClick()
+        FakeIngestServer(::freshServerAnswer).use { newServer ->
+            val newToken = "synthetic-new-destination-token-0123456789"
+            activity.findViewById<EditText>(R.id.endpoint_input).setText(newServer.endpoint)
+            activity.findViewById<EditText>(R.id.token_input).setText(newToken)
+            activity.findViewById<EditText>(R.id.history_days_input).setText("14")
+            val save = Robo.button(root, activity.getString(R.string.action_save_connection))
+            fun confirmSwitch() {
+                save.performClick()
+                (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                Robo.idle()
+            }
+            val preferences = Robo.app.getSharedPreferences("infovore_health", Context.MODE_PRIVATE)
+            var publishedConnection: Triple<String, String, Int>? = null
+            var interruptedWorker: Result? = null
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == "endpoint") {
+                    publishedConnection = Triple(settings.endpoint, settings.token, settings.historyDays)
+                    interruptedWorker = runBlocking { TestListenableWorkerBuilder<SyncWorker>(Robo.app).build().doWork() }
+                }
+            }
+            preferences.registerOnSharedPreferenceChangeListener(listener)
+            try {
+                confirmSwitch()
+            } finally {
+                preferences.unregisterOnSharedPreferenceChangeListener(listener)
+            }
+
+            assertEquals(Triple(newServer.endpoint, newToken, 14), publishedConnection)
+            assertEquals(Result.retry(), interruptedWorker)
+            assertTrue(newServer.requests.isEmpty())
+            assertNull(settings.changesToken)
+            assertEquals("睡眠尚未檢查", settings.lastSleepStatus)
+            assertFalse(settings.initialImportDone)
+            assertTrue(settings.lastStatus.contains("同步目的地已變更"))
+
+            assertEquals(Result.success(), runBlocking { TestListenableWorkerBuilder<SyncWorker>(Robo.app).build().doWork() })
+            assertTrue(newServer.requests.isNotEmpty())
+            assertTrue(newServer.requests.all { it.authorization == "Bearer $newToken" })
+            assertTrue(server.requests.isEmpty())
+        }
     }
 
     @Test

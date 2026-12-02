@@ -10,6 +10,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.CompoundButton
 import android.widget.EditText
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -40,6 +41,7 @@ import tw.skyhong.infovore.health.SyncState
 import tw.skyhong.infovore.health.robo.Robo.descendants
 import tw.skyhong.infovore.health.robo.Robo.hasVisibleText
 import tw.skyhong.infovore.health.robo.Robo.textView
+import tw.skyhong.infovore.health.ui.HealthStatus
 
 /**
  * The real MainActivity on Robolectric: what each section shows, TalkBack semantics, touch
@@ -120,7 +122,7 @@ class MainActivityUiTest {
             assertEquals(grant, recovery)
             assertTrue(recovery.hasFocus())
             assertTrue(recovery.height >= Robo.dp(activity, 48))
-            val deniedCopy = activity.getString(R.string.setup_permission_no_change)
+            val deniedCopy = HealthStatus.PERMISSION_RECOVERY
             val syncCopy = activity.getString(R.string.setup_sync_requirements)
             for (copy in listOf(deniedCopy, syncCopy)) {
                 assertTrue(hasVisibleText(root, copy))
@@ -128,6 +130,23 @@ class MainActivityUiTest {
                 assertTrue(ViewCompat.isScreenReaderFocusable(row))
                 assertFalse(row.isFocusable)
             }
+            fun assertFits(view: TextView) {
+                val layout = requireNotNull(view.layout)
+                assertEquals(view.text.length, layout.getLineEnd(layout.lineCount - 1))
+                assertTrue((0 until layout.lineCount).all { layout.getEllipsisCount(it) == 0 })
+                assertTrue(layout.height <= view.height - view.compoundPaddingTop - view.compoundPaddingBottom)
+            }
+            assertFits(textView(root, deniedCopy))
+            assertFits(recovery)
+            health.performClick()
+            Robo.idle()
+            val permissionText = descendants(root).filterIsInstance<TextView>().filter {
+                it.isShown && Robo.asRead(it.text.toString()).contains(deniedCopy)
+            }
+            assertEquals(2, permissionText.size)
+            permissionText.forEach(::assertFits)
+            health.performClick()
+            Robo.idle()
             assertTrue(health.contentDescription.toString().contains("尚未授權"))
             recovery.performClick()
             val destination = shadowOf(activity).nextStartedActivity
