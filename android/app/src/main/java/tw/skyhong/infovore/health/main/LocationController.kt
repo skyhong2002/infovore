@@ -52,13 +52,14 @@ class LocationController(
     private val kit = host.kit
     private val activity = host.activity
     private val location = LocationSettings(activity)
-    private val queue = LocationQueue(activity)
 
     lateinit var section: CollapsibleSection
         private set
 
     private lateinit var backgroundNote: TextView
     private lateinit var queueText: TextView
+    private lateinit var otherQueuesNote: TextView
+    private lateinit var legacyQueueNote: TextView
     private lateinit var uploadRow: View
     private lateinit var connectionNote: TextView
     private lateinit var statusBox: TextView
@@ -72,7 +73,9 @@ class LocationController(
     private lateinit var importButton: Button
     private lateinit var cancelImportButton: Button
     private lateinit var importText: TextView
-    private var queued = 0
+    private data class QueueState(val queued: Int, val hasOther: Boolean, val hasLegacy: Boolean)
+
+    private var queueState = QueueState(0, hasOther = false, hasLegacy = false)
     private var rendering = false
     private var uploading = false
     private var permissionDenied = false
@@ -132,6 +135,10 @@ class LocationController(
         section.add(kit.labelRow(host.string(R.string.location_label_fix), lastFixText), 8)
         queueText = kit.text(Style.BODY)
         section.add(kit.labelRow(host.string(R.string.location_label_queue), queueText), 8)
+        otherQueuesNote = kit.text(Style.CAPTION, host.string(R.string.location_other_queues))
+        section.add(otherQueuesNote, 4)
+        legacyQueueNote = kit.text(Style.CAPTION, host.string(R.string.location_legacy_queue))
+        section.add(legacyQueueNote, 4)
         uploadText = kit.liveText()
         uploadRow = kit.labelRow(host.string(R.string.location_label_upload), uploadText)
         section.add(uploadRow, 8)
@@ -185,7 +192,10 @@ class LocationController(
     }
 
     private suspend fun refreshQueue() {
-        queued = withContext(Dispatchers.IO) { queue.size() }
+        queueState = withContext(Dispatchers.IO) {
+            val queue = LocationQueue(activity, host.settings.endpoint)
+            QueueState(queue.size(), queue.hasPendingForOtherDestinations(), LocationQueue.hasLegacyFixes(activity))
+        }
         render()
     }
 
@@ -219,6 +229,7 @@ class LocationController(
     fun render() {
         if (!::statusBox.isInitialized) return
         val importState = TimelineImporter.state.value
+        val queued = queueState.queued
         val ui = LocationPanel.map(
             enabled = location.trackingEnabled,
             fineGranted = LocationTracking.foregroundGranted(activity),
@@ -273,6 +284,8 @@ class LocationController(
         mapButton.visibility = if (fix == null) View.GONE else View.VISIBLE
 
         queueText.text = if (queued == 0) host.string(R.string.location_queue_empty) else host.string(R.string.location_queue_value, number.format(queued))
+        otherQueuesNote.visibility = if (queueState.hasOther) View.VISIBLE else View.GONE
+        legacyQueueNote.visibility = if (queueState.hasLegacy) View.VISIBLE else View.GONE
         val lastUpload = location.lastUploadStatus
         uploadRow.visibility = if (lastUpload == null) View.GONE else View.VISIBLE
         val upload: CharSequence? = lastUpload?.let {

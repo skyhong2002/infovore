@@ -11,7 +11,7 @@ import java.util.UUID
 /**
  * HTTP client for one fixed destination. [endpoint] is captured when the instance is created and
  * never re-read from settings, so every request of one sync or upload run goes to the same
- * server even if the saved endpoint changes meanwhile.
+ * server. [beforeAttempt] verifies the connection snapshot before every HTTP attempt.
  *
  * [timing], [clock] and [newSyncId] are the app's defaults everywhere except in tests, which
  * shorten the waits (InfovoreApiHttpTest) or fix the batch ids and time (the recorded sync of
@@ -22,6 +22,7 @@ class InfovoreApi(
     private val timing: Timing = Timing(),
     private val clock: () -> Instant = Instant::now,
     private val newSyncId: () -> String = { UUID.randomUUID().toString() },
+    private val beforeAttempt: () -> Unit = {},
 ) {
     val endpoint: String = endpoint.trim().trimEnd('/')
 
@@ -113,6 +114,7 @@ class InfovoreApi(
         val attempts = timing.retryDelaysMs.size + 1
         var lastError: IOException? = null
         for (attempt in 1..attempts) {
+            beforeAttempt()
             try {
                 return block()
             } catch (error: IOException) {
@@ -121,6 +123,7 @@ class InfovoreApi(
                 val hint = (error as? RetryableHttpException)?.retryAfterMs
                 // Asked to wait longer than a run should block: leave the next try to the caller.
                 if (hint != null && hint > timing.maxRetryAfterMs) throw error
+                beforeAttempt()
                 val nextAttempt = attempt + 1
                 val message = error.message ?: error.javaClass.simpleName
                 onRetry(nextAttempt, if (hint != null) "$message（伺服器要求 ${RetryAfter.describe(hint)}後再試）" else message)

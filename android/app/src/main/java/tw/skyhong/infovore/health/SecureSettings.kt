@@ -195,8 +195,10 @@ class SecureSettings(context: Context) : HealthSyncStore {
             putString(KEY_ENDPOINT, newEndpoint.trim().trimEnd('/'))
             updateToken(newToken.trim())
             putInt(KEY_HISTORY_DAYS, newHistoryDays.coerceIn(1, MAX_HISTORY_DAYS))
+            if (resetDestination || DestinationChange.isNewDestination(endpoint, newEndpoint)) {
+                putLong(KEY_TOKEN_REVISION, tokenRevision + 1)
+            }
             if (!resetDestination) return@edit
-            putLong(KEY_TOKEN_REVISION, tokenRevision + 1)
             remove(KEY_CHANGES_TOKEN)
             removeHistoryScan()
             remove(KEY_LAST_SUCCESS)

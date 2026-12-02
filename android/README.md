@@ -36,8 +36,11 @@ Settings has a **位置紀錄** section:
   ongoing **正在記錄位置** notification. It asks the platform fused provider
   (GPS/network as a fallback) for a fix about once a minute and at most every
   15 m of movement, at balanced accuracy (Wi-Fi/cell) unless **高精確度** is on.
-  Fixes queue in `noBackupFilesDir/location-queue.csv` (at most 50,000) and are
-  removed only after the server stored them. `LocationUploadWorker` uploads
+  Fixes queue under `noBackupFilesDir` by destination. Each queue trims its
+  oldest points near 50,000 and acknowledges only the rows in the accepted
+  batch. Switching servers keeps pending fixes available when switching back.
+  The old `location-queue.csv` has no destination metadata and stays on the
+  device outside the upload queues. `LocationUploadWorker` uploads
   every 15 minutes with a network connection, sooner after 120 queued fixes,
   and on **立即上傳**; transient failures retry up to three times, a refused
   token stops until the next run.

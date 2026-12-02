@@ -19,7 +19,7 @@ object DestinationChange {
         /** New destination with nothing tied to the old one: reset quietly. */
         RESET,
 
-        /** New destination after a sync: confirm first. */
+        /** New destination with sync progress or location recording: confirm first. */
         CONFIRM_RESET,
     }
 
@@ -27,8 +27,10 @@ object DestinationChange {
     data class Ties(
         /** A change token exists or a full sync has finished. */
         val hasSyncProgress: Boolean,
+        val hasQueuedLocations: Boolean = false,
+        val isRecordingLocation: Boolean = false,
     ) {
-        val any: Boolean get() = hasSyncProgress
+        val any: Boolean get() = hasSyncProgress || hasQueuedLocations || isRecordingLocation
     }
 
     /** Lower-cases scheme and host, drops default ports and trailing slashes. */
@@ -67,14 +69,20 @@ object DestinationChange {
      * full sync re-imports, or null when nothing was synced yet.
      */
     fun confirmMessage(newHost: String, ties: Ties, reimportDays: Int?): String = buildList {
-        add("新的目的地（$newHost）不會有之前上傳到舊伺服器的資料。")
+        add("同步目的地將變更為 $newHost。之前上傳的資料會留在原伺服器。")
         if (ties.hasSyncProgress && reimportDays != null) {
             add(
                 "健康資料：儲存後會清除增量同步游標，下次「立即同步」會重新匯入最近 $reimportDays 天的歷史資料，" +
                     "並重新完成「第一次同步」。",
             )
         }
-        add("只更換 token 不會這樣做。")
+        if (ties.hasQueuedLocations) {
+            add("尚未上傳的定位點會保留在手機。已綁定原伺服器的定位點，切回原伺服器後可繼續上傳。")
+        }
+        if (ties.isRecordingLocation) {
+            add("接下來記錄的定位點會上傳到新伺服器。")
+        }
+        add("只更換 token 會保留目前的同步目的地。")
     }.joinToString("\n\n")
 
     /** Days the next full sync re-imports, capped like HealthConnectSync.historyDays. */
@@ -89,7 +97,9 @@ object DestinationChange {
 
     fun fieldNote(savedEndpoint: String, newEndpoint: String, ties: Ties): String? = when {
         decide(savedEndpoint, newEndpoint, ties) != Action.CONFIRM_RESET -> null
-        else -> "這是新的同步目的地：儲存後，下次同步會重新匯入歷史資料"
+        ties.hasSyncProgress -> "這是新的同步目的地：儲存後，下次同步會重新匯入歷史資料"
+        ties.hasQueuedLocations -> "這是新的同步目的地：現有待上傳定位點會留在手機"
+        else -> "這是新的同步目的地：接下來記錄的位置會上傳到新伺服器"
     }
 
     private const val RESET_MESSAGE = "同步目的地已變更"

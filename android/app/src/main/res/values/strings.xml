@@ -143,6 +143,8 @@
     <string name="location_status_on_short">每分鐘記一筆，靜止不重複；約每 15 分鐘上傳。</string>
     <string name="location_import_path">設定 › 位置 › 時間軸 › 匯出</string>
     <string name="location_queue_empty">0 個定位點</string>
+    <string name="location_other_queues">其他伺服器的待上傳定位點仍在手機。切回原伺服器後可繼續上傳。</string>
+    <string name="location_legacy_queue">舊版記錄的定位點缺少伺服器資訊，已保留在手機並暫停上傳。</string>
     <string name="location_import_needs_connection">完成「連線設定」後才能匯入</string>
     <string name="health_background_note_not_granted">允許背景讀取後，約每 6 小時自動同步一次。</string>
     <string name="health_background_note_unsupported">此裝置不支援背景同步，請不時開啟 App 手動同步。</string>

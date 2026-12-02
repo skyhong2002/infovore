@@ -28,20 +28,22 @@ object LocationUploader {
     const val PATH = "/api/ingest/location/batches"
     private val LOCK = Any()
 
-    internal class Connection(private val settings: SecureSettings) {
-        private val credential = settings.syncCredential().also {
-            require(it.token.length >= 32) { "請先在連線設定輸入 HEALTH_CONNECT_TOKEN。" }
+    internal class Connection(
+        private val settings: SecureSettings,
+        private val credential: SecureSettings.SyncCredential = settings.syncCredential(),
+    ) {
+        init {
+            require(credential.token.length >= 32) { "請先在連線設定輸入 HEALTH_CONNECT_TOKEN。" }
         }
+
         val deviceId = settings.deviceId
-        private val timing = SyncEnvironment.apiTiming()
-        private val api = InfovoreApi(credential.endpoint, timing.copy(sleep = { delay ->
-            settings.requireCurrentCredential(credential)
-            timing.sleep(delay)
-            settings.requireCurrentCredential(credential)
-        }))
+        private val api = InfovoreApi(
+            credential.endpoint,
+            timing = SyncEnvironment.apiTiming(),
+            beforeAttempt = { settings.requireCurrentCredential(credential) },
+        )
 
         fun send(body: String) {
-            settings.requireCurrentCredential(credential)
             try {
                 api.postJson(PATH, credential.token, body.toByteArray(StandardCharsets.UTF_8))
             } catch (error: Exception) {
@@ -57,19 +59,21 @@ object LocationUploader {
      * how many fixes were sent; throws the first failure (what was sent before it stays sent).
      */
     fun uploadQueued(context: Context): Int = synchronized(LOCK) {
-        val queue = LocationQueue(context)
-        if (queue.size() == 0) return@synchronized 0
-        val connection = Connection(SecureSettings(context))
+        val settings = SecureSettings(context)
+        val credential = settings.syncCredential()
+        val queue = LocationQueue(context, credential.endpoint)
+        if (!queue.hasPending()) return@synchronized 0
+        val connection = Connection(settings, credential)
         var sent = 0
         while (true) {
-            val (fixes, lines) = queue.peek(LocationJson.MAX_POINTS_PER_BATCH)
-            if (lines == 0) break
-            if (fixes.isNotEmpty()) {
-                connection.send(LocationJson.batch(connection.deviceId, LocationJson.SOURCE_LIVE, points = fixes))
+            val batch = queue.peek(LocationJson.MAX_POINTS_PER_BATCH)
+            if (batch.lines.isEmpty()) break
+            if (batch.fixes.isNotEmpty()) {
+                connection.send(LocationJson.batch(connection.deviceId, LocationJson.SOURCE_LIVE, points = batch.fixes))
             }
             // Keep the server's acknowledgement even if the connection changed during this send.
-            queue.remove(lines)
-            sent += fixes.size
+            queue.acknowledge(batch)
+            sent += batch.fixes.size
         }
         sent
     }
@@ -100,7 +104,8 @@ object LocationUploader {
 /** Uploads queued fixes: every 15 minutes while recording, and sooner when the queue grows. */
 class LocationUploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        if (LocationQueue(applicationContext).size() == 0) return@withContext Result.success()
+        val endpoint = SecureSettings(applicationContext).endpoint
+        if (!LocationQueue(applicationContext, endpoint).hasPending()) return@withContext Result.success()
         val outcome = LocationUploader.uploadAndRecord(applicationContext)
         val error = outcome.exceptionOrNull() ?: return@withContext Result.success()
         if (error is SecureSettings.CredentialReplaced) return@withContext Result.failure()

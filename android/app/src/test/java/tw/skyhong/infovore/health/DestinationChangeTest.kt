@@ -75,6 +75,16 @@ class DestinationChangeTest {
     }
 
     @Test
+    fun recordingWithoutQueuedFixesStillRequiresConfirmationForANewEndpoint() {
+        val ties = DestinationChange.Ties(hasSyncProgress = false, isRecordingLocation = true)
+        assertEquals(Action.KEEP, DestinationChange.decide(saved, "$saved/", ties))
+        assertEquals(Action.CONFIRM_RESET, DestinationChange.decide(saved, "https://other.example", ties))
+        val message = DestinationChange.confirmMessage("other.example", ties, reimportDays = null)
+        assertTrue(message.contains("接下來記錄的定位點會上傳到新伺服器"))
+        assertFalse(message.contains("歷史資料"))
+    }
+
+    @Test
     fun theConfirmationNamesTheReimport() {
         val message = DestinationChange.confirmMessage("new.example", DestinationChange.Ties(true), reimportDays = 30)
         assertTrue(message.contains("new.example"))

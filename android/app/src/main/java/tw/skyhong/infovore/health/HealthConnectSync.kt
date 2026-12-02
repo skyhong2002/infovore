@@ -24,8 +24,7 @@ import kotlin.reflect.KClass
 /**
  * Wires [HealthSyncEngine] to Health Connect ([HealthConnectReader]), the ingest endpoint
  * ([InfovoreApi]) and [SecureSettings]. Destination and credentials are read once per instance:
- * every request of this run goes to the same server with the same token, even if the settings
- * change while it runs.
+ * requests use that snapshot and stop when the saved connection changes.
  */
 class HealthConnectSync internal constructor(context: Context, credential: SecureSettings.SyncCredential) {
     constructor(context: Context) : this(context, SecureSettings(context).syncCredential())
@@ -41,12 +40,12 @@ class HealthConnectSync internal constructor(context: Context, credential: Secur
         timing = SyncEnvironment.apiTiming(),
         clock = { Instant.ofEpochMilli(SyncEnvironment.nowMs()) },
         newSyncId = SyncEnvironment::newSyncId,
+        beforeAttempt = { settings.requireCurrentCredential(credential) },
     )
 
     private val engine = HealthSyncEngine(
         reader = HealthConnectReader(context),
         uploader = { records, deleted, reconcile, onRetry ->
-            settings.requireCurrentCredential(credential)
             api.upload(authToken, deviceId, records.map { it.json }, deleted, reconcile, onRetry)
                 .also { credentialsAccepted = true }
         },
@@ -57,7 +56,6 @@ class HealthConnectSync internal constructor(context: Context, credential: Secur
         clock = SyncEnvironment::nowMs,
         verifyAuthRecovery = { onProgress ->
             if (!credentialsAccepted && settings.hasUnresolvedCredentialRejection) {
-                settings.requireCurrentCredential(credential)
                 val status = api.getJson("/api/ingest/health-connect/status", authToken) { attempt, message ->
                     onProgress("連線中斷，正在進行第 $attempt 次驗證：$message")
                 }

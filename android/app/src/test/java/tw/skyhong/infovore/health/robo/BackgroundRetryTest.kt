@@ -439,6 +439,52 @@ class BackgroundRetryTest {
     }
 
     @Test
+    fun replacingTheTokenDuringHealthUploadBackoffStopsTheOldPost() = runBlocking {
+        val settings = Robo.settings()
+        val status = settings.lastStatus
+        SyncEnvironment.testApiTiming = requireNotNull(SyncEnvironment.testApiTiming).copy(sleep = {
+            sleeps += it
+            settings.token = REPLACEMENT_TOKEN
+        })
+        answer(503, busy, retryAfter = "2")
+
+        assertEquals(Result.retry(), syncWorker().doWork())
+        assertEquals(listOf(2_000L), sleeps)
+        val interrupted = server.requests.single()
+        assertEquals("POST", interrupted.method)
+        assertEquals("Bearer ${Robo.HEALTH_TOKEN}", interrupted.authorization)
+        assertEquals(status, settings.lastStatus)
+
+        answer(200, """{"ok":true,"reconciled":{}}""")
+        assertEquals(Result.success(), syncWorker().doWork())
+        assertTrue(server.requests.size > 1)
+        assertTrue(server.requests.drop(1).all { it.authorization == "Bearer $REPLACEMENT_TOKEN" })
+    }
+
+    @Test
+    fun replacingTheTokenDuringVerificationBackoffStopsTheOldGet() = runBlocking {
+        seedEmptyAuthRecovery()
+        val settings = Robo.settings()
+        val latest = "synthetic-newest-verification-token-0123456789"
+        SyncEnvironment.testApiTiming = requireNotNull(SyncEnvironment.testApiTiming).copy(sleep = {
+            sleeps += it
+            settings.token = latest
+        })
+        answer(502, busy)
+
+        assertEquals(Result.retry(), syncWorker().doWork())
+        assertEquals(listOf(1L), sleeps)
+        assertEquals(1, server.requests.size)
+        assertVerificationRequests()
+        assertTrue(settings.hasUnresolvedCredentialRejection)
+
+        answer(200, """{"status":"ready"}""")
+        assertEquals(Result.success(), syncWorker().doWork())
+        assertEquals("Bearer $latest", server.requests.last().authorization)
+        assertFalse(settings.hasUnresolvedCredentialRejection)
+    }
+
+    @Test
     fun aShortRetryAfterIsWaitedOutInsideTheRun() = runBlocking {
         var first = true
         server.responder = {

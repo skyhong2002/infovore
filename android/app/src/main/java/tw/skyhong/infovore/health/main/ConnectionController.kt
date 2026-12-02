@@ -9,6 +9,9 @@ import tw.skyhong.infovore.health.DestinationChange
 import tw.skyhong.infovore.health.R
 import tw.skyhong.infovore.health.SecureSettings
 import tw.skyhong.infovore.health.SyncRunner
+import tw.skyhong.infovore.health.location.LocationQueue
+import tw.skyhong.infovore.health.location.LocationSettings
+import tw.skyhong.infovore.health.location.LocationTracking
 import tw.skyhong.infovore.health.ui.CollapsibleSection
 import tw.skyhong.infovore.health.ui.ConnectionSummary
 import tw.skyhong.infovore.health.ui.Field
@@ -46,6 +49,7 @@ class ConnectionController(
     private val kit = host.kit
     private val settings = host.settings
     private val model = host.model
+    private val locationSettings = LocationSettings(host.activity)
 
     lateinit var section: CollapsibleSection
         private set
@@ -142,7 +146,7 @@ class ConnectionController(
 
     /**
      * Validates every connection field and saves them when all are valid. Changing the sync
-     * destination after a sync first asks for confirmation (the next sync re-imports history);
+     * destination with existing sync progress or location recording asks for confirmation;
      * [afterConfirmedSave] runs once that confirmed save succeeds.
      */
     fun save(showSuccess: Boolean, afterConfirmedSave: () -> Unit = {}): SaveResult {
@@ -210,6 +214,7 @@ class ConnectionController(
                 return SaveResult.BLOCKED
             }
             reimportDaysAfterSave = if (reset == ResetKind.REIMPORT) reimportDays else null
+            LocationTracking.notifyChanged()
         }
         savedHealthToken = tokenValue
         model.drafts.clear(SecretDrafts.Key.HEALTH_TOKEN)
@@ -230,8 +235,12 @@ class ConnectionController(
         kit.setTone(saveState, Tone.ERROR, tintBackground = false)
     }
 
-    /** What is tied to the saved destination: sync progress. */
-    private fun destinationTies() = DestinationChange.Ties(hasSyncProgress = settings.hasSyncProgress)
+    private fun destinationTies() = DestinationChange.Ties(
+        hasSyncProgress = settings.hasSyncProgress,
+        hasQueuedLocations = LocationQueue(host.activity, settings.endpoint).hasPending() ||
+            LocationQueue.hasLegacyFixes(host.activity),
+        isRecordingLocation = locationSettings.trackingEnabled,
+    )
 
     fun render() {
         if (!::saveState.isInitialized) return

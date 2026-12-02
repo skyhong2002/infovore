@@ -15,6 +15,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import tw.skyhong.infovore.health.MainActivity
 import tw.skyhong.infovore.health.R
+import tw.skyhong.infovore.health.SecureSettings
 import java.util.concurrent.Executors
 
 /**
@@ -27,7 +28,7 @@ import java.util.concurrent.Executors
 class LocationTrackingService : Service() {
     private val executor = Executors.newSingleThreadExecutor()
     private var listening = false
-    private lateinit var queue: LocationQueue
+    private lateinit var connectionSettings: SecureSettings
     private lateinit var settings: LocationSettings
 
     private val listener = LocationListener { location -> record(location) }
@@ -36,7 +37,7 @@ class LocationTrackingService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        queue = LocationQueue(this)
+        connectionSettings = SecureSettings(this)
         settings = LocationSettings(this)
     }
 
@@ -82,6 +83,7 @@ class LocationTrackingService : Service() {
 
     /** Runs on [executor]. */
     private fun record(location: Location) {
+        val endpoint = connectionSettings.endpoint
         val fix = LocationFix(
             timeMs = location.time,
             lat = location.latitude,
@@ -91,6 +93,7 @@ class LocationTrackingService : Service() {
             speed = location.takeIf { it.hasSpeed() }?.speed?.toDouble(),
         )
         if (!LocationJson.valid(fix)) return
+        val queue = LocationQueue(this, endpoint)
         queue.add(fix)
         settings.lastFix = fix
         LocationTracking.notifyChanged()

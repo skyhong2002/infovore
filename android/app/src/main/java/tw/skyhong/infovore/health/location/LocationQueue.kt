@@ -1,67 +1,88 @@
 package tw.skyhong.infovore.health.location
 
 import android.content.Context
+import tw.skyhong.infovore.health.DestinationChange
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.UUID
 
 /**
- * Fixes waiting for upload, one line each ([LocationJson.encodeLine]) in a file under
- * `noBackupFilesDir`. The tracking service appends; the uploader reads the oldest lines and
- * removes them only after the server stored them, so a failed upload loses nothing. At most
- * [MAX_LINES] fixes are kept (about a month at one a minute): past that the oldest are dropped.
- * All access goes through one process-wide lock.
+ * Fixes waiting for one destination, stored under `noBackupFilesDir`. Each line prefixes the
+ * encoded fix with a unique ID so trimming and appends can continue during an HTTP request
+ * without changing which records its acknowledgement removes. All access uses one process-wide lock.
  */
-class LocationQueue(context: Context) {
-    private val file = File(context.noBackupFilesDir, FILE_NAME)
+class LocationQueue(context: Context, endpoint: String) {
+    private val directory = context.noBackupFilesDir
+    private val file = File(directory, queueName(endpoint))
 
-    fun add(fix: LocationFix) = synchronized(LOCK) {
-        file.appendText(LocationJson.encodeLine(fix) + "\n")
-        appendsSinceTrim++
-        if (appendsSinceTrim >= 500) {
-            appendsSinceTrim = 0
-            trimLocked()
+    fun add(fix: LocationFix): Unit = synchronized(LOCK) {
+        file.appendText("${UUID.randomUUID()},${LocationJson.encodeLine(fix)}\n")
+        val appends = (appendsSinceTrim[file] ?: 0) + 1
+        if (appends >= TRIM_INTERVAL) {
+            appendsSinceTrim.remove(file)
+            val all = lines()
+            if (all.size > MAX_LINES) rewrite(all.takeLast(MAX_LINES))
+        } else {
+            appendsSinceTrim[file] = appends
         }
     }
 
     fun size(): Int = synchronized(LOCK) { lines().size }
 
-    /** The oldest [max] fixes and the number of lines they span (unreadable lines included, so [remove] drops them too). */
-    fun peek(max: Int): Pair<List<LocationFix>, Int> = synchronized(LOCK) {
+    fun hasPending(): Boolean = synchronized(LOCK) { file.length() > 0 }
+
+    fun hasPendingForOtherDestinations(): Boolean = synchronized(LOCK) {
+        directory.listFiles { entry ->
+            entry != file && entry.name.startsWith(FILE_PREFIX) && entry.name.endsWith(FILE_SUFFIX)
+        }.orEmpty().any { it.length() > 0 }
+    }
+
+    internal class Batch(val fixes: List<LocationFix>, internal val lines: List<String>)
+
+    internal fun peek(max: Int): Batch = synchronized(LOCK) {
         val head = lines().take(max)
-        head.mapNotNull(LocationJson::decodeLine) to head.size
+        Batch(head.mapNotNull { LocationJson.decodeLine(it.substringAfter(',', "")) }, head)
     }
 
-    /** Removes the oldest [count] lines, those a [peek] returned and the server stored. */
-    fun remove(count: Int) = synchronized(LOCK) {
-        if (count <= 0) return@synchronized
-        rewrite(lines().drop(count))
-    }
-
-    fun clear() = synchronized(LOCK) { file.delete() }
-
-    private fun trimLocked() {
-        val all = lines()
-        if (all.size > MAX_LINES) rewrite(all.takeLast(MAX_LINES))
+    /** Removes the acknowledged rows that are still queued. Unreadable rows in the batch are discarded as before. */
+    internal fun acknowledge(batch: Batch) = synchronized(LOCK) {
+        val acknowledged = batch.lines.toHashSet()
+        rewrite(lines().filterNot(acknowledged::contains))
     }
 
     private fun lines(): List<String> = if (file.exists()) file.readLines().filter(String::isNotBlank) else emptyList()
 
     private fun rewrite(lines: List<String>) {
         if (lines.isEmpty()) {
-            file.delete()
+            Files.deleteIfExists(file.toPath())
+            appendsSinceTrim.remove(file)
             return
         }
-        val temp = File(file.parentFile, "$FILE_NAME.tmp")
+        val temp = File(directory, "${file.name}.tmp")
         temp.writeText(lines.joinToString("\n", postfix = "\n"))
-        if (!temp.renameTo(file)) {
-            file.writeText(temp.readText())
-            temp.delete()
-        }
+        Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     }
 
     companion object {
-        const val FILE_NAME = "location-queue.csv"
+        // Older versions never recorded the destination. Leave the file intact and outside all drains.
+        internal const val LEGACY_FILE_NAME = "location-queue.csv"
+        private const val FILE_PREFIX = "location-queue-"
+        private const val FILE_SUFFIX = ".csv"
         const val MAX_LINES = 50_000
+        private const val TRIM_INTERVAL = 500
         private val LOCK = Any()
-        private var appendsSinceTrim = 0
+        private val appendsSinceTrim = mutableMapOf<File, Int>()
+
+        internal fun hasLegacyFixes(context: Context): Boolean =
+            File(context.noBackupFilesDir, LEGACY_FILE_NAME).length() > 0
+
+        private fun queueName(endpoint: String): String {
+            val hash = MessageDigest.getInstance("SHA-256")
+                .digest(DestinationChange.normalize(endpoint).encodeToByteArray())
+                .joinToString("") { "%02x".format(it) }
+            return "$FILE_PREFIX$hash$FILE_SUFFIX"
+        }
     }
 }
