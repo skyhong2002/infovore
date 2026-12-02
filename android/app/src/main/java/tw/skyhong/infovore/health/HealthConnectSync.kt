@@ -27,10 +27,12 @@ import kotlin.reflect.KClass
  * every request of this run goes to the same server with the same token, even if the settings
  * change while it runs.
  */
-class HealthConnectSync(context: Context) {
+class HealthConnectSync internal constructor(context: Context, credential: SecureSettings.SyncCredential) {
+    constructor(context: Context) : this(context, SecureSettings(context).syncCredential())
+
     private val settings = SecureSettings(context)
     private val endpoint = settings.endpoint
-    private val authToken = settings.token
+    private val authToken = credential.token
     private val deviceId = settings.deviceId
     internal var credentialsAccepted = false
         private set

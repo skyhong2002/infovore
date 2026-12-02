@@ -25,13 +25,32 @@ class SecureSettings(context: Context) : HealthSyncStore {
 
     var token: String
         get() = cipher.decrypt(preferences.getString(KEY_TOKEN, null))
-        set(value) {
+        set(value) = synchronized(tokenLock) {
             val trimmed = value.trim()
-            val changedAfterFailure = lastSyncFailed && trimmed != token
-            preferences.edit {
-                putString(KEY_TOKEN, cipher.encrypt(trimmed))
-                if (changedAfterFailure) putBoolean(KEY_TOKEN_CHANGED_AFTER_FAILURE, true)
+            if (trimmed != token) {
+                preferences.edit {
+                    putString(KEY_TOKEN, cipher.encrypt(trimmed))
+                    putLong(KEY_TOKEN_REVISION, tokenRevision + 1)
+                    remove(KEY_AUTH_RETRY_STATUS)
+                    if (lastSyncFailed) putBoolean(KEY_TOKEN_CHANGED_AFTER_FAILURE, true)
+                }
             }
+        }
+
+    private val tokenRevision: Long get() = preferences.getLong(KEY_TOKEN_REVISION, 0L)
+
+    internal class SyncCredential(val token: String, val revision: Long)
+
+    internal fun syncCredential(): SyncCredential = synchronized(tokenLock) {
+        SyncCredential(token, tokenRevision)
+    }
+
+    /** A response from a replaced credential cannot update the currently saved sync outcome. */
+    internal fun whenCredentialIsCurrent(credential: SyncCredential, record: () -> Unit): Boolean =
+        synchronized(tokenLock) {
+            if (credential.revision != tokenRevision) return@synchronized false
+            record()
+            true
         }
 
     /** The user saved a replacement. A full sync outcome that settles authentication clears this. */
@@ -242,6 +261,8 @@ class SecureSettings(context: Context) : HealthSyncStore {
         private const val KEY_HISTORY_DAYS = "history_days"
         private const val KEY_ENDPOINT = "endpoint"
         private const val KEY_TOKEN = "token"
+        private const val KEY_TOKEN_REVISION = "token_revision"
+        private val tokenLock = Any()
         private const val KEY_TOKEN_CHANGED_AFTER_FAILURE = "token_changed_after_sync_failure"
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_CHANGES_TOKEN = "changes_token"

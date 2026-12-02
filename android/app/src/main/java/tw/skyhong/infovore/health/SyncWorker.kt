@@ -22,19 +22,23 @@ class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
 
     override suspend fun doWork(): Result {
         val settings = SecureSettings(applicationContext)
-        if (settings.token.length < 32) return Result.success()
         // Never run alongside a manual sync: if one holds the lock, let WorkManager retry later.
         return SyncRunner.coordinator.runBackground { syncOnce(settings) } ?: Result.retry()
     }
 
     private suspend fun syncOnce(settings: SecureSettings): Result {
+        val credential = settings.syncCredential()
+        if (credential.token.length < 32) return Result.success()
         var activeSync: HealthConnectSync? = null
         return try {
-            val sync = HealthConnectSync(applicationContext).also { activeSync = it }
+            val sync = HealthConnectSync(applicationContext, credential).also { activeSync = it }
             val result = sync.run()
-            settings.recordFullSync("背景同步完成 · ${ReconcileText.counts(result.inserted, result.updated, result.deleted)}${ReconcileText.note(result.unverified)}")
-            SyncRunner.coordinator.clearFailure(SyncKind.FULL)
-            SyncFailureNotifier.record(applicationContext, settings, SyncFailureAlerts.Outcome.SUCCESS)
+            val recorded = settings.whenCredentialIsCurrent(credential) {
+                settings.recordFullSync("背景同步完成 · ${ReconcileText.counts(result.inserted, result.updated, result.deleted)}${ReconcileText.note(result.unverified)}")
+                SyncRunner.coordinator.clearFailure(SyncKind.FULL)
+                SyncFailureNotifier.record(applicationContext, settings, SyncFailureAlerts.Outcome.SUCCESS)
+            }
+            if (!recorded) return Result.retry()
             // A follow-up still waiting is not needed any more (one never cancels itself).
             if (!followUp) SyncScheduler.cancelRetry(applicationContext)
             Result.success()
@@ -48,15 +52,18 @@ class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
                 runAttemptCount = runAttemptCount,
                 canScheduleLater = !followUp,
             )
-            settings.recordFullSyncFailure(
-                BackgroundRetry.syncStatus(plan, ErrorText.describe(error)), error, activeSync?.credentialsAccepted == true,
-            )
-            // Only a run that gives up for this period counts towards the "同步問題" notification.
-            SyncFailureNotifier.record(
-                applicationContext,
-                settings,
-                if (BackgroundRetry.countsAsFinal(plan)) SyncFailureAlerts.Outcome.FINAL_FAILURE else SyncFailureAlerts.Outcome.RETRY,
-            )
+            val recorded = settings.whenCredentialIsCurrent(credential) {
+                settings.recordFullSyncFailure(
+                    BackgroundRetry.syncStatus(plan, ErrorText.describe(error)), error, activeSync?.credentialsAccepted == true,
+                )
+                // Only a run that gives up for this period counts towards the "同步問題" notification.
+                SyncFailureNotifier.record(
+                    applicationContext,
+                    settings,
+                    if (BackgroundRetry.countsAsFinal(plan)) SyncFailureAlerts.Outcome.FINAL_FAILURE else SyncFailureAlerts.Outcome.RETRY,
+                )
+            }
+            if (!recorded) return Result.retry()
             when (plan) {
                 Plan.Backoff -> Result.retry()
                 is Plan.Later -> {

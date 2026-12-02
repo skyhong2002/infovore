@@ -228,6 +228,40 @@ class BackgroundRetryTest {
     }
 
     @Test
+    fun anInFlightVerificationCannotSettleANewerToken() = runBlocking {
+        val cursor = seedEmptyAuthRecovery()
+        val settings = Robo.settings()
+        val rejection = settings.lastStatus
+        val newerToken = "another-synthetic-token-for-this-test-only"
+        val replies = listOf(
+            FakeIngestServer.Response(502, "{\"error\":\"Synthetic outage\"}"),
+            FakeIngestServer.Response(200, "{\"status\":\"ready\"}"),
+        )
+        SyncEnvironment.testApiTiming = requireNotNull(SyncEnvironment.testApiTiming).copy(retryDelaysMs = emptyList())
+
+        for (reply in replies) {
+            settings.token = REPLACEMENT_TOKEN
+            server.responder = {
+                settings.token = newerToken
+                reply
+            }
+            assertEquals(Result.retry(), syncWorker().doWork())
+            assertEquals(rejection, settings.lastStatus)
+            assertTrue(settings.hasUnresolvedCredentialRejection)
+            assertTrue(settings.tokenChangedAfterFailure)
+            assertEquals(PREVIOUS_SUCCESS.toEpochMilli(), settings.lastSuccessfulSyncMs)
+            assertEquals(cursor, settings.changesToken)
+        }
+        assertVerificationRequests()
+
+        answer(200, "{\"status\":\"ready\"}")
+        assertEquals(Result.success(), syncWorker().doWork())
+        assertEquals("Bearer $newerToken", server.requests.last().authorization)
+        assertFalse(settings.hasUnresolvedCredentialRejection)
+        assertFalse(settings.tokenChangedAfterFailure)
+    }
+
+    @Test
     fun aManualVerificationTimeoutIsSavedUntilAnExplicitRetryVerifiesTheToken() = runBlocking {
         val cursor = seedEmptyAuthRecovery()
         SyncEnvironment.testApiTiming = requireNotNull(SyncEnvironment.testApiTiming).copy(

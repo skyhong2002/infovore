@@ -54,9 +54,10 @@ object SyncRunner {
 
     private suspend fun runManual(context: Context, kind: SyncKind, progress: (String) -> Unit) {
         val settings = SecureSettings(context)
+        val credential = settings.syncCredential()
         var activeSync: HealthConnectSync? = null
         try {
-            val sync = HealthConnectSync(context).also { activeSync = it }
+            val sync = HealthConnectSync(context, credential).also { activeSync = it }
             val summary = when (kind) {
                 SyncKind.SLEEP -> sync.runSleep(progress)
                 SyncKind.FULL -> sync.run(progress)
@@ -65,9 +66,10 @@ object SyncRunner {
                 SyncKind.REVERIFY -> sync.reverify(progress)
                 SyncKind.CONFIRM_DELETE -> error("started by startConfirmDelete")
             }
-            if (kind == SyncKind.FULL) {
-                settings.recordFullSync("同步完成 · ${ReconcileText.counts(summary.inserted, summary.updated, summary.deleted)}${ReconcileText.note(summary.unverified)}")
-                SyncFailureNotifier.record(context, settings, SyncFailureAlerts.Outcome.SUCCESS)
+            if (kind == SyncKind.FULL && settings.whenCredentialIsCurrent(credential) {
+                    settings.recordFullSync("同步完成 · ${ReconcileText.counts(summary.inserted, summary.updated, summary.deleted)}${ReconcileText.note(summary.unverified)}")
+                    SyncFailureNotifier.record(context, settings, SyncFailureAlerts.Outcome.SUCCESS)
+                }) {
                 // A background retry scheduled for the server's Retry-After has nothing left to do.
                 SyncScheduler.cancelRetry(context)
             }
@@ -75,7 +77,9 @@ object SyncRunner {
             throw cancelled
         } catch (error: Exception) {
             if (kind == SyncKind.FULL) {
-                settings.recordFullSyncFailure("同步失敗：${ErrorText.describe(error)}", error, activeSync?.credentialsAccepted == true)
+                settings.whenCredentialIsCurrent(credential) {
+                    settings.recordFullSyncFailure("同步失敗：${ErrorText.describe(error)}", error, activeSync?.credentialsAccepted == true)
+                }
             }
             throw error
         }
