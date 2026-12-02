@@ -120,7 +120,7 @@ class MainActivityUiTest {
             assertEquals(grant, recovery)
             assertTrue(recovery.hasFocus())
             assertTrue(recovery.height >= Robo.dp(activity, 48))
-            val deniedCopy = activity.getString(R.string.setup_permission_no_change_independent)
+            val deniedCopy = activity.getString(R.string.setup_permission_no_change)
             val syncCopy = activity.getString(R.string.setup_sync_requirements)
             for (copy in listOf(deniedCopy, syncCopy)) {
                 assertTrue(hasVisibleText(root, copy))

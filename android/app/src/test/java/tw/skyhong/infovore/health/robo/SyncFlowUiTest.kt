@@ -340,6 +340,7 @@ class SyncFlowUiTest {
         shadow.receiveResult(request.intent, Activity.RESULT_CANCELED, Intent())
         Robo.idle()
         assertTrue(hasVisibleText(root, "沒有新增權限"))
+        assertTrue(hasVisibleText(root, "請選「應用程式權限」→「Infovore」"))
         assertTrue(Robo.button(root, "開啟 Health Connect 設定").isEnabled)
         assertFalse(syncButton(activity).isEnabled)
         assertEquals(0, server.requests.size)

@@ -124,7 +124,7 @@ class SetupController(
             val caption = when {
                 step.step == SetupStep.PERMISSIONS && permissionCanBeGranted &&
                     host.model.healthPermissionRequestHadNoEffect ->
-                    host.string(if (connectionSaved) R.string.setup_permission_no_change else R.string.setup_permission_no_change_independent)
+                    host.string(R.string.setup_permission_no_change)
                 step.step == SetupStep.PERMISSIONS && !connectionSaved && permissionCanBeGranted ->
                     host.string(R.string.setup_permission_independent)
                 step.step == SetupStep.FIRST_SYNC && step.state == StepState.PENDING ->
