@@ -1,5 +1,7 @@
 package tw.skyhong.infovore.health.robo
 
+import android.app.Activity
+import android.content.Intent
 import android.net.Uri
 import androidx.work.ListenableWorker.Result
 import androidx.work.testing.TestListenableWorkerBuilder
@@ -12,12 +14,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import tw.skyhong.infovore.health.EndpointPolicy
 import tw.skyhong.infovore.health.FakeIngestServer
 import tw.skyhong.infovore.health.InfovoreApi
+import tw.skyhong.infovore.health.MainActivity
 import tw.skyhong.infovore.health.SyncEnvironment
 import tw.skyhong.infovore.health.location.LocationFix
+import tw.skyhong.infovore.health.location.LocationJson
 import tw.skyhong.infovore.health.location.LocationQueue
 import tw.skyhong.infovore.health.location.LocationSettings
 import tw.skyhong.infovore.health.location.LocationUploadWorker
@@ -37,9 +43,9 @@ class LocationUploadTest {
 
     @Before
     fun setUp() {
+        val settings = Robo.settings()
         EndpointPolicy.testHttpHost = "127.0.0.1"
         SyncEnvironment.testApiTiming = InfovoreApi.Timing(connectTimeoutMs = 2_000, readTimeoutMs = 2_000, retryDelaysMs = listOf(1L), sleep = {})
-        val settings = Robo.settings()
         settings.endpoint = server.endpoint
         settings.token = Robo.HEALTH_TOKEN
         LocationQueue(Robo.app).clear()
@@ -50,6 +56,19 @@ class LocationUploadTest {
 
     private fun fixes(count: Int, from: Long = 1_767_225_600_000) =
         (0 until count).map { LocationFix(from + it * 60_000L, 25.0 + it * 1e-4, 121.5, accuracy = 10.0) }
+
+    private fun openLocationScreen() = Robolectric.buildActivity(
+        MainActivity::class.java, Intent(Robo.app, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_LOCATION, true),
+    ).setup()
+
+    private fun changeConnectionOnFirstResponse(replacement: FakeIngestServer) {
+        server.responder = {
+            if (server.requests.size == 1) {
+                Robo.settings().saveConnection(replacement.endpoint, REPLACEMENT_TOKEN, 7, resetDestination = true)
+            }
+            FakeIngestServer.Response(200, """{"ok":true}""")
+        }
+    }
 
     @Test
     fun queuedFixesUploadInBatchesAndLeaveTheQueueOnlyOnceStored() {
@@ -92,6 +111,39 @@ class LocationUploadTest {
     }
 
     @Test
+    fun aConnectionChangeKeepsTheAcceptedQueueBatchAndStopsTheWorker() {
+        val queue = LocationQueue(Robo.app)
+        val points = fixes(LocationJson.MAX_POINTS_PER_BATCH + 1)
+        points.forEach(queue::add)
+
+        FakeIngestServer().use { replacement ->
+            changeConnectionOnFirstResponse(replacement)
+            val result = runBlocking { TestListenableWorkerBuilder<LocationUploadWorker>(Robo.app).build().doWork() }
+
+            assertEquals(Result.failure(), result)
+            val accepted = server.requests.single()
+            assertEquals("Bearer ${Robo.HEALTH_TOKEN}", accepted.authorization)
+            assertEquals(LocationJson.MAX_POINTS_PER_BATCH, JSONObject(accepted.body).getJSONArray("points").length())
+            assertTrue(replacement.requests.isEmpty())
+            assertEquals(listOf(points.last()) to 1, queue.peek(2))
+
+            val screen = openLocationScreen()
+            val root = screen.get().window.decorView
+            Robo.waitFor { Robo.hasVisibleText(root, "未送出的定位點仍在佇列") && Robo.hasVisibleText(root, "1 個定位點") }
+            assertTrue(LocationSettings(Robo.app).lastUploadFailed)
+            Robo.button(root, "立即上傳").performClick()
+            Robo.waitFor { Robo.hasVisibleText(root, "已上傳 1 個定位點") }
+            assertEquals(0, queue.size())
+            assertFalse(LocationSettings(Robo.app).lastUploadFailed)
+            assertEquals(1, server.requests.size)
+            val remaining = replacement.requests.single()
+            assertEquals("Bearer $REPLACEMENT_TOKEN", remaining.authorization)
+            assertEquals(1, JSONObject(remaining.body).getJSONArray("points").length())
+            screen.pause().stop().destroy()
+        }
+    }
+
+    @Test
     fun aTimelineFileImportsInBatchesWhileItIsRead() {
         server.responder = { FakeIngestServer.Response(200, """{"ok":true}""") }
         val segments = (0 until 700).joinToString(",") { i ->
@@ -109,6 +161,41 @@ class LocationUploadTest {
         assertEquals(listOf(500, 200), server.requests.map { JSONObject(it.body).getJSONArray("visits").length() })
         assertTrue(server.requests.all { JSONObject(it.body).getString("source") == "timeline" })
         assertTrue(LocationSettings(Robo.app).lastImportStatus!!.contains("700 次停留"))
+    }
+
+    @Test
+    fun aConnectionChangeStopsTimelineAfterCountingTheAcceptedBatch() {
+        val points = fixes(LocationJson.MAX_POINTS_PER_BATCH + 1).joinToString(",") {
+            """{"timestampMs":"${it.timeMs}","latitudeE7":2500000,"longitudeE7":-1205000000}"""
+        }
+        val export = """{"locations":[$points]}"""
+        val file = File(Robo.app.cacheDir, "synthetic-timeline.json").apply { writeText(export) }
+
+        FakeIngestServer().use { replacement ->
+            changeConnectionOnFirstResponse(replacement)
+            val screen = openLocationScreen()
+            val activity = screen.get()
+            val root = activity.window.decorView
+            Robo.button(root, "選擇時間軸檔案").performClick()
+            val picker = checkNotNull(shadowOf(activity).nextStartedActivityForResult)
+            assertTrue(activity.activityResultRegistry.dispatchResult(
+                picker.requestCode, Activity.RESULT_OK, Intent().setData(Uri.fromFile(file)),
+            ))
+            Robo.waitFor(10_000) { Robo.hasVisibleText(root, "連線設定已變更，已停止匯入") }
+
+            val state = TimelineImporter.state.value
+            assertFalse(state.running)
+            assertTrue(state.failed)
+            assertEquals(LocationJson.MAX_POINTS_PER_BATCH, state.sent)
+            assertTrue(Robo.hasVisibleText(root, "已上傳 1,000 筆"))
+            assertTrue(LocationSettings(Robo.app).lastImportStatus!!.endsWith(checkNotNull(state.message)))
+            val accepted = server.requests.single()
+            assertEquals("Bearer ${Robo.HEALTH_TOKEN}", accepted.authorization)
+            assertEquals(LocationJson.MAX_POINTS_PER_BATCH, JSONObject(accepted.body).getJSONArray("points").length())
+            assertTrue(replacement.requests.isEmpty())
+            assertEquals(export, file.readText())
+            screen.pause().stop().destroy()
+        }
     }
 
     @Test
@@ -136,5 +223,9 @@ class LocationUploadTest {
         val recording = LocationPanel.map(enabled = true, fineGranted = true, backgroundGranted = true, problem = null, queued = 0, connectionReady = false, importing = false)
         assertEquals(LocationState.RECORDING, recording.state)
         assertFalse(recording.offerBackground || recording.importEnabled)
+    }
+
+    private companion object {
+        const val REPLACEMENT_TOKEN = "robolectric-replacement-token-0123456789"
     }
 }

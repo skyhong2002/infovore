@@ -28,10 +28,27 @@ object LocationUploader {
     const val PATH = "/api/ingest/location/batches"
     private val LOCK = Any()
 
-    fun api(context: Context): Pair<InfovoreApi, SecureSettings> {
-        val settings = SecureSettings(context)
-        require(settings.token.length >= 32) { "請先在連線設定輸入 HEALTH_CONNECT_TOKEN。" }
-        return InfovoreApi(settings.endpoint, SyncEnvironment.apiTiming()) to settings
+    internal class Connection(private val settings: SecureSettings) {
+        private val credential = settings.syncCredential().also {
+            require(it.token.length >= 32) { "請先在連線設定輸入 HEALTH_CONNECT_TOKEN。" }
+        }
+        val deviceId = settings.deviceId
+        private val timing = SyncEnvironment.apiTiming()
+        private val api = InfovoreApi(credential.endpoint, timing.copy(sleep = { delay ->
+            settings.requireCurrentCredential(credential)
+            timing.sleep(delay)
+            settings.requireCurrentCredential(credential)
+        }))
+
+        fun send(body: String) {
+            settings.requireCurrentCredential(credential)
+            try {
+                api.postJson(PATH, credential.token, body.toByteArray(StandardCharsets.UTF_8))
+            } catch (error: Exception) {
+                settings.requireCurrentCredential(credential)
+                throw error
+            }
+        }
     }
 
     /**
@@ -42,26 +59,23 @@ object LocationUploader {
     fun uploadQueued(context: Context): Int = synchronized(LOCK) {
         val queue = LocationQueue(context)
         if (queue.size() == 0) return@synchronized 0
-        val (api, settings) = api(context)
+        val connection = Connection(SecureSettings(context))
         var sent = 0
         while (true) {
             val (fixes, lines) = queue.peek(LocationJson.MAX_POINTS_PER_BATCH)
             if (lines == 0) break
             if (fixes.isNotEmpty()) {
-                send(api, settings.token, LocationJson.batch(settings.deviceId, LocationJson.SOURCE_LIVE, points = fixes))
+                connection.send(LocationJson.batch(connection.deviceId, LocationJson.SOURCE_LIVE, points = fixes))
             }
+            // Keep the server's acknowledgement even if the connection changed during this send.
             queue.remove(lines)
             sent += fixes.size
         }
         sent
     }
 
-    fun send(api: InfovoreApi, token: String, body: String) {
-        api.postJson(PATH, token, body.toByteArray(StandardCharsets.UTF_8))
-    }
-
-    /** Runs [uploadQueued] and records the outcome for the screen. Never throws. */
-    fun uploadAndRecord(context: Context): Result<Int> {
+    /** Runs [uploadQueued] and publishes its screen outcome before another drain can start. */
+    fun uploadAndRecord(context: Context): Result<Int> = synchronized(LOCK) {
         val settings = LocationSettings(context)
         val result = runCatching { uploadQueued(context) }
         result.onSuccess { sent ->
@@ -70,11 +84,16 @@ object LocationUploader {
             }
             settings.lastUploadFailed = false
         }.onFailure { error ->
-            settings.lastUploadStatus = "${Instant.now()}：上傳失敗：${ErrorText.describe(error)}"
+            val message = if (error is SecureSettings.CredentialReplaced) {
+                "連線設定已變更，已停止上傳。已上傳的定位點會保留在原伺服器，未送出的定位點仍在佇列。"
+            } else {
+                "上傳失敗：${ErrorText.describe(error)}"
+            }
+            settings.lastUploadStatus = "${Instant.now()}：$message"
             settings.lastUploadFailed = true
         }
         LocationTracking.notifyChanged()
-        return result
+        result
     }
 }
 
@@ -84,6 +103,7 @@ class LocationUploadWorker(context: Context, parameters: WorkerParameters) : Cor
         if (LocationQueue(applicationContext).size() == 0) return@withContext Result.success()
         val outcome = LocationUploader.uploadAndRecord(applicationContext)
         val error = outcome.exceptionOrNull() ?: return@withContext Result.success()
+        if (error is SecureSettings.CredentialReplaced) return@withContext Result.failure()
         if (error is CancellationException) throw error
         when {
             BackgroundRetry.classify(error) == BackgroundRetry.Kind.NEEDS_ACTION -> Result.failure()

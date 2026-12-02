@@ -12,7 +12,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import tw.skyhong.infovore.health.InfovoreApi
+import tw.skyhong.infovore.health.SecureSettings
 import tw.skyhong.infovore.health.ui.ErrorText
 import java.io.FilterInputStream
 import java.io.InputStream
@@ -66,6 +66,13 @@ object TimelineImporter {
             val text = "匯入完成：${number.format(counts.visits)} 次停留、${number.format(counts.trips)} 段移動、" +
                 "${number.format(counts.points)} 個定位點" + if (counts.skipped > 0) "（略過 ${number.format(counts.skipped)} 筆無法辨識的紀錄）" else ""
             State(message = text, sent = counts.total)
+        } catch (_: SecureSettings.CredentialReplaced) {
+            val sent = _state.value.sent
+            State(
+                message = "連線設定已變更，已停止匯入。已上傳 ${number.format(sent)} 筆，已接收的資料會保留在原伺服器。",
+                sent = sent,
+                failed = true,
+            )
         } catch (cancelled: CancellationException) {
             State(message = "已取消匯入；已上傳的部分會保留，重新匯入同一個檔案不會重複。", sent = _state.value.sent)
         } catch (error: Exception) {
@@ -78,23 +85,23 @@ object TimelineImporter {
     }
 
     private suspend fun import(context: Context, uri: Uri): TimelineParser.Counts {
-        val (api, settings) = LocationUploader.api(context)
+        val connection = LocationUploader.Connection(SecureSettings(context))
         val size = context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null
         }?.takeIf { it > 0 }
         val input = context.contentResolver.openInputStream(uri) ?: throw IllegalArgumentException("無法開啟這個檔案。")
         val counting = CountingInputStream(input)
-        val uploader = BatchingSink(api, settings.token, settings.deviceId)
+        val uploader = BatchingSink(connection)
         val parser = TimelineParser(uploader)
         val coroutine = coroutineContext
         uploader.onBatch = { sent ->
-            // Cancelling stops between batches.
-            coroutine.ensureActive()
             _state.value = _state.value.copy(
                 sent = sent,
                 percent = size?.let { ((counting.count * 100) / it).toInt().coerceIn(0, 99) },
                 message = "正在上傳時間軸… 已送出 ${NumberFormat.getIntegerInstance().format(sent)} 筆",
             )
+            // Count the accepted batch before honoring cancellation.
+            coroutine.ensureActive()
         }
         InputStreamReader(counting, StandardCharsets.UTF_8).use { reader -> parser.parse(reader) }
         uploader.flush()
@@ -103,7 +110,7 @@ object TimelineImporter {
     }
 
     /** Collects parsed records and uploads a batch whenever one is full. */
-    private class BatchingSink(private val api: InfovoreApi, private val token: String, private val deviceId: String) : TimelineParser.Sink {
+    private class BatchingSink(private val connection: LocationUploader.Connection) : TimelineParser.Sink {
         private val points = ArrayList<LocationFix>()
         private val visits = ArrayList<TimelineVisit>()
         private val trips = ArrayList<TimelineTrip>()
@@ -127,7 +134,7 @@ object TimelineImporter {
 
         fun flush() {
             if (points.isEmpty() && visits.isEmpty() && trips.isEmpty()) return
-            LocationUploader.send(api, token, LocationJson.batch(deviceId, LocationJson.SOURCE_TIMELINE, points, visits, trips))
+            connection.send(LocationJson.batch(connection.deviceId, LocationJson.SOURCE_TIMELINE, points, visits, trips))
             sent += points.size + visits.size + trips.size
             points.clear()
             visits.clear()
