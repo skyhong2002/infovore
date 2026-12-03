@@ -216,7 +216,7 @@ export async function fetchYoutube(): Promise<SourceSnapshot<YoutubeExtra>> {
 }
 
 const intervalsSchema = z.object({
-  nextSince: z.string().nullable().catch(null),
+  nextSince: z.string().datetime({ offset: true }).nullable(),
   intervals: z.array(z.object({
     eventId: z.string().min(1),
     videoId: z.string().regex(/^[\w-]{11}$/).nullable().catch(null),
@@ -240,7 +240,7 @@ const INTERVAL_MAX_PAGES = 50;
 // re-reads the day before the checkpoint.
 const INTERVAL_OVERLAP_MS = 86_400_000;
 
-async function getIntervalPage(since: string, signal = AbortSignal.timeout(30000)): Promise<z.infer<typeof intervalsSchema>> {
+async function getIntervalPage(since: string, signal: AbortSignal): Promise<z.infer<typeof intervalsSchema>> {
   const { baseUrl, handle, dashboardToken } = config.urtube;
   const url = `${baseUrl}/u/${encodeURIComponent(handle)}/intervals.json?since=${encodeURIComponent(since)}&limit=${INTERVAL_PAGE}`;
   const res = await fetch(url, {
@@ -248,8 +248,34 @@ async function getIntervalPage(since: string, signal = AbortSignal.timeout(30000
     signal,
     redirect: 'error',
   });
-  if (!res.ok) throw new Error(`youtube: HTTP ${res.status} for ${url.replace(/since=[^&]*/, 'since=…')}`);
-  return intervalsSchema.parse(await res.json());
+  if (!res.ok) throw new Error(`youtube: intervals HTTP ${res.status}`);
+  const body: unknown = await res.json().catch(() => {
+    signal.throwIfAborted();
+    throw new Error('youtube: invalid intervals JSON');
+  });
+  const result = intervalsSchema.safeParse(body);
+  if (!result.success) throw new Error('youtube: invalid intervals page');
+  return result.data;
+}
+
+async function* getIntervalPages(since: string, signal?: AbortSignal) {
+  for (let page = 0; page < INTERVAL_MAX_PAGES; page++) {
+    signal?.throwIfAborted();
+    const timeout = AbortSignal.timeout(30_000);
+    const { intervals, nextSince } = await getIntervalPage(since, signal ? AbortSignal.any([signal, timeout]) : timeout);
+    signal?.throwIfAborted();
+    if (nextSince !== null) {
+      if (!intervals.length) throw new Error('youtube: empty intervals page with a continuation');
+      if (!(Date.parse(nextSince) > Date.parse(since))) {
+        throw new Error('youtube: intervals cursor did not advance');
+      }
+    }
+    yield intervals;
+    if (nextSince === null) return;
+    // Compare instants, but send back the server's cursor as received.
+    since = nextSince;
+  }
+  throw new Error(`youtube: intervals pagination exceeded ${INTERVAL_MAX_PAGES} pages`);
 }
 
 // Project only the latest distinct, identifiable videos from the same
@@ -257,10 +283,9 @@ async function getIntervalPage(since: string, signal = AbortSignal.timeout(30000
 async function fetchYoutubeRecentVideos(): Promise<YoutubeRecentVideo[] | undefined> {
   if (!config.urtube.publicRecent || !config.urtube.dashboardToken) return undefined;
   const signal = AbortSignal.timeout(15_000);
-  let since = new Date(Date.now() - 28 * 86_400_000).toISOString();
+  const since = new Date(Date.now() - 28 * 86_400_000).toISOString();
   const videos = new Map<string, YoutubeRecentVideo>();
-  for (let page = 0; page < INTERVAL_MAX_PAGES; page++) {
-    const { intervals, nextSince } = await getIntervalPage(since, signal);
+  for await (const intervals of getIntervalPages(since, signal)) {
     for (const { videoId, title, channelTitle, watchedAt, precision } of intervals) {
       if (!videoId || !title.trim()) continue;
       const timestamp = new Date(watchedAt).toISOString();
@@ -269,26 +294,21 @@ async function fetchYoutubeRecentVideos(): Promise<YoutubeRecentVideo[] | undefi
         (previous.watchedAt === timestamp && previous.precision === 'exact'))) continue;
       videos.set(videoId, { videoId, title, channelTitle, watchedAt: timestamp, precision });
     }
-    if (!nextSince) {
-      return [...videos.values()].sort((a, b) =>
-        b.watchedAt.localeCompare(a.watchedAt) || a.videoId.localeCompare(b.videoId)).slice(0, 10);
-    }
-    if (nextSince <= since) break;
-    since = nextSince;
   }
-  throw new Error('youtube: recent watch pagination did not complete');
+  return [...videos.values()].sort((a, b) =>
+    b.watchedAt.localeCompare(a.watchedAt) || a.videoId.localeCompare(b.videoId)).slice(0, 10);
 }
 
 // Pull every watch interval since the stored checkpoint (all history on the
 // first run) and keep only its clock time and seconds. Returns rows stored,
 // or null when no dashboard token is configured.
-export async function syncYoutubeIntervals(store: YoutubeIntervalStore): Promise<number | null> {
+export async function syncYoutubeIntervals(store: YoutubeIntervalStore, signal?: AbortSignal): Promise<number | null> {
   if (!config.urtube.dashboardToken) return null;
   const checkpoint = store.youtubeIntervalCheckpoint();
-  let since = checkpoint ? new Date(Date.parse(checkpoint) - INTERVAL_OVERLAP_MS).toISOString() : '2000-01-01T00:00:00.000Z';
+  const since = checkpoint ? new Date(Date.parse(checkpoint) - INTERVAL_OVERLAP_MS).toISOString() : '2000-01-01T00:00:00.000Z';
   let stored = 0;
-  for (let page = 0; page < INTERVAL_MAX_PAGES; page++) {
-    const { intervals, nextSince } = await getIntervalPage(since);
+  for await (const intervals of getIntervalPages(since, signal)) {
+    signal?.throwIfAborted();
     stored += store.upsertYoutubeWatchIntervals(intervals.map((entry) => ({
       eventId: entry.eventId,
       watchedAt: new Date(entry.watchedAt).toISOString(),
@@ -296,8 +316,6 @@ export async function syncYoutubeIntervals(store: YoutubeIntervalStore): Promise
       seconds: entry.actualWatchedSeconds ?? entry.estimatedWatchSeconds ?? 0,
       method: entry.actualWatchedSeconds === null ? 'estimated' : 'measured',
     })));
-    if (!nextSince || nextSince <= since || intervals.length === 0) break;
-    since = nextSince;
   }
   return stored;
 }

@@ -88,11 +88,11 @@ test('urtube fetch still fails the source when one summary window is unavailable
 });
 
 test('urtube recent watches use the latest event per video across interval pages', async (t) => {
-  t.mock.method(Date, 'now', () => Date.parse('2026-09-04T00:00:00Z'));
+  t.mock.method(Date, 'now', () => Date.parse('2026-09-30T00:00:00Z'));
   const previous = { ...config.urtube };
   Object.assign(config.urtube, { publicRecent: true, dashboardToken: 'synthetic-dashboard-token' });
   t.after(() => { Object.assign(config.urtube, previous); });
-  const cursor = '2026-09-02T04:00:00.000Z';
+  const cursor = '2026-09-01T23:00:00-05:00'; // 04:00 UTC, after the initial 00:00 UTC cursor.
   const repeat = { eventId: 'rewatch', videoId: 'repeatvideo', title: 'Repeat', watchedAt: '2026-09-03T18:00:00.000Z', precision: 'exact' };
   let rejectIntervals = false;
   t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
@@ -108,13 +108,13 @@ test('urtube recent watches use the latest event per video across interval pages
     const boundary = { eventId: 'at-boundary', videoId: 'dateonlyvid', title: 'Day only', watchedAt: cursor, precision: 'day' };
     return url.searchParams.get('since') === cursor
       ? Response.json({ nextSince: null, intervals: [boundary, repeat] })
-      : Response.json({ nextSince: cursor, intervals: [{ ...repeat, eventId: 'first-watch', watchedAt: '2026-09-01T00:00:00Z' }, boundary] });
+      : Response.json({ nextSince: cursor, intervals: [{ ...repeat, eventId: 'first-watch', watchedAt: '2026-09-02T01:00:00Z' }, boundary] });
   });
 
   const snapshot = await fetchYoutube();
   assert.deepEqual(snapshot.extra.recentVideos?.map(({ title, watchedAt, precision }) => [title, watchedAt, precision]), [
     ['Repeat', '2026-09-03T18:00:00.000Z', 'exact'],
-    ['Day only', cursor, 'day'],
+    ['Day only', '2026-09-02T04:00:00.000Z', 'day'],
   ]);
   assert.equal(snapshot.entries.length, 1);
   rejectIntervals = true;

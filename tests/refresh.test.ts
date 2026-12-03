@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { app, fetchers, refreshSource, repository } from '../src/index.js';
+import { config } from '../src/config.js';
 import { getCache } from '../src/data/cache.js';
 import type { SourceSnapshot } from '../src/data/types.js';
 
@@ -68,6 +69,56 @@ test('a failure while recording a failure keeps the original error and still ret
   t.mock.timers.tick(2 * 60_000);
   for (let i = 0; i < 5; i++) await setImmediate();
   assert.equal(calls, 2);
+});
+
+test('a second-page YouTube interval failure keeps the last snapshot and a retry deduplicates', async (t) => {
+  const previous = { ...config.urtube };
+  Object.assign(config.urtube, { baseUrl: 'https://urtube.test', dashboardToken: 'synthetic-token', publicRecent: false });
+  t.after(() => { Object.assign(config.urtube, previous); });
+  const watchedAt = '2026-09-06T04:00:00.000Z';
+  const boundary = { eventId: 'synthetic-1', watchedAt, precision: 'exact', actualWatchedSeconds: 60 };
+  let phase: 'baseline' | 'failure' | 'retry' = 'baseline';
+  const cursors: Array<string | null> = [];
+  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    assert.equal(url.origin, 'https://urtube.test');
+    const range = url.searchParams.get('range');
+    if (range) return Response.json({ range, stats: {} });
+    const since = url.searchParams.get('since');
+    cursors.push(since);
+    if (phase === 'baseline') return Response.json({ nextSince: null, intervals: [] });
+    if (since !== watchedAt) return Response.json({ nextSince: watchedAt, intervals: [boundary] });
+    if (phase === 'failure') return new Response(null, { status: 503 });
+    return Response.json({ nextSince: null, intervals: [
+      { ...boundary, actualWatchedSeconds: 120 },
+      { ...boundary, eventId: 'synthetic-2', watchedAt: '2026-09-06T05:00:00.000Z' },
+    ] });
+  });
+
+  await refreshSource('youtube', true);
+  assert.equal(latestRun('youtube')?.status, 'success');
+  const lastGood = getCache('data:youtube');
+  assert.ok(lastGood?.data);
+
+  phase = 'failure';
+  cursors.length = 0;
+  await refreshSource('youtube', true);
+  assert.equal(cursors.length, 2);
+  const failed = latestRun('youtube');
+  assert.equal(failed?.status, 'error');
+  assert.match(failed?.error ?? '', /HTTP 503/);
+  assert.equal(getCache('data:youtube')?.data, lastGood.data);
+  assert.equal(getCache('data:youtube')?.fetchedAt, lastGood.fetchedAt);
+
+  phase = 'retry';
+  cursors.length = 0;
+  await refreshSource('youtube', true);
+  assert.equal(latestRun('youtube')?.status, 'success');
+  assert.equal(getCache('data:youtube')?.error, undefined);
+  assert.deepEqual(cursors, ['2026-09-05T04:00:00.000Z', watchedAt]);
+  const totals = repository['db'].prepare('SELECT COUNT(*) AS count, SUM(seconds) AS seconds FROM youtube_watch_intervals').get();
+  assert.equal(totals?.count, 2);
+  assert.equal(totals?.seconds, 180);
 });
 
 test('runs left running by a previous process are marked abandoned', () => {

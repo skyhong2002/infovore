@@ -162,6 +162,7 @@ async function refreshSource(name: string, isRetry = false, deadlineMs = SOURCE_
     return;
   }
   runningSources.set(name, Date.now());
+  const controller = new AbortController();
   let syncId: number | null = null;
   let settled = false;
   try {
@@ -170,6 +171,12 @@ async function refreshSource(name: string, isRetry = false, deadlineMs = SOURCE_
     await withDeadline((async () => {
       const data = await fetchers[name]();
       if (settled) return;
+      if (name === 'youtube') {
+        // Complete configured interval sync before replacing the last good snapshot.
+        const stored = await syncYoutubeIntervals(repository, controller.signal);
+        if (settled) return;
+        if (stored !== null) console.log(`[refresh] youtube intervals ok (${stored} rows)`);
+      }
       const persisted = measureRead('source_persistence', () => repository.finishSync(id, data));
       settled = true;
       measureRead('time_ledger', () => repository.recordTimeLedger(data));
@@ -177,16 +184,6 @@ async function refreshSource(name: string, isRetry = false, deadlineMs = SOURCE_
       await renderCards(name, data);
       console.log(`[refresh] ${name} ok (${persisted.inserted} new, ${persisted.updated} seen)`);
       if (name === 'backloggd') void refreshBackloggdLibrary();
-      if (name === 'youtube') {
-        // Coverage intervals ride along with the summary refresh but must not
-        // fail the public mirror when the private feed is unavailable.
-        try {
-          const stored = await syncYoutubeIntervals(repository);
-          if (stored !== null) console.log(`[refresh] youtube intervals ok (${stored} rows)`);
-        } catch (err) {
-          console.error(`[refresh] youtube intervals failed: ${err instanceof Error ? err.message : String(err)}`);
-        }
-      }
     })(), deadlineMs, `${name} refresh`);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -205,6 +202,7 @@ async function refreshSource(name: string, isRetry = false, deadlineMs = SOURCE_
       }
     }
   } finally {
+    controller.abort();
     runningSources.delete(name);
   }
 }
