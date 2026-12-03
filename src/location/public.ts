@@ -307,7 +307,7 @@ export function placesSnapshot(location: LocationStore, fog: FogStore, places: P
   const extra: PlacesExtra = {
     asOf: cutoff,
     layerVersion: createHash('sha1').update(`${LAYER_STYLE}|${fogState.version}`).digest('hex').slice(0, 10),
-    recentVersion: createHash('sha1').update(`recent-v1|${until}|${location.status().lastReceivedAt}`).digest('hex').slice(0, 10),
+    recentVersion: createHash('sha1').update(`recent-v2|${until}|${location.status().lastReceivedAt}`).digest('hex').slice(0, 10),
     delayHours: places.delayHours,
     explored: {
       km2: fogState.exploredKm2,

@@ -51,8 +51,10 @@ test('intervals sync pages by eventId, prefers measured seconds, and stores no t
 
     // The next sync re-reads one day before the checkpoint so revised estimates land.
     fetcher.calls.length = 0;
-    await syncYoutubeIntervals(repository);
+    assert.equal(await syncYoutubeIntervals(repository), 4);
     assert.match(fetcher.calls[0], /since=2026-09-04T17%3A00%3A00\.000Z/);
+    assert.equal((repository as any).db.prepare('SELECT COUNT(*) AS count FROM youtube_watch_intervals').get().count, 3);
+    assert.deepEqual(repository.activityCoverage(now, { dayflow: false, health: false }), days);
   } finally {
     fetcher.restore();
     config.urtube.dashboardToken = previous;

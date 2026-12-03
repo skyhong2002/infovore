@@ -76,9 +76,18 @@ export function renderRecentRgba(segments: Float64Array, color: readonly [number
   for (let i = 0; i < segments.length; i += 4) {
     const ax = segments[i] * world - tx * size, ay = segments[i + 1] * world - ty * size;
     const bx = segments[i + 2] * world - tx * size, by = segments[i + 3] * world - ty * size;
-    if (Math.max(ax, bx) < -2 || Math.min(ax, bx) > size + 2 || Math.max(ay, by) < -2 || Math.min(ay, by) > size + 2) continue;
-    const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay)));
-    for (let s = 0; s <= steps; s++) stamp(Math.floor(ax + ((bx - ax) * s) / steps - 0.5), Math.floor(ay + ((by - ay) * s) / steps - 0.5));
+    if (Math.max(ay, by) < -2 || Math.min(ay, by) > size + 2) continue;
+    // Take the short way across the antimeridian and paint each copy that touches this tile.
+    let dx = bx - ax;
+    if (Math.abs(dx) > world / 2) dx -= Math.sign(dx) * world;
+    const firstCopy = Math.ceil((-2 - Math.max(ax, ax + dx)) / world);
+    const lastCopy = Math.floor((size + 2 - Math.min(ax, ax + dx)) / world);
+    const dy = by - ay;
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy)));
+    for (let copy = firstCopy; copy <= lastCopy; copy++) {
+      const x = ax + copy * world;
+      for (let s = 0; s <= steps; s++) stamp(Math.floor(x + (dx * s) / steps - 0.5), Math.floor(ay + (dy * s) / steps - 0.5));
+    }
   }
   const rgba = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {

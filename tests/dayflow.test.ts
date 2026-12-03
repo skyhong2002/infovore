@@ -34,6 +34,10 @@ test('Dayflow merges overlap, separates idle/errors and clips at day boundaries'
   assert.equal(summary.activeMinutes, 120);
   assert.equal(summary.idleMinutes, 30);
   assert.equal(summary.errorMinutes, 15);
+  const reversed = [...cards].reverse().map((card) => ({ ...card,
+    start: new Date(card.start).toISOString(), end: new Date(card.end).toISOString(),
+  }));
+  assert.deepEqual(summarizeDay(batch.day, [{ ...batch, cards: reversed }, { ...batch, deviceId: 'other-mac' }], now), summary);
 });
 
 test('Dayflow cloud terms name recurring projects from titles, not the apps they happen in', () => {
@@ -63,6 +67,7 @@ test('Dayflow replacement is idempotent, rejects stale writes, and clears delete
   try {
     assert.equal(repo.dayflow.ingest(batch).updated, 1);
     assert.equal(repo.dayflow.ingest(batch).updated, 0);
+    assert.equal(repo.dayflow.ingest({ ...batch, observedAt: '2026-09-06T00:00:00+08:00', cards: [] }).updated, 0);
     assert.equal(repo.dayflow.snapshot('Sky', now).extra.daily[0].trackedMinutes, 60);
     const updated = { ...batch, observedAt: '2026-09-05T16:01:00Z', cards: [] };
     assert.equal(repo.dayflow.ingest(updated).updated, 1);

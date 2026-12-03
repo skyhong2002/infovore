@@ -94,6 +94,37 @@ test('the public projection is delayed, leaves zones out and carries no coordina
   repo.close();
 });
 
+test('Places keeps an empty projection and rolls over at the delayed Taipei midnight', () => {
+  const repo = new Repository(':memory:');
+  try {
+    const places = parsePlacesConfig({ LOCATION_PRIVACY_ZONES: '0,0,1500' })!;
+    const now = new Date('2026-11-18T04:00:00Z');
+    const snapshot = (at: Date) => placesSnapshot(repo.location, repo.fog, places, 'Midnight fixture', at).extra;
+    const empty = snapshot(now);
+    assert.deepEqual([empty.regions, empty.countries, empty.maps, empty.travel.modes], [[], [], [], []]);
+    assert.deepEqual(empty.explored, { km2: 0, tiles: 0, last30DaysKm2: null });
+    assert.equal(empty.travel.since, null);
+    assert.equal(empty.travel.days.length, 30);
+    assert.ok(empty.travel.days.every((day) => day.km === 0));
+
+    repo.location.ingest({ deviceId: 'fixture', source: 'timeline', points: [], activities: [], visits: [
+      { start: '2026-11-15T00:00:00+08:00', end: '2026-11-15T01:00:00+08:00', lat: 25.03, lng: 121.56 },
+      { start: '2026-11-14T23:40:00+08:00', end: '2026-11-15T00:40:00+08:00', lat: 22.99, lng: 120.21 },
+      { start: '2026-11-14T15:29:00Z', end: '2026-11-14T16:30:00Z', lat: 35.0, lng: 135.76 },
+    ] });
+    const current = snapshot(now);
+    assert.equal(current.asOf, '2026-11-14T16:00:00.000Z');
+    assert.equal(current.travel.days.at(-1)?.day, '2026-11-14');
+    assert.deepEqual(current.regions.map((region) => region.region), ['Kyoto']);
+
+    const next = snapshot(new Date(+now + 86_400_000));
+    assert.equal(next.travel.days.at(-1)?.day, '2026-11-15');
+    assert.deepEqual(next.regions.map(({ region, lastDay }) => [region, lastDay]), [
+      ['Taipei City', '2026-11-15'], ['Kyoto', '2026-11-14'], ['Tainan', '2026-11-14'],
+    ]);
+  } finally { repo.close(); }
+});
+
 test('the public fog shows each tile as it was before the delay and clears privacy zones', () => {
   const repo = new Repository(':memory:');
   const places = parsePlacesConfig({ LOCATION_PRIVACY_ZONES: '24.787,120.997,1500' })!;
@@ -259,4 +290,23 @@ test('recency layers band recorded tracks by age and leave zones and jumps out',
   const lit = [...Array(256 * 256).keys()].filter((i) => rgba[i * 4 + 3] === 255);
   assert.ok(lit.length >= 4, String(lit.length));
   assert.deepEqual([...rgba.subarray(lit[0] * 4, lit[0] * 4 + 3)], [...BAND_COLORS.week]);
+});
+
+test('a recent track crossing the antimeridian stays on the two sides of the map seam', async () => {
+  const { recentLayers, renderRecentRgba, BAND_COLORS } = await import('../src/location/recent.js');
+  const until = Date.parse('2026-11-14T00:00:00Z');
+  const layers = recentLayers([
+    { time: until - 20 * 60_000, lat: 0.1, lng: 179.94, accuracy: 10 },
+    { time: until - 10 * 60_000, lat: 0.1, lng: -179.94, accuracy: 10 },
+  ], [], until);
+  const tile = (z: number, x: number, y: number) => renderRecentRgba(layers.bands.week, BAND_COLORS.week, z, x, y);
+  const alpha = (rgba: Uint8Array, x: number, y: number) => rgba[(y * 256 + x) * 4 + 3];
+
+  assert.ok(tile(7, 64, 63).every((byte) => byte === 0), 'a tile across the world is untouched');
+  assert.equal(alpha(tile(7, 0, 63), 0, 246), 255, 'the western edge is connected');
+  assert.equal(alpha(tile(7, 127, 63), 255, 246), 255, 'the eastern edge is connected');
+  const world = tile(0, 0, 0);
+  assert.equal(alpha(world, 0, 127), 255);
+  assert.equal(alpha(world, 255, 127), 255);
+  assert.equal(alpha(world, 127, 127), 0);
 });

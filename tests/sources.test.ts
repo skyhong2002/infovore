@@ -93,7 +93,8 @@ test('urtube recent watches use the latest event per video across interval pages
   Object.assign(config.urtube, { publicRecent: true, dashboardToken: 'synthetic-dashboard-token' });
   t.after(() => { Object.assign(config.urtube, previous); });
   const cursor = '2026-09-02T04:00:00.000Z';
-  const repeat = { eventId: 'rewatch', videoId: 'repeatvideo', title: 'Repeat', watchedAt: '2026-09-03T18:00:00.000Z', precision: 'exact' };
+  const repeat = { eventId: 'rewatch', videoId: 'repeatvideo', title: 'Repeat', watchedAt: '2026-09-04T02:00:00+08:00', precision: 'exact' };
+  const tied = { ...repeat, eventId: 'tied', videoId: 'othervideo1', title: 'Tied', watchedAt: '2026-09-03T18:00:00.000Z' };
   let rejectIntervals = false;
   t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -107,12 +108,13 @@ test('urtube recent watches use the latest event per video across interval pages
     if (rejectIntervals) return new Response(null, { status: 404 });
     const boundary = { eventId: 'at-boundary', videoId: 'dateonlyvid', title: 'Day only', watchedAt: cursor, precision: 'day' };
     return url.searchParams.get('since') === cursor
-      ? Response.json({ nextSince: null, intervals: [boundary, repeat] })
+      ? Response.json({ nextSince: null, intervals: [repeat, boundary, tied] })
       : Response.json({ nextSince: cursor, intervals: [{ ...repeat, eventId: 'first-watch', watchedAt: '2026-09-01T00:00:00Z' }, boundary] });
   });
 
   const snapshot = await fetchYoutube();
   assert.deepEqual(snapshot.extra.recentVideos?.map(({ title, watchedAt, precision }) => [title, watchedAt, precision]), [
+    ['Tied', '2026-09-03T18:00:00.000Z', 'exact'],
     ['Repeat', '2026-09-03T18:00:00.000Z', 'exact'],
     ['Day only', cursor, 'day'],
   ]);
