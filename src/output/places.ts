@@ -111,7 +111,7 @@ function regionCard(region: PlacesRegion, asOfDay: string): string {
 export function placesDetails(extra: PlacesExtra, landVersion = placesMapVersion): string {
   const asOf = longDay.format(new Date(+new Date(extra.asOf) - 1 + 8 * 3_600_000));
   const asOfDay = new Date(+new Date(extra.asOf) - 1 + 8 * 3_600_000).toISOString().slice(0, 10);
-  const growth = extra.explored.last30DaysKm2 === null ? '' : ` · +${extra.explored.last30DaysKm2.toLocaleString('en')} km² in 30 days`;
+  const growth = extra.explored.last30DaysKm2 === null ? '' : ` · ${extra.explored.last30DaysKm2 < 0 ? '−' : '+'}${Math.abs(extra.explored.last30DaysKm2).toLocaleString('en')} km² in 30 days`;
   const explored = `<section><div class="platform-section-heading"><h2>Explored</h2><span>Fog of World · as of ${html(asOf)}${html(growth)}</span></div>
     ${extra.maps.length
       ? atlas(extra, landVersion)

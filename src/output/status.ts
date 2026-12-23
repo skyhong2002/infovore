@@ -56,7 +56,7 @@ export function statusPage(view: StatusView): string {
     const pushed = PUSHED_SOURCES.has(source.source);
     const detail = source.error ? errorSummary(source.error)
       : stale && source.lastFetched ? `Older than ${limit(source)} h, showing the last good data${pushed ? '. Pushed from a device: check that the device app is running and syncing' : ''}`
-      : pushed ? 'pushed from a device' : '';
+      : pushed ? 'Pushed from a device' : '';
     // On phones the column headers are hidden and each row is a card, so every cell carries its
     // column's name: visible for the time, note and data, read-only for the state chip.
     const label = (name: string) => `<span class="status-label">${name}</span>`;

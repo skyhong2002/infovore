@@ -105,7 +105,7 @@ test('device-pushed sources explain where their errors are reported', () => {
   const page = load(statusPage({ ownerName: 'Sample', maxSourceAgeHours: 36, intervalMinutes: 60, nextScheduledAt: null, running: [], now: new Date('2026-11-12T08:00:00Z'),
     sources: [{ source: 'health', lastFetched: '2026-11-12T07:00:00Z', error: null, json: '/api/health.json' },
       { source: 'dayflow', lastFetched: '2026-11-08T07:00:00Z', error: null, json: '/api/dayflow.json' }] }));
-  assert.match(page('tbody tr').last().text(), /pushed from a device/);
+  assert.match(page('tbody tr').last().text(), /Pushed from a device/);
   assert.match(page('tbody tr').first().text(), /Delayed[\s\S]*check that the device app is running/);
   assert.doesNotMatch(page('.feed-note').text(), /Phone screen activity/);
 });

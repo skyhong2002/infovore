@@ -191,7 +191,7 @@ export function searchPage(ownerName: string, filters: SearchFilters, page: Acti
   const clear = filters.source || filters.kind
     ? `<a class="button" href="${params({ source: '', kind: '', offset: 0 })}">Clear filters</a>` : '';
   const results = page.data.length
-    ? activityLog(page.data, { query: filters.query })
+    ? `<h2 class="visually-hidden">Results</h2>${activityLog(page.data, { query: filters.query })}`
     : `<div class="empty-state"><strong>${active ? `Nothing matched${filters.query ? ` “${html(filters.query)}”` : ''}${chosen ? ` in ${html(chosen)}` : ''}` : 'The archive is empty'}</strong>
       <p>${active ? 'Try a shorter word, or one name instead of a whole title.' : 'Entries appear here after the first platform sync.'}</p>${clear}${active && !clear ? '<a class="button" href="/search">Start over</a>' : ''}</div>`;
   const range = page.total > page.data.length ? `, showing ${page.offset + 1}–${Math.min(page.total, page.offset + page.limit)}` : '';

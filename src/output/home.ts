@@ -71,7 +71,7 @@ const homeStyles = `
 .cloud-more{display:contents}
 @media(max-width:900px){.home-platform-scroller{grid-template-columns:minmax(0,1fr)}}@media(max-width:620px){.home-time-list{grid-auto-flow:row}}
 @media(max-width:620px){.home-head{align-items:start;gap:4px 14px;grid-template-columns:auto minmax(0,1fr);margin-bottom:22px}.home-avatar,.home-avatar-placeholder{height:56px;width:56px}.home-links{grid-column:1/-1;margin-left:-12px}.home-metric-grid{grid-template-columns:repeat(3,auto);margin-top:36px}.home-metric{padding:14px 12px}.home-metric:last-child{padding-right:0}.home-metric-label{font-size:14px}.home-metric-value{font-size:25px}.home-metric-note{font-size:13px}.home-metric .spark,.home-metric .info{display:none}.home-metric-row{margin-top:2px}
-.home-coverage-axis,.home-coverage-day{gap:8px;grid-template-columns:34px minmax(0,1fr) 44px}.home-coverage-label time small{display:none}.home-coverage-label time,.home-coverage-label span{font-size:13.5px}.home-rhythm-legend{padding-left:0}.cloud-more{display:none}}
+.home-coverage-axis,.home-coverage-day{gap:8px;grid-template-columns:34px minmax(0,1fr) 44px}.home-coverage-label time small{display:none}.home-coverage-label time,.home-coverage-label span{font-size:13.5px}.home-rhythm-legend{padding-left:0}.cloud-more,.home-platform-meta{display:none}}
 `;
 
 const TAIPEI = 'Asia/Taipei';
@@ -173,14 +173,14 @@ function cloudSection(terms: CloudTerm[]): string {
   // Spread the biggest words through the middle instead of stacking them first.
   const ordered: CloudTerm[] = [];
   ranked.forEach((term, index) => (index % 2 ? ordered.push(term) : ordered.unshift(term)));
-  const lesser = new Set(ranked.slice(24).map((term) => term.label));
+  const lesser = new Set(ranked.slice(26).map((term) => term.label));
   const items = ordered.map((term) => {
     const scale = max > min ? (term.weight - min) / (max - min) : 0.5;
     const size = Math.round(15 + Math.sqrt(scale) * 21);
     const cls = hot.has(term.label) ? 'hot' : warm.has(term.label) ? 'warm' : '';
-    // Phones keep the two dozen heaviest words; the rest stay one tap away on the share card.
+    // Phones keep the 26 heaviest words; the rest stay one tap away on the share card.
     const wrap = (link: string) => lesser.has(term.label) ? `<span class="cloud-more">${link}</span>` : link;
-    return wrap(`<a class="${cls}" href="/search?q=${encodeURIComponent(term.label)}" style="font-size:${size}px" title="${html(sourceLabel(term.source))} · ${html(term.kind)} · ${term.count} ${term.count === 1 ? 'time' : 'times'}">${html(term.label)}</a>`);
+    return wrap(`<a class="${cls}" href="/search?q=${encodeURIComponent(term.label)}" style="--s:${size}px" title="${html(sourceLabel(term.source))} · ${html(term.kind)} · ${term.count} ${term.count === 1 ? 'time' : 'times'}">${html(term.label)}</a>`);
   }).join('');
   return `<section class="content-section"><div class="section-heading"><div><h2>On repeat</h2>${info('Artists, games, channels, books and work topics from the last 28 days, sized by attention. Click a word to search.')}</div><a href="/cards#word-cloud">Share card →</a></div><div class="cloud">${items}</div></section>`;
 }

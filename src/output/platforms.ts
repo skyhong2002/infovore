@@ -367,7 +367,7 @@ export function platformPage(
   const facts: Array<[string, string]> = [
     ...(profileUrl ? [['Original', `<a href="${html(profileUrl)}">${html(profileUrl.replace(/^https?:\/\//, '').replace(/\/$/, ''))} ↗</a>`] as [string, string]] : []),
     ['Synced', fetchedAt ? `<time datetime="${html(fetchedAt)}">${html(date(fetchedAt))}</time>` : waiting],
-    ['Holds', coverage],
+    ...(source === 'places' ? [] : [['Holds', coverage] as [string, string]]),
     ['Data', `<a href="${jsonUrl}">JSON</a>${searchable ? ` · <a href="/search?source=${html(source)}">Search entries</a>` : ''}`],
     ...(typeof extra.yearExtras === 'string' && extra.yearExtras ? [['Extras', html(extra.yearExtras)] as [string, string]] : []),
   ];

@@ -30,7 +30,7 @@ test('the status page calls Health delayed after its own threshold, and fetched 
       { source: 'kitsu', lastFetched: ago(30), error: null, json: '/api/kitsu.json', delayed: false, delayAfterHours: 36 },
     ] }));
   const [health, kitsu] = page('tbody tr').toArray().map((row) => page(row).text());
-  assert.match(health!, /Delayed[\s\S]*older than 24 h[\s\S]*check that the device app is running/);
+  assert.match(health!, /Delayed[\s\S]*[Oo]lder than 24 h[\s\S]*check that the device app is running/);
   assert.match(kitsu!, /Fresh/);
   assert.match(page('.page-intro p').first().text(), /1 of 2 platforms are behind/);
   assert.match(page('.feed-note').text(), /over 36 hours \(device-pushed: Health after 24 hours\)/);
@@ -82,5 +82,5 @@ test('/healthz and /status report Health delayed after a day without a push; the
     [{ delayed: true, delayAfterHours: 24 }]);
   const page = load(await (await app.request('/status', { headers: { accept: 'text/html' } })).text());
   const row = page('tbody tr').filter((_, tr) => page(tr).find('th a[href="/platforms/health"]').length > 0).text();
-  assert.match(row, /Delayed[\s\S]*older than 24 h/);
+  assert.match(row, /Delayed[\s\S]*[Oo]lder than 24 h/);
 });

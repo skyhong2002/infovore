@@ -80,7 +80,7 @@ test('background topics persist, invalidate readers, group across days and leave
     for (const output of [JSON.stringify(snapshot), page, card]) {
       assert.doesNotMatch(output, /PRIVATE SUMMARY|private-mac|private-app|record_id|title_hash|confidence|不確定的主題|MuseScore/);
     }
-    assert.match(page, /topics recurring across days/);
+    assert.match(page, /recent topics must recur on at least two days/);
     assert.deepEqual(writer.dayflow.quality.pending(writer.dayflow.batchesSince('2026-11-01'), now), [], 'empty results are also cached');
     // A changed title cannot reuse the old classification. Removing one day's
     // evidence drops a topic below the public two-day threshold immediately.
