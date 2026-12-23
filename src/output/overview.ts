@@ -2,8 +2,10 @@ import type { SourceSnapshot } from '../data/types.js';
 import type { HealthConnectSnapshot } from '../health/types.js';
 import type { DayflowSnapshot } from '../dayflow/types.js';
 import { compactNumber, type ComputaiSnapshot } from '../computai/types.js';
-import { taipeiDay } from '../data/time.js';
+import { dateFormat, taipeiDay } from '../data/time.js';
 import { timeAmount } from './pages.js';
+
+const eventDay = dateFormat('en', { timeZone: 'Asia/Taipei', weekday: 'short', month: 'short', day: 'numeric' });
 
 // `sync` is the source's own last successful sync, so a quiet platform (no new
 // activity) is not confused with a stalled one.
@@ -57,7 +59,7 @@ export function platformOverview(source: string, image: string, snapshot: Source
   }
   if (source === 'hardcover') return result(current[0] ? `Reading: ${current[0].title}` : `${count('readCount')} books read`,
     `${count('currentlyReadingCount')} reading · ${count('toReadCount')} to read`, current[0]?.image || image);
-  if (source === 'kitsu') return result(current.length ? `${current.length} in progress in synced library` : `${count('animeCompleted')} anime completed`,
+  if (source === 'kitsu') return result(current.length ? `${current.length} in progress` : `${count('animeCompleted')} anime completed`,
     `${count('animeEpisodes')} episodes · ${count('mangaChapters')} manga chapters · lifetime`);
   if (source === 'simkl') return result(`${count('showsWatching')} shows in progress`,
     `${count('moviesCompleted')} movies · ${count('showsCompleted')} shows completed`);
@@ -74,7 +76,7 @@ export function platformOverview(source: string, image: string, snapshot: Source
   if (source === 'events') {
     const upcoming = snapshot.entries.filter(entry => ['upcoming', 'ticketed'].includes(entry.status ?? '')
       && Date.parse(entry.activityAt) >= +now).sort((a, b) => Date.parse(a.activityAt) - Date.parse(b.activityAt));
-    return upcoming[0] ? result(`Next: ${upcoming[0].title}`, `${taipeiDay(upcoming[0].activityAt)} · ${upcoming.length} upcoming`, upcoming[0].image || image)
+    return upcoming[0] ? result(`Next: ${upcoming[0].title}`, `${eventDay.format(new Date(upcoming[0].activityAt))} · ${upcoming.length} upcoming`, upcoming[0].image || image)
       : result(`${count('attended')} events attended`, 'No upcoming events scheduled');
   }
   return result('Platform summary', 'Explore your library and statistics.');

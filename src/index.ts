@@ -1021,7 +1021,8 @@ app.get('/profile', (c) => c.html(profilePage(
     ...repository.countBySource(),
     ...(youtubeLifetimeWatches() ? { youtube: youtubeLifetimeWatches() } : {}),
   }, ingestedAllTimeCounts().bySource),
-  repository.listActivities(60),
+  // Music arrives by the dozen; sampled, the newest book or game stays in view.
+  selectHomepageActivities(uniqueItems(repository.listActivities(500)), 12, 0.35, 0.15),
   { years: repository.activityYears() },
 )));
 

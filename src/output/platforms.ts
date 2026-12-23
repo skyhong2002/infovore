@@ -39,7 +39,7 @@ export interface PlatformSummary {
 }
 
 const kindLabels: Record<string, string> = {
-  game: 'Games',
+  game: 'Recently played',
   anime: 'Anime',
   manga: 'Manga',
   movie: 'Movies',
@@ -174,7 +174,7 @@ function ranked(title: string, value: unknown, describe: (item: RankedItem) => s
   const items = objectItems(value);
   if (!items.length) return '';
   return `<section><div class="platform-section-heading"><h2>${html(title)}</h2></div>
-    <ol class="rank-list rank-columns">${items.map((item, index) => `<li>
+    <ol class="rank-list rank-columns" style="--rows:${Math.ceil(items.length / 2)}">${items.map((item, index) => `<li>
       <span class="platform-rank">${index + 1}</span>
       ${item[imageKey] ? `<img class="rank-square" src="${html(item[imageKey])}" alt="" loading="lazy" width="48" height="48">` : '<span></span>'}
       <div><h3>${html(item.name)}</h3><p>${describe(item)}</p></div><span class="rank-value">${amount(item)}</span></li>`).join('')}</ol></section>`;
@@ -191,7 +191,20 @@ function topicChips(title: string, value: unknown): string {
     <div class="platform-tags">${items.map((item) => `<span>${html(item.name)} <b>${html(item.watches)}</b></span>`).join('')}</div></section>`;
 }
 
-function healthDetails(extra: HealthConnectExtra): string {
+function workoutSection(entries: MediaEntry[]): string {
+  const workouts = entries.filter((entry) => entry.status === 'workout');
+  if (!workouts.length) return '';
+  const longest = Math.max(1, ...workouts.map((entry) => Number(entry.extra.durationMinutes ?? 0)));
+  const rows = workouts.map((entry) => {
+    const minutes = Number(entry.extra.durationMinutes ?? 0);
+    const at = new Date(entry.activityAt);
+    const time = Number.isFinite(at.getTime()) ? `, started ${clock.format(at)}` : '';
+    return dayRow(taipeiDay(at), `<span style="width:${Math.max(1, Math.round(minutes / longest * 100))}%"></span>`, `${minutes} min`, `<b>${html(entry.title)}</b>${time}`);
+  });
+  return `<section><div class="platform-section-heading"><h2>Workouts</h2><span>${workouts.length} recorded</span></div>${foldedDays(rows)}</section>`;
+}
+
+function healthDetails(extra: HealthConnectExtra, entries: MediaEntry[]): string {
   const daily = Array.isArray(extra.daily) ? extra.daily.slice(0, 30) : [];
   const latest = extra.latest ?? {};
   const measurement = (name: string, value: string, at: string | null) =>
@@ -217,6 +230,7 @@ function healthDetails(extra: HealthConnectExtra): string {
   return `${measurements ? `<section><div class="platform-section-heading"><h2>Latest measurements</h2></div><div class="platform-stats">${measurements}</div></section>` : ''}
     <section><div class="platform-section-heading"><h2>Last 30 days</h2><span>Taipei calendar days</span></div>
     ${dayRows.length ? foldedDays(dayRows) : '<div class="empty-state"><strong>No daily summaries yet</strong><p>They fill in as the first import progresses.</p></div>'}</section>
+    ${workoutSection(entries)}
     <section><div class="platform-section-heading"><h2>What is stored</h2><span>Private record counts</span></div>
     <div class="platform-tags">${coverage || '<span>Waiting for Health Connect data</span>'}</div>
     <div class="platform-note">This page exposes daily aggregates, recent workout summaries, and sleep start/end times with sleep stages. Raw heart-rate samples, record identifiers, device identifiers, notes, and the names of the apps that wrote the data remain private.</div></section>`;
@@ -273,6 +287,7 @@ export function platformProblemPage(ownerName: string, definition: PlatformDefin
   return shell(`${ownerName} · ${definition?.title ?? 'platform not found'}`, `${platformNav(definition?.source)}${body}${inlineScript(CHIP_STRIP_SCRIPT)}`, 'platforms', '', { noindex: true });
 }
 
+const clock = dateFormat('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const watchDay = dateFormat('en', {
   timeZone: 'Asia/Taipei', year: 'numeric', month: 'short', day: 'numeric',
 });
@@ -319,13 +334,12 @@ export function platformPage(
     `<div class="platform-stat"><strong>${statValue(value)}</strong><span>${html(statLabel(key))}</span></div>`).join('');
   const recent = kitsuLibrary ? snapshot.entries.filter((entry) => entry.status !== 'planned')
     // Steps, sleep and agent totals already have day-by-day sections of their own.
-    : source === 'health' ? snapshot.entries.filter((entry) => entry.status === 'workout')
-    : source === 'dayflow' ? [] : snapshot.entries;
+    : ['health', 'dayflow'].includes(source) ? [] : snapshot.entries;
   const kinds = [...new Set(recent.map((entry) => entry.kind))];
   const entries = kinds.map((kind) => {
     const items = recent.filter((entry) => entry.kind === kind);
     if (source === 'youtube') return rankedEntries('Most watched videos · last 28 days', items);
-    const title = source === 'health' ? 'Workouts' : kindLabels[kind] ?? kind;
+    const title = kindLabels[kind] ?? kind;
     return entrySection(kitsuLibrary ? `Recent ${title.toLowerCase()}` : title, items, now);
   }).join('');
   const nothing = `<div class="empty-state"><strong>Nothing collected yet</strong><p>${source === 'events' ? 'Concerts, exhibitions and other outings appear here once they are logged.' : `Entries from ${html(definition.title)} appear here after the next sync.`}</p></div>`;
@@ -367,7 +381,7 @@ export function platformPage(
       <div class="platform-actions">${profileUrl ? `<a class="button" href="${html(profileUrl)}">${source === 'youtube' ? 'Open on urtube' : 'View original'} ↗</a>` : ''}<span class="platform-freshness">${fetchedAt ? `Synced <time datetime="${html(fetchedAt)}">${html(syncAge(fetchedAt, now))}</time>` : waiting}</span></div>
     </section>
     ${stats ? `<section class="platform-stats platform-totals" aria-label="Totals">${stats}</section>` : ''}
-    <div class="platform-layout"><div class="platform-main">${source === 'health' ? `${sleepSection(extra as unknown as HealthConnectExtra)}${healthDetails(extra as unknown as HealthConnectExtra)}` : ''}${leadHtml}${extras}${platformEntries}${libraryHtml}${cards}</div>${aside}</div>${inlineScript(CHIP_STRIP_SCRIPT)}`;
+    <div class="platform-layout"><div class="platform-main">${source === 'health' ? `${sleepSection(extra as unknown as HealthConnectExtra)}${healthDetails(extra as unknown as HealthConnectExtra, snapshot.entries)}` : ''}${leadHtml}${extras}${platformEntries}${libraryHtml}${cards}</div>${aside}</div>${inlineScript(CHIP_STRIP_SCRIPT)}`;
   // Health keeps Health Connect's own blue.
   return shell(`${definition.title} · ${snapshot.profile.name}`, source === 'health' ? `<div class="health-platform">${body}</div>` : body, 'platforms', '', { path: platformPath(source) });
 }

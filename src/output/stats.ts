@@ -62,7 +62,7 @@ export function timeScope(sources: string[]): string {
   parts.push(...sources.filter((source) => !TIME_SCOPE[source]).map(sourceLabel));
   const included = parts.length ? `${html(listText(parts))}. ` : 'No platform has recorded time yet. ';
   const agents = present.has('computai') ? ' AI agent time is wall-clock time with an agent running, not attention.' : '';
-  return `${included}Computer activity (Dayflow) and sleep are not in this table, so its totals are smaller than the overview's “Where the time went”; see <a href="/platforms/dayflow">Dayflow</a> and <a href="/platforms/health#sleep">Sleep</a>.${agents} Overlapping activity is counted per platform, so totals can exceed wall-clock time.`;
+  return `${included}Computer activity (Dayflow) and sleep are not in this table, so its totals are smaller than “Time by platform” on Home; see <a href="/platforms/dayflow">Dayflow</a> and <a href="/platforms/health#sleep">Sleep</a>.${agents} Overlapping activity is counted per platform, so totals can exceed wall-clock time.`;
 }
 
 const EMPTY_SERIES: number[] = [];
@@ -108,8 +108,8 @@ function windowView(summary: TimeSpentSummary, daily: DailyTimeSeries, window: T
       <span class="bar" aria-hidden="true"><span style="width:${Math.max(1, Math.round(entry.windows[window] / max * 100))}%;background:${platformColors[entry.source] ?? 'var(--accent)'}"></span></span><strong>${cell(entry.windows[window], approx)}</strong>${trend ? `<span class="time-row-change">${weekDelta(series, approx)}</span>` : ''}</a></li>`;
   }).join('');
   const total = `<div class="time-total"><p><strong>${cell(summary.total[window], totalApprox(summary, window))}</strong> <span>${WINDOW_NAMES[window]}${note ? info(note) : ''}</span></p>${trend
-    ? `<div class="metric-trend">${sparkline(totalSeries, { width: 320, height: 56, label: 'All platforms · daily time over the last 28 days' })}<span>Last 7 days against the 7 before ${weekDelta(totalSeries, totalApprox(summary, 'last28d'))}</span></div>` : ''}</div>`;
-  return `<section>${picker}${total}${rows ? `<ol class="time-rows">${rows}</ol>` : `<div class="empty-state"><strong>Nothing recorded ${WINDOW_NAMES[window]}</strong><p>Pick a longer period above.</p></div>`}</section>`;
+    ? `<div class="metric-trend">${sparkline(totalSeries, { width: 320, height: 56, label: 'All platforms · daily time over the last 28 days' })}<span>${weekDelta(totalSeries, totalApprox(summary, 'last28d'))} in the last 7 days against the 7 before</span></div>` : ''}</div>`;
+  return `<section>${picker}${total}${rows ? `${trend ? '<p class="time-rows-head" aria-hidden="true">Last 7 days against the 7 before</p>' : ''}<ol class="time-rows">${rows}</ol>` : `<div class="empty-state"><strong>Nothing recorded ${WINDOW_NAMES[window]}</strong><p>Pick a longer period above.</p></div>`}</section>`;
 }
 
 export function statsPage(ownerName: string, summary: TimeSpentSummary, daily: DailyTimeSeries = { days: [], sources: {} }, window: TimeWindowKey = 'last28d'): string {

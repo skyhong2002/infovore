@@ -29,7 +29,7 @@ function timeSection(time: YearTime): string {
   const rows = time.sources.map((entry) => {
     const approx = entry.method === 'estimated' ? '~' : '';
     const share = time.total ? Math.round(entry.seconds / time.total * 100) : 0;
-    return `<div class="wrapped-row"><a href="${platformPath(entry.source)}">${html(sourceLabel(entry.source))}</a><div class="bar" aria-hidden="true"><span style="width:${Math.max(1, Math.round(entry.seconds / max * 100))}%;background:${platformColors[entry.source] ?? 'var(--accent)'}"></span></div><strong>${approx}${timeAmount(entry.seconds)}</strong><span class="wrapped-share">${share}%</span></div>`;
+    return `<div class="wrapped-row"><a href="${platformPath(entry.source)}">${html(sourceLabel(entry.source))}</a><div class="bar" aria-hidden="true"><span style="width:${Math.max(1, Math.round(entry.seconds / max * 100))}%;background:${platformColors[entry.source] ?? 'var(--accent)'}"></span></div><strong>${approx}${timeAmount(entry.seconds)}</strong><span class="wrapped-share">${share ? `${share}%` : '&lt;1%'}</span></div>`;
   }).join('');
   const caveat = time.complete ? '' : '<p class="feed-note">stats.fm time for past years only counts streams synced into infovore, so it can undercount.</p>';
   return `<section class="content-section"><div class="section-heading"><div><h2>Where the year went</h2></div><span>${hours(time.total)} across ${time.sources.length} platforms, overlaps counted for each</span></div>

@@ -65,6 +65,16 @@ The unified model (`src/data/types.ts`):
 own registry for a non-card output like a feed). No source module needs to
 change.
 
+### Pages
+
+The five destinations (Home, Now, Time, Platforms, Archive) are the header row on
+wide screens and a bottom bar on phones. `src/output/pages.ts` holds that shell and
+`src/output/log.ts` the two ways every page lists activities: `activityLog`, rows
+under Taipei day headings for things that happened, and `posterShelf`, covers for
+things still in progress or queued. Rows per recorded day (`src/output/days.ts`)
+are shared by Health, Dayflow, PocketLog, ComputAI and Places. Status codes from
+the platforms are put into words in `src/output/activity-meta.ts`.
+
 ## Sources
 
 | Service | Method |
@@ -135,10 +145,11 @@ above use webp (≈10× smaller than the SVG), so this page loads fast.
 
 ## Endpoints
 
-- `GET /` — recent entries from every source in one chronological timeline
-- `GET /platforms` / `/platforms/{source}` — per-platform local mirror pages
-- `GET /cards` — card gallery (responsive HTML)
-- `GET /profile` — public cross-media profile
+- `GET /` — home: what is in progress, the last seven days hour by hour, time by platform, and each platform's total and newest entry
+- `GET /platforms` / `/platforms/{source}` — per-platform local mirror pages. In a browser, an unknown platform, one that has not synced yet and an invalid Wrapped year get a readable page with a way on; other clients keep plain text (same status codes)
+- `GET /stats` — time by platform; `?window=last24h|last28d|day|week|month|year|allTime` picks the period (default `last28d`)
+- `GET /cards` — share card gallery with SVG/PNG/WebP links and copyable Markdown
+- `GET /profile` — archive: search, years in review, latest additions and entries per platform
 - `GET /now` — current media, upcoming events, and recent activity
 - `GET /wrapped/{year}` — annual cross-media recap
 - `GET /status` — service status overview (JSON)

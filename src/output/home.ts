@@ -55,8 +55,8 @@ const homeStyles = `
 .home-coverage-track{background:linear-gradient(to right,transparent calc(25% - 1px),var(--line-strong) calc(25% - 1px) 25%,transparent 25% calc(50% - 1px),var(--line-strong) calc(50% - 1px) 50%,transparent 50% calc(75% - 1px),var(--line-strong) calc(75% - 1px) 75%,transparent 75%),var(--surface-raised);border-radius:6px;grid-column:2;grid-row:1;min-height:20px;overflow:hidden;padding:3px 0}
 .home-coverage-lane{height:7px;margin:1px 0;position:relative}.home-coverage-lane span{border-radius:2px;height:100%;min-width:2px;position:absolute;top:0}
 .home-rhythm-legend{color:var(--muted);display:flex;flex-wrap:wrap;font-size:14px;gap:4px 16px;margin-top:12px;padding-left:100px}.home-rhythm-legend i,.home-time-label i{border-radius:3px;display:inline-block;flex:none;height:10px;margin-right:7px;width:10px}
-.home-time-list{column-gap:48px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-.home-time-row{align-items:center;border-top:1px solid var(--line);color:inherit;display:grid;gap:12px;grid-template-columns:minmax(0,1fr) 72px 44px 62px;min-height:46px;text-decoration:none}
+.home-time-list{column-gap:48px;display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;grid-template-rows:repeat(var(--rows),auto)}
+.home-time-row{align-items:center;border-top:1px solid var(--line);color:inherit;display:grid;gap:12px;grid-template-columns:minmax(0,1fr) 44px 66px;min-height:46px;text-decoration:none}
 .home-time-label{align-items:center;color:var(--text);display:flex;font-size:15px;min-width:0}.home-time-row:hover .home-time-label{color:var(--accent);text-decoration:underline}
 .home-time-share{color:var(--quiet);font-size:14px;font-variant-numeric:tabular-nums;text-align:right}.home-time-value{font-size:15px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 .share-track{height:18px;margin-bottom:12px}
@@ -69,9 +69,9 @@ const homeStyles = `
 .home-platform-sync{color:var(--quiet);flex:none;font-size:13px;font-weight:400}.home-platform-sync.warn{color:var(--warn);font-weight:600}
 .home-recent-item{color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:14.5px;line-height:1.45;margin-top:2px;overflow:hidden}.home-recent-item time{color:var(--quiet);font-variant-numeric:tabular-nums}.home-recent-title{margin:0 2px 0 4px}.home-recent-title{color:var(--text);font-weight:600}
 .cloud-more{display:contents}
-@media(max-width:900px){.home-time-list,.home-platform-scroller{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.home-platform-scroller{grid-template-columns:minmax(0,1fr)}}@media(max-width:620px){.home-time-list{grid-auto-flow:row}}
 @media(max-width:620px){.home-head{align-items:start;gap:4px 14px;grid-template-columns:auto minmax(0,1fr);margin-bottom:22px}.home-avatar,.home-avatar-placeholder{height:56px;width:56px}.home-links{grid-column:1/-1;margin-left:-12px}.home-metric-grid{grid-template-columns:repeat(3,auto);margin-top:36px}.home-metric{padding:14px 12px}.home-metric:last-child{padding-right:0}.home-metric-label{font-size:14px}.home-metric-value{font-size:25px}.home-metric-note{font-size:13px}.home-metric .spark,.home-metric .info{display:none}.home-metric-row{margin-top:2px}
-.home-coverage-axis,.home-coverage-day{gap:8px;grid-template-columns:34px minmax(0,1fr) 44px}.home-coverage-label time small{display:none}.home-coverage-label time,.home-coverage-label span{font-size:13.5px}.home-rhythm-legend{padding-left:0}.home-time-row{grid-template-columns:minmax(0,1fr) 44px 62px}.home-time-spark{display:none}.cloud-more{display:none}}
+.home-coverage-axis,.home-coverage-day{gap:8px;grid-template-columns:34px minmax(0,1fr) 44px}.home-coverage-label time small{display:none}.home-coverage-label time,.home-coverage-label span{font-size:13.5px}.home-rhythm-legend{padding-left:0}.cloud-more{display:none}}
 `;
 
 const TAIPEI = 'Asia/Taipei';
@@ -135,7 +135,8 @@ export function syncAge(iso: string, now = new Date()): string {
 
 // One entry per platform: what it adds up to, then the newest thing on it.
 function overviewTile(item: PlatformOverview, latest: Activity | undefined): string {
-  const newest = latest
+  // "Reading: X" above and X again below would say it twice.
+  const newest = latest && !item.title.includes(latest.title)
     ? `<span class="home-recent-item">${latestWhen(latest)} <span class="home-recent-title">${html(latest.title)}</span> <span class="home-recent-meta">${activityMeta(latest)}</span></span>` : '';
   return `<a class="home-platform-tile" href="${platformPath(item.source)}">
     <img src="${platformLogo(item.source)}" alt="" width="44" height="44" loading="lazy">
@@ -203,7 +204,7 @@ function timeEntries(window: { key: 'last28d' | 'allTime' }, timeSpent: TimeSpen
 
 // Where the time went: one bar for the split, one list for the amounts. The
 // list is the bar's legend, so each platform is named, linked and measured once.
-function timeSection(timeSpent: TimeSpentSummary | null, sleepTime?: TimeWindows | null, dayflow?: DayflowSnapshot | null, agentTime?: TimeWindows | null, daily?: DailyTimeSeries | null, pocketlog?: DayflowSnapshot | null): string {
+function timeSection(timeSpent: TimeSpentSummary | null, sleepTime?: TimeWindows | null, dayflow?: DayflowSnapshot | null, agentTime?: TimeWindows | null, pocketlog?: DayflowSnapshot | null): string {
   const window = homeTimeWindow(timeSpent);
   const { entries, computerSeconds, phoneSeconds } = timeEntries(window, timeSpent, sleepTime, dayflow, agentTime, pocketlog);
   const heading = (tip: string, note: string) => `<div class="section-heading"><div><h2>Time by platform</h2>${tip}<p>${note}</p></div><a href="/stats">Compare periods →</a></div>`;
@@ -214,8 +215,7 @@ function timeSection(timeSpent: TimeSpentSummary | null, sleepTime?: TimeWindows
     const share = seconds / total;
     const color = platformColors[entry.source] ?? '#8caacb';
     const label = timeLabel(entry.source);
-    const series = window.key === 'last28d' ? daily?.sources[entry.source] : undefined;
-    return { share, color, label, seconds, row: `<a class="home-time-row" href="${entry.source === 'health-sleep' ? '/platforms/health#sleep' : platformPath(entry.source)}" data-source="${html(entry.source)}"><span class="home-time-label"><i style="background:${color}" aria-hidden="true"></i>${html(label)}</span><span class="home-time-spark" aria-hidden="true">${series ? sparkline(series, { width: 72, height: 20, color }) : ''}</span><span class="home-time-share">${share < 0.005 ? '&lt;1%' : `${Math.round(share * 100)}%`}</span><strong class="home-time-value">${entry.method === 'estimated' ? '~' : ''}${timeAmount(seconds)}</strong></a>` };
+    return { share, color, label, seconds, row: `<a class="home-time-row" href="${entry.source === 'health-sleep' ? '/platforms/health#sleep' : platformPath(entry.source)}" data-source="${html(entry.source)}"><span class="home-time-label"><i style="background:${color}" aria-hidden="true"></i>${html(label)}</span><span class="home-time-share">${share < 0.005 ? '&lt;1%' : `${Math.round(share * 100)}%`}</span><strong class="home-time-value">${entry.method === 'estimated' ? '~' : ''}${timeAmount(seconds)}</strong></a>` };
   });
   const notes = [
     'Added up per platform, so an hour of music while working counts for both.',
@@ -227,7 +227,7 @@ function timeSection(timeSpent: TimeSpentSummary | null, sleepTime?: TimeWindows
   ].filter(Boolean).join(' ');
   return `<section class="content-section">${heading(info(notes), `${html(timeAmount(total))} ${window.label}. Overlaps count for each platform.`)}
     <div class="share-track" aria-hidden="true">${rows.map((entry) => `<span style="flex:${entry.share.toFixed(4)} 0 0;background:${entry.color}" title="${html(entry.label)} · ${html(timeAmount(entry.seconds))}"></span>`).join('')}</div>
-    <div class="home-time-list">${rows.map((entry) => entry.row).join('')}</div></section>`;
+    <div class="home-time-list" style="--rows:${Math.ceil(rows.length / 2)}">${rows.map((entry) => entry.row).join('')}</div></section>`;
 }
 
 function rhythmSection(coverage: CoverageDay[]): string {
@@ -276,7 +276,7 @@ export function homePage(data: HomepageData): string {
       ${metric('Public entries', data.publicActivityCount.toLocaleString('en'), added ? `${added.toLocaleString('en')} media entries added this week` : 'in the archive', { tip: 'Public activities from every source: synced media, lifetime YouTube watches from urtube, each Health sleep, workout and day of steps, each Dayflow day, and each AI agent work block.' })}
     </section>
     ${rhythmSection(data.coverage ?? recordedCoverage([]))}
-    ${timeSection(data.timeSpent, data.healthSleepTime, data.dayflow, data.agentTime, data.daily, data.pocketlog)}
+    ${timeSection(data.timeSpent, data.healthSleepTime, data.dayflow, data.agentTime, data.pocketlog)}
     <section class="content-section" id="recent"><div class="section-heading"><div><h2>Platforms</h2><p>The running total and the newest entry on each</p></div><a href="/now#recent">Just happened →</a></div>${overviews.length
       ? `<div class="home-platform-scroller">${overviews.map((item) => overviewTile(item, latest.get(item.source))).join('')}</div>`
       : '<div class="empty-state"><strong>No platforms connected yet</strong><p>Each platform appears here once it is configured.</p></div>'}</section>

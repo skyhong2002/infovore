@@ -38,7 +38,7 @@ export function sleepSection(extra: HealthConnectExtra): string {
   const ticks = axis.ticks.filter((hour) => hour % 4 === 0).map((hour) => {
     const h = ((hour % 24) + 24) % 24;
     const suffix = hour < 24 ? 'day before' : hour >= 48 ? 'day after' : '';
-    return `<span class="sleep-tick${hour === axis.start ? ' first' : hour === axis.end ? ' last' : ''}" style="left:${position(hour)}%">${h % 12 || 12}${h < 12 ? 'am' : 'pm'}${suffix ? `<small>${suffix}</small>` : ''}</span>`;
+    return `<span class="sleep-tick${hour === axis.start ? ' first' : hour === axis.end ? ' last' : ''}${hour % 8 === 0 ? '' : ' minor'}" style="left:${position(hour)}%">${h % 12 || 12}${h < 12 ? 'am' : 'pm'}${suffix ? `<small>${suffix}</small>` : ''}</span>`;
   }).join('');
   const sleeping = main.segments.filter((segment) => !['awake', 'unknown'].includes(segment.stage));
   const onset = sleeping[0]?.startTime;
