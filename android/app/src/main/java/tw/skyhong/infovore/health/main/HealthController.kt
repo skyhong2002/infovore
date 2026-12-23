@@ -89,6 +89,7 @@ class HealthController(
     private lateinit var syncHint: TextView
     private lateinit var sleepNote: TextView
     private lateinit var pinnedSyncButton: Button
+    private lateinit var schedule: TextView
     private lateinit var backgroundNote: TextView
     private lateinit var progress: ProgressBar
     private lateinit var progressText: TextView
@@ -174,6 +175,20 @@ class HealthController(
             setOnClickListener { startSync(SyncKind.FULL) }
         }
         section.add(syncTextButton, 0)
+
+        progress = kit.progress(host.string(R.string.sync_in_progress))
+        section.add(progress, 12)
+        // Not a live region: page-by-page progress would make TalkBack talk constantly.
+        progressText = kit.text(Style.BODY).apply { visibility = View.GONE }
+        section.add(progressText, 4)
+
+        errorBox = kit.statusBox().apply { visibility = View.GONE }
+        section.add(errorBox, 12)
+        retryButton = kit.secondaryButton(host.string(R.string.action_retry)).apply {
+            visibility = View.GONE
+            setOnClickListener { model.sync.value.failed?.takeIf { it.retryable }?.let(::startSync) }
+        }
+        section.add(retryButton, 8)
 
         reconcile.build(section)
 
@@ -266,20 +281,6 @@ class HealthController(
         }
         section.add(okRow, 12)
 
-        progress = kit.progress(host.string(R.string.sync_in_progress))
-        section.add(progress, 12)
-        // Not a live region: page-by-page progress would make TalkBack talk constantly.
-        progressText = kit.text(Style.BODY).apply { visibility = View.GONE }
-        section.add(progressText, 4)
-
-        errorBox = kit.statusBox().apply { visibility = View.GONE }
-        section.add(errorBox, 12)
-        retryButton = kit.textButton(host.string(R.string.action_retry), inline = true).apply {
-            visibility = View.GONE
-            setOnClickListener { model.sync.value.failed?.takeIf { it.retryable }?.let(::startSync) }
-        }
-        section.add(retryButton)
-
         section.add(kit.heading(Style.SUBHEAD, host.string(R.string.health_last_heading)), 20)
         lastSyncText = kit.liveText()
         section.add(kit.labelRow(host.string(R.string.result_full_sync), lastSyncText), 8)
@@ -303,9 +304,14 @@ class HealthController(
         // Collapsed, the card still offers its main action under the status line.
         // Tonal: the dot and summary carry the state, and a fix elsewhere stays the one filled button.
         pinnedSyncButton = kit.secondaryButton(host.string(R.string.action_sync_all)).apply {
-            setOnClickListener { startSync(SyncKind.FULL) }
+            setOnClickListener {
+                section.setExpanded(true)
+                startSync(SyncKind.FULL)
+            }
         }
+        schedule = kit.text(Style.CAPTION)
         section.setCollapsedFooter(kit.column().apply {
+            addView(schedule, ViewKit.matchWrap().apply { bottomMargin = kit.dp(12) })
             addView(pinnedSyncButton, ViewKit.matchWrap().apply { bottomMargin = kit.dp(16) })
         })
         return section
@@ -488,15 +494,18 @@ class HealthController(
             notificationsOn = notificationsOn,
             lastError = lastError,
         )
-        staleBox.visibility = if (stale == null) View.GONE else View.VISIBLE
+        // A recent background failure also needs a visible cause. Manual errors have
+        // their own retry action, so avoid showing the same failure twice.
+        val savedFailure = lastError?.takeIf { !panel.busy && errorKind != SyncKind.FULL }
+        staleBox.visibility = if (savedFailure != null || (stale != null && errorKind != SyncKind.FULL)) View.VISIBLE else View.GONE
         // After a failure the one thing to do is retry (立即同步); the sleep-only shortcut steps aside.
         if (lastError != null && stale != null) sleepButton.visibility = View.GONE
-        staleBox.text = stale?.let { kit.headlined(it.headline, it.detail) }
-        lastSyncText.text = resultText(settings.lastStatus, settings.lastSyncFailed, causeShownAbove = stale != null, now, zone)
+        staleBox.text = stale?.let { kit.headlined(it.headline, it.detail) } ?: savedFailure
+        lastSyncText.text = resultText(settings.lastStatus, settings.lastSyncFailed, causeShownAbove = staleBox.visibility == View.VISIBLE || errorKind == SyncKind.FULL, now, zone)
         kit.setTone(staleBox, if (lastError != null) Tone.ERROR else Tone.WARNING)
         staleNotifyButton.visibility = if (stale?.notifyLabel == null) View.GONE else View.VISIBLE
         staleConnectionButton.visibility =
-            if (stale != null && lastError != null && tw.skyhong.infovore.health.ui.ErrorText.fixableByConnection(lastError)) View.VISIBLE else View.GONE
+            if (!panel.busy && lastError != null && tw.skyhong.infovore.health.ui.ErrorText.fixableByConnection(lastError)) View.VISIBLE else View.GONE
         // A centred text button's 48dp box already leaves air below it: keep the usual group rhythm.
         val pairedTextButton = syncTextButton.visibility == View.VISIBLE || staleConnectionButton.visibility == View.VISIBLE
         (okRow.layoutParams as? LinearLayout.LayoutParams)?.let { it.topMargin = kit.dp(if (pairedTextButton) -6 else 12); okRow.layoutParams = it }
@@ -537,6 +546,8 @@ class HealthController(
         )
         // Nothing needs the owner's attention: the section may stay collapsed.
         healthy = !panel.busy && stale == null && ui.tone == Tone.OK && !settings.lastSyncFailed && gaps == null && settings.initialImportDone
+        schedule.visibility = if (healthy) View.VISIBLE else View.GONE
+        schedule.text = host.string(if (backgroundState() == BackgroundSync.GRANTED) R.string.sync_automatic else R.string.sync_manual)
         renderNotifications(delivery)
         onRendered()
     }

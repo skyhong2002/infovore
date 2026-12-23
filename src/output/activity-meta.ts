@@ -44,12 +44,15 @@ function statusText(activity: Activity): string {
 }
 
 // How far along something is: words for the line, a share when the length is known.
-export function mediaProgress(activity: Pick<Activity, 'mediaKind' | 'extra'>): { text: string; share: number | null } {
+export function mediaProgress(activity: Pick<Activity, 'mediaKind' | 'extra' | 'status'>): { text: string; share: number | null } {
   const { watchedEpisodes, totalEpisodes, progress } = activity.extra;
   if (watchedEpisodes != null && Number(totalEpisodes) > 0) {
     return { text: `${watchedEpisodes} of ${totalEpisodes} episodes`, share: Math.min(1, Number(watchedEpisodes) / Number(totalEpisodes)) };
   }
   if (progress == null || progress === '' || progress === 0) return { text: '', share: null };
+  if (activity.status === 'completed' && ['anime', 'manga'].includes(activity.mediaKind)) {
+    return { text: `${progress} ${activity.mediaKind === 'manga' ? 'chapter' : 'episode'}${Number(progress) === 1 ? '' : 's'}`, share: null };
+  }
   const unit = activity.mediaKind === 'manga' ? 'chapter ' : activity.mediaKind === 'anime' ? 'episode ' : 'progress ';
   return { text: `${unit}${progress}`, share: null };
 }

@@ -119,7 +119,8 @@ class ReconcileController(
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
             }, ViewKit.matchWrap(kit.dp(8)))
             item.confirmLabel?.let { label ->
-                refusals.addView(kit.secondaryButton(label).apply {
+                refusals.addView(kit.outlinedButton(label).apply {
+                    if (item.confirmEnabled) setTextColor(kit.color(R.color.tone_error))
                     isEnabled = item.confirmEnabled
                     setOnClickListener { confirmDelete(item.dataType, item.expected) }
                 }, ViewKit.matchWrap(kit.dp(4)))

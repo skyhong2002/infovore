@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Script } from 'node:vm';
+import { load } from 'cheerio';
 import { app, repository } from '../src/index.js';
 import { createIngestApp } from '../src/ingest.js';
 import { Repository } from '../src/data/database.js';
@@ -108,6 +110,27 @@ test('the private location page and reads need the token and stay out of public 
     if (response.status !== 200) continue;
     assert.doesNotMatch(await response.text(), /\/location|121\.5654/, path);
   }
+});
+
+test('the location client parses as served and keeps credentials and map requests out of the shell', async () => {
+  const page = await app.request('/location');
+  assert.equal(page.headers.get('cache-control'), 'no-store');
+  const html = await page.text();
+  const $ = load(html);
+  const field = $('#unlock input[type="password"]');
+  assert.equal(field.length, 1);
+  assert.equal(field.attr('name'), undefined, 'a native form submission cannot put the token in the URL');
+  assert.equal(field.attr('autocomplete'), 'off');
+  assert.equal(field.attr('value') ?? '', '');
+  assert.equal($('#workspace[hidden]').length, 1);
+  assert.equal($('#map img, script:not([src])').length, 0);
+  assert.equal($('img[src^="http"], img[src^="//"]').length, 0);
+  assert.ok(!html.includes(TOKEN));
+  const js = await (await app.request('/location.js')).text();
+  // This is generated JavaScript. A TS build alone cannot detect lost escapes in a template literal.
+  assert.doesNotThrow(() => new Script(js, { filename: 'location.js' }));
+  assert.doesNotMatch(js, /localStorage|sessionStorage|indexedDB|document\.cookie/);
+  assert.ok(!js.includes(TOKEN));
 });
 
 test('the location tables are created on every boot without bumping the schema version', async () => {

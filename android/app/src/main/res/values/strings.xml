@@ -5,7 +5,7 @@
     <string name="header_version">版本 %1$s</string>
     <string name="setup_title">開始使用</string>
     <string name="setup_next_connection">填寫連線設定</string>
-    <string name="setup_next_permissions">授權 Health Connect</string>
+    <string name="setup_show_health">查看健康資料同步</string>
     <string name="footer_privacy">token 加密存在本機，不會備份。\n健康資料與位置只會傳到你的伺服器，不會公開。</string>
 
     <!-- Collapsible sections -->
@@ -18,9 +18,9 @@
 
     <!-- Connection settings -->
     <string name="label_endpoint">伺服器網址</string>
-    <string name="help_endpoint">請用 https:// 開頭；只有 Tailscale 私網可用 http://</string>
-    <string name="label_health_token">存取 token</string>
-    <string name="help_health_token">與伺服器的 HEALTH_CONNECT_TOKEN 相同</string>
+    <string name="help_endpoint">請用 https:// 開頭，指定的 Tailscale 位址除外</string>
+    <string name="label_health_token">存取金鑰（token）</string>
+    <string name="help_health_token">HEALTH_CONNECT_TOKEN，至少 32 字元</string>
     <string name="label_history_days">首次同步天數</string>
     <string name="help_history_days">1–%2$d 天，預設 %1$d 天；睡眠同步也讀取這段期間</string>
     <string name="action_save_connection">儲存連線設定</string>
@@ -52,7 +52,7 @@
     <string name="health_summary_unverified">歷史尚未完整核實</string>
     <string name="label_notify_switch">同步失敗時通知我</string>
     <string name="notify_paused_state">已開啟，但未允許背景讀取</string>
-    <string name="notify_on_needs_background">允許後才會有失敗通知。</string>
+    <string name="notify_on_needs_background">允許背景讀取後，才能在同步失敗時收到通知。</string>
     <string name="notify_off">背景同步連續失敗 %1$d 次時通知你（通知不含健康數值）。</string>
     <string name="notify_on">背景同步連續失敗 %1$d 次就通知；同步成功後自動清除。</string>
     <string name="notify_denied">未取得通知權限。請到系統設定 → 應用程式 → Infovore → 通知 允許後再開啟。</string>
@@ -85,11 +85,11 @@
     <string name="location_accuracy_switch">高精確度 GPS（較耗電）</string>
     <string name="location_accuracy_note">關閉時改用 Wi-Fi、基\u2060地\u2060台定位，誤差約 20–100 公尺。</string>
     <string name="location_background_action">允許背景位置</string>
-    <string name="location_status_off">未開啟。開啟後通知列會顯示「正在記錄位置」，隨時可以關閉。</string>
-    <string name="location_status_denied">需要「精確位置」權限才能記錄軌跡。若沒有出現權限視窗，請到系統設定 → 應用程式 → Infovore → 權限 開啟位置。</string>
+    <string name="location_status_off">未開啟。開啟後會要求精確位置權限，並在通知列顯示記錄狀態。</string>
+    <string name="location_status_denied">尚未開始記錄。請在「權限」中允許使用精確位置，再開啟記錄。</string>
     <string name="location_status_on">記錄中。每分鐘記一筆，靜止不重複；約每 15 分鐘上傳。</string>
     <string name="location_status_paused">記錄已暫停；打開 Infovore 即可繼續。</string>
-    <string name="location_status_no_permission">位置權限已被關閉，記錄已暫停。請關閉再開啟上方開關以重新授權。</string>
+    <string name="location_status_no_permission">記錄已暫停。請重新允許「精確位置」，回到這裡就會繼續記錄。</string>
     <string name="location_last_heading">最近紀錄</string>
     <string name="location_no_fix">尚無定位</string>
     <string name="location_fix_value">%2$s\n%1$s%3$s</string>
@@ -135,10 +135,10 @@
     <string name="action_open_connection">開啟連線設定</string>
     <string name="connection_summary_invalid">%1$d 個欄位需要修正</string>
     <string name="health_summary_needs_connection">完成連線設定後即可授權</string>
-    <string name="location_summary_no_restart">記錄中 · 需要背景位置</string>
+    <string name="location_summary_no_restart">記錄中 · 重開機後需手動恢復</string>
     <string name="health_manage_permissions">管理權限</string>
     <string name="health_granted">Health Connect 已授權</string>
-    <string name="location_background_note">未允許背景位置：重新開機後會停止。</string>
+    <string name="location_background_note">若要在重開機或更新後自動記錄，請選「一律允許」。</string>
     <string name="update_notes_heading">更新內容</string>
     <string name="button_disabled_reason">%1$s（無法使用：%2$s）</string>
     <string name="location_status_on_short">每分鐘記一筆，靜止不重複；約每 15 分鐘上傳。</string>
@@ -152,4 +152,14 @@
     <string name="location_label_upload">上次上傳</string>
     <string name="location_upload_value">%1$s\n%2$s</string>
     <string name="location_summary_recording">記錄中 · 最後定位 %1$s</string>
+    <string name="sync_automatic">背景同步已開啟 · 約每 6 小時一次</string>
+    <string name="sync_manual">需手動同步新資料</string>
+    <string name="location_permission_settings">開啟應用程式權限設定</string>
+    <string name="location_resume">繼續記錄位置</string>
+    <string name="location_summary_off">未開啟 · 可匯入 Google 地圖時間軸</string>
+    <string name="location_import_active">未開啟 · 正在匯入時間軸</string>
+    <string name="location_import_running">離開畫面仍會繼續匯入。取消後會保留已上傳的資料。</string>
+    <string name="location_import_progress">時間軸匯入進度</string>
+    <string name="location_import_again">重新選擇時間軸檔案</string>
+    <string name="update_recheck">重新檢查更新</string>
 </resources>

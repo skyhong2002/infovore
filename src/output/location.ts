@@ -1,61 +1,141 @@
-// The private location page: a data-free shell. The token and everything it
-// unlocks live only in this tab's memory; the map tiles come from
-// OpenStreetMap (allowed by the CSP's img-src https:), the track is drawn here.
+// The private location page is a data-free shell. Only the tab holds the bearer
+// token. No map requests run until the user unlocks the page.
 export function locationPage(): string {
-  return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>位置足跡 · Infovore</title><style>
-:root{color-scheme:light dark;--bg:#f3f4f6;--card:#ffffff;--ink:#20252d;--muted:#596273;--line:#dce0e7;--accent:#2f6f9f;--track:#d9480f;--visit:#2f6f9f}
-@media(prefers-color-scheme:dark){:root{--bg:#121418;--card:#1c1f25;--ink:#f2f4f8;--muted:#b8bfca;--line:#323844;--accent:#8ec5ec;--track:#ff8a4c;--visit:#8ec5ec}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif}a{color:var(--accent)}
-header{border-bottom:1px solid var(--line);padding:18px 5vw;display:flex;justify-content:space-between;gap:24px}header a{text-decoration:none}
-main{max-width:1080px;margin:auto;padding:32px 24px}h1{font-size:clamp(30px,5vw,44px);letter-spacing:-1px;margin:4px 0}h2{font-size:19px;margin:0 0 10px}p{margin:8px 0}
-.eyebrow,.meta{color:var(--muted);font-size:14px}.toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:20px 0}
-button,input{font:inherit;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:8px 14px;background:var(--card);color:var(--ink)}button{cursor:pointer}button:disabled{opacity:.55;cursor:wait}
-.primary{background:var(--accent);color:var(--bg);border-color:var(--accent)}input[type=password]{width:min(100%,440px)}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;margin-bottom:16px}
-.layout{display:grid;grid-template-columns:1fr 300px;gap:20px;align-items:start}
-.map{position:relative;height:min(62vh,520px);overflow:hidden;border-radius:16px;border:1px solid var(--line);background:var(--line);touch-action:none;cursor:grab}
-.map img{position:absolute;width:256px;height:256px;user-select:none;-webkit-user-drag:none;pointer-events:none}
-.map #fog img{opacity:1}.map svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;z-index:2}.zoom button{min-height:40px;width:40px;padding:0;font-size:20px}
-.credit{position:absolute;right:0;bottom:0;background:var(--card);opacity:.85;font-size:12px;padding:2px 8px;border-top-left-radius:8px;z-index:2}
-.number{font-size:32px;line-height:1.25;font-weight:650}.now{font-size:18px;font-weight:600}
-.entry{display:grid;grid-template-columns:92px 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--line)}.entry:first-child{border-top:0}
-.time{font-variant-numeric:tabular-nums;font-size:14px;color:var(--muted)}.kind{font-size:13px;color:var(--accent);font-weight:600}
-.empty{padding:28px 8px;text-align:center;color:var(--muted)}#logout{margin-left:auto}[hidden]{display:none!important}
-@media(max-width:760px){main{padding:20px 16px}.layout{grid-template-columns:1fr}header{padding:16px}.toolbar{gap:8px}}
-</style><script src="/location.js" defer></script></head><body><header><a href="/">◈ Infovore</a><nav><a href="/">瀏覽 Infovore</a></nav></header><main>
-<div class="eyebrow">Infovore · 私人位置紀錄</div><h1>位置足跡</h1><p class="meta">手機記錄的位置與匯入的 Google 地圖時間軸，只在解鎖後顯示。</p>
-<form id="unlock" class="panel"><h2>開啟私人位置紀錄</h2><p>輸入 app 連線設定中的 HEALTH_CONNECT_TOKEN（或伺服器另設的 LOCATION_TOKEN）。</p><label for="token">位置金鑰</label><div class="toolbar"><input id="token" type="password" autocomplete="off" required minlength="32"><button class="primary">解鎖</button></div><p class="meta">金鑰只保留在此分頁記憶體，重新整理或鎖定後需重新輸入。</p></form>
+  return `<!doctype html>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="strict-origin">
+<title>位置足跡 · Infovore</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f3ef;--card:#fff;--ink:#15171c;--muted:#565d67;--line:#dededb;--accent:#3d5f8f;--soft:#e8edf5;--gold:#7a5c2c;--error:#a32b24;--track:#ba490f;--visit:#335884;--halo:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#0e0f12;--card:#16181d;--ink:#f3f4f6;--muted:#aab1bb;--line:#343940;--accent:#a9c1e6;--soft:#252f40;--gold:#cfae78;--error:#ffaba4;--track:#ff994f;--visit:#a9c1e6;--halo:#20242b}}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:16px/1.55 system-ui,"PingFang TC","Noto Sans TC",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+[hidden]{display:none!important}a{color:var(--accent);text-underline-offset:4px}p,h1,h2{margin:0}h1{font-size:clamp(26px,4vw,36px);line-height:1.3}h2{font-size:18px}
+button,input{min-width:0;min-height:48px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:inherit;font:inherit;padding:8px 14px}
+button{cursor:pointer;font-weight:600}button:hover:enabled{background:var(--soft);border-color:var(--accent)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}input:not([type=checkbox]){border-color:var(--muted)}input[aria-invalid=true]{border-color:var(--error)}#title:focus{outline:none}
+.primary:disabled{opacity:1;cursor:wait}.primary,.primary:hover:enabled{background:var(--accent);color:var(--bg);border-color:var(--accent)}.primary:hover:enabled{filter:brightness(1.1)}
+.meta,.time{font-size:14px;color:var(--muted)}.meta{white-space:pre-line}.label{font-size:14px;font-weight:650;color:var(--gold);letter-spacing:.05em}
+header{border-bottom:1px solid var(--line)}.wrap{max-width:1192px;margin:auto;padding-inline:24px}.row,.brand,.tools,.dates,.legend,.fog{display:flex;align-items:center;gap:10px}.row,.fog{justify-content:space-between;flex-wrap:wrap}
+header .row{min-height:72px}.brand{text-decoration:none;font-size:22px;font-weight:700;letter-spacing:-.6px;color:var(--ink);min-height:48px}.brand img{border-radius:9px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;min-width:0}
+#unlock{max-width:480px;margin:clamp(32px,10vh,120px) auto;padding:clamp(22px,5vw,40px);box-shadow:0 14px 40px -28px #15171c55}
+#unlock h1{margin:6px 0 10px}#unlock label{display:block;font-weight:650;margin-top:26px}#unlock input,#unlock button{width:100%;margin-top:8px}
+#unlock button{margin-top:20px}#unlock .meta{margin-top:10px}#unlock .privacy{padding-top:16px;margin-top:22px;border-top:1px solid var(--line)}
+#error{color:var(--error);margin-top:10px;font-size:15px}#error:empty{margin:0}#unlock code{font-size:13px}
+main{padding-block-end:44px}.heading{padding-block:28px 20px}.heading .meta{margin-top:4px}.tools,.dates{flex-wrap:wrap;gap:8px}.dates button,.icon{min-width:48px;padding:6px 10px;font-size:21px}
+#day{width:162px;padding-inline:8px}#today{font-size:16px}.icon{display:grid;place-items:center}.icon svg{width:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#notice{padding:clamp(28px,7vh,72px) 20px;text-align:center}#notice p{margin:8px auto 0;max-width:38em;text-wrap:balance}#notice button{margin-top:20px}
+.layout.no-day{display:block;margin-top:16px}.no-day #journey{padding:0}.no-day .fog{border-top:0}.layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(340px,1fr);gap:20px;align-items:start}
+#journey{padding:0;overflow:hidden}.summary{padding:16px 20px}.number{font-size:26px;font-weight:700}.summary .meta{margin-top:3px}
+.map{height:clamp(320px,49vh,540px);position:relative;overflow:hidden;background:var(--line);touch-action:none;cursor:grab;isolation:isolate}
+.map:focus-visible{outline-offset:-4px}.map:active{cursor:grabbing}.map img{position:absolute;width:256px;height:256px;user-select:none;-webkit-user-drag:none;pointer-events:none}
+#overlay,#plane{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#plane{transform-origin:0 0}
+.zoom{position:absolute;right:12px;top:12px;display:grid;gap:6px}.zoom button{width:48px;font-size:22px;padding:0;box-shadow:0 2px 8px #1112}
+.credit{position:absolute;right:0;bottom:0;background:var(--card);font-size:12px;padding:4px 8px;border-top-left-radius:8px}
+.legend{padding:6px 18px;flex-wrap:wrap;gap:12px;min-height:56px}.legend span:before,.kind:before{content:"";display:inline-block;width:10px;height:10px;background:var(--accent);border-radius:50%;margin-right:6px}
+.legend .track:before,.trip .kind:before{width:18px;height:4px;vertical-align:middle;background:var(--track);border-radius:3px}
+#fit{margin-left:auto;color:var(--accent);padding:6px 10px;font-size:15px;border-color:transparent}
+.fog{border-top:1px solid var(--line);padding:14px 20px}.fog strong{font-size:18px}.fog label{display:flex;gap:8px;align-items:center;min-height:48px;cursor:pointer}
+#fogToggle{width:22px;height:22px;min-height:0;margin:0;accent-color:var(--accent)}#fogMeta,#tileError{flex-basis:100%}#tileError{padding:8px 20px;color:var(--error)}
+#noMap{padding:0 20px 18px}.stop{display:inline-flex;align-items:center;gap:7px}.stop:before{display:none}.stop b{background:var(--visit);color:var(--halo);display:inline-grid;place-items:center;min-width:22px;height:22px;padding-inline:4px;border-radius:20px;font-size:13px}
+#message:not(:empty){margin-top:10px}.entry{padding:18px 0;border-top:1px solid var(--line)}.entry:first-child{margin-top:14px}.entry:last-child{padding-bottom:0}
+.kind{color:var(--accent);font-weight:600;font-size:14px}.entry h3{margin:4px 0;font-size:17px}.entry button{border:0;color:var(--accent);padding:6px 0;background:transparent;font-size:15px}.entry a,#nowLink{display:inline-flex;align-items:center;min-height:48px;font-size:15px}
+.entry .actions{justify-content:flex-start;gap:20px}.entry button[aria-pressed=true]{text-decoration:underline;text-underline-offset:5px}
+.archive{margin-top:20px;display:grid;grid-template-columns:1fr 1fr;gap:24px}.archive .meta{margin-top:6px}.archive section+section{padding-left:24px;border-left:1px solid var(--line)}
+#now{font-size:19px;font-weight:600;margin-top:6px}footer{margin-top:16px}
+@media(max-width:820px){.layout,.archive{grid-template-columns:1fr;gap:14px}.archive section+section{border:0;padding:14px 0 0;border-top:1px solid var(--line)}.wrap{padding-inline:16px}.heading{padding-block:18px 14px}.panel{padding:18px}.map{height:clamp(286px,40svh,400px)}header .row{min-height:64px}.tools{width:100%;justify-content:space-between}.summary,.fog{padding:14px 16px}.number{font-size:23px}.dates{flex:1;flex-wrap:nowrap}.dates #day{width:0;flex:1;min-width:130px}.legend{padding-inline:14px;gap:6px}.meta{font-size:14px}}
+@media(max-width:420px){.tools,.dates{gap:5px}#day{font-size:15px;padding-inline:4px}#today{padding-inline:8px}.dates button,.icon{padding-inline:6px}}
+@media(max-width:368px){.tools{flex-wrap:nowrap}.dates{display:grid;grid-template-columns:48px minmax(130px,1fr) 48px}.dates #day{width:100%}#today{grid-column:1/-1}.tools{align-items:flex-start}#refresh{min-width:42px}.wrap{padding-inline:10px}}
+</style><script src="/location.js" defer></script></head>
+<body>
+<header><div class="wrap row">
+  <a class="brand" href="/"><img src="/logos/infovore.png?v=muted" width="36" height="36" alt="">infovore</a>
+  <span class="meta" id="private">私人紀錄</span><button id="logout" hidden>鎖定</button>
+</div></header>
+<main class="wrap">
+<form id="unlock" class="panel" autocomplete="off">
+  <div class="label">私人位置紀錄</div><h1>位置足跡</h1>
+  <p>解鎖後就能查看手機記錄的路線，以及從 Google 地圖時間軸匯入的停留與移動。</p>
+  <label for="token">位置金鑰</label>
+  <input id="token" type="password" autocomplete="off" required minlength="32" aria-describedby="hint error" placeholder="貼上至少 32 個字元的金鑰">
+  <p id="error" role="alert"></p>
+  <p class="meta" id="hint">使用 App「連線設定」的 <code>HEALTH_CONNECT_TOKEN</code>。若伺服器另設 <code>LOCATION_TOKEN</code>，請用該金鑰。</p>
+  <button id="submit" class="primary">解鎖</button>
+  <button type="button" id="cancel" hidden>取消</button>
+  <p class="meta privacy">金鑰只保留在此分頁。鎖定、重新整理網頁或離開後，需要再次輸入。</p>
+</form>
 <div id="workspace" hidden>
-<div class="toolbar"><button id="previous" aria-label="前一天">←</button><label for="day">日期</label><input id="day" type="date"><button id="next" aria-label="後一天">→</button><button id="today">今天</button><button id="refresh">重新整理</button><button id="logout">鎖定</button></div>
-<div class="layout"><section aria-label="地圖與時間軸">
-<div class="map" id="map" role="img" aria-label="當天軌跡地圖"><div class="zoom"><button id="zoomIn" type="button" aria-label="放大">+</button><button id="zoomOut" type="button" aria-label="縮小">−</button></div><div id="tiles"></div><div id="fog"></div><svg id="overlay" aria-hidden="true"></svg><div class="credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div></div>
-<div class="panel" style="margin-top:16px"><h2>這一天</h2><div id="message" class="meta" role="status" aria-live="polite"></div><div id="timeline"></div></div>
-</section><aside>
-<div class="panel"><h2>目前位置</h2><p id="now" class="now">—</p><p id="nowMeta" class="meta"></p><p><a id="nowLink" href="#" target="_blank" rel="noopener" hidden>在 Google 地圖開啟</a></p></div>
-<div class="panel"><h2>當天移動</h2><div id="distance" class="number">—</div><p id="counts" class="meta"></p></div>
-<div class="panel" id="fogPanel" hidden><h2>Fog of World</h2><div id="fogArea" class="number">—</div><p id="fogMeta" class="meta"></p><label class="meta"><input id="fogToggle" type="checkbox" checked style="min-height:0;width:auto;margin-right:6px">在地圖上顯示迷霧</label></div>
-<div class="panel"><h2>資料狀態</h2><p id="status" class="meta"></p></div>
-</aside></div>
-<p class="meta">Asia/Taipei · 每天 00:00 起算。手機定位是抽樣記錄，室內或關閉定位時會有空白。</p></div>
-<p id="error" role="alert"></p></main></body></html>`;
+  <div class="heading row">
+    <div><h1 id="title" tabindex="-1">位置足跡</h1><p class="meta" id="dateLabel"></p></div>
+    <div class="tools">
+      <div class="dates"><button id="previous" aria-label="前一天">←</button><input id="day" type="date" aria-label="日期" required><button id="next" aria-label="後一天">→</button><button id="today">今天</button></div>
+      <button id="refresh" class="icon" aria-label="重新整理" title="重新整理"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 6"/></svg></button>
+    </div>
+  </div>
+  <div id="notice" class="panel" hidden><h2 id="noticeTitle"></h2><p class="meta" id="noticeText"></p><button id="retry" class="primary">重試</button></div>
+  <div id="results" hidden>
+    <div class="layout" id="dayLayout">
+      <section class="panel" id="journey" aria-label="當天路線">
+        <div class="summary row" id="summary"><div><h2>當天移動</h2><p class="meta" id="counts"></p></div><strong id="distance" class="number"></strong></div>
+        <div id="map" class="map" tabindex="0" role="region" aria-label="當天軌跡地圖，方向鍵移動，加減鍵縮放，Home 回到全程">
+          <div id="plane"><div id="tiles"></div><div id="fog"></div><svg id="overlay" aria-hidden="true"></svg></div>
+          <div class="zoom"><button id="zoomIn" aria-label="放大">+</button><button id="zoomOut" aria-label="縮小">−</button></div>
+          <div class="credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></div>
+        </div>
+        <div class="legend meta" id="legend"><span class="track" id="trackKey">路線</span><span id="visitKey">停留</span><button id="fit">顯示全程</button></div>
+        <p id="noMap" class="meta" hidden>這一天的移動沒有座標，無法顯示路線。</p>
+        <p id="tileError" class="meta" role="status" hidden></p>
+        <div id="fogPanel" class="fog" hidden>
+          <div><p class="label">Fog of World</p><strong>累計探索 <span id="fogArea"></span></strong></div>
+          <button id="explore" hidden>查看探索地圖</button>
+          <label id="fogLabel"><input id="fogToggle" type="checkbox" checked>顯示迷霧</label>
+          <p id="fogMeta" class="meta"></p>
+        </div>
+      </section>
+      <section class="panel" id="events"><h2>當天時間軸</h2><p id="message" class="meta"></p><div id="timeline"></div></section>
+    </div>
+    <aside class="archive panel">
+      <section><h2>最近一次定位</h2><p id="now"></p><p id="nowMeta" class="meta"></p><a id="nowLink" target="_blank" rel="noopener noreferrer" hidden>在 Google 地圖開啟 ↗</a></section>
+      <section><h2>全部紀錄</h2><p id="status" class="meta"></p></section>
+    </aside>
+    <footer class="meta">每天從台北時間 00:00 起算。定位為抽樣紀錄，室內或關閉定位時可能有空白。</footer>
+  </div>
+</div>
+<p id="announce" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></p>
+</main></body></html>`;
 }
 
-export const locationScript = `(() => {
+export const locationScript = String.raw`(() => {
 const $ = id => document.getElementById(id);
-let token = '', request = 0, controller, data = null, view = null, drag = null, fogReady = false;
-// Fog tiles need the token, so they are fetched here and shown from blob URLs (kept per tab, freed on lock).
+const map = $('map'), dayInput = $('day');
+let token = '', request = 0, controller, data = null, view = null, focus = [], fogReady = false;
 const fogTiles = new Map();
-function fogTile(z, x, y) {
-  const key = z+'/'+x+'/'+y;
+// The page CSP accepts data: images, not blob: URLs. Keep private tiles in a
+// bounded in-memory cache and discard it on lock, refresh or a change of day.
+function fogTile(key) {
   if (!fogTiles.has(key)) {
-    if (fogTiles.size > 300) { const [old, url] = fogTiles.entries().next().value; url.then(u => u && URL.revokeObjectURL(u)); fogTiles.delete(old); }
-    fogTiles.set(key, fetch('/api/location/fog/'+key+'.png', {headers: {Authorization: 'Bearer '+token}, cache: 'no-store'})
-      .then(r => r.ok ? r.blob() : null).then(b => b ? URL.createObjectURL(b) : null).catch(() => null));
+    if (fogTiles.size >= 160) fogTiles.delete(fogTiles.keys().next().value);
+    const tile = fetch('/api/location/fog/'+key+'.png', {headers: {Authorization: 'Bearer '+token}, cache: 'no-store', signal:controller.signal})
+      .then(r => r.ok ? r.blob() : Promise.reject())
+      .then(blob => new Promise((resolve,reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      })).catch(() => {
+        if (fogTiles.get(key) === tile) fogTiles.delete(key);
+        return null;
+      });
+    fogTiles.set(key, tile);
   }
   return fogTiles.get(key);
 }
-function clearFog() { for (const url of fogTiles.values()) url.then(u => u && URL.revokeObjectURL(u)); fogTiles.clear(); $('fog').replaceChildren(); }
+function tileError(img) {
+  if (!img.isConnected) return;
+  $('tileError').hidden = false;
+  $('tileError').textContent = '部分底圖或迷霧未載入。請確認網路後重新整理，時間軸仍可查看。';
+}
 const TZ = 'Asia/Taipei';
 const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0,10);
 $('day').value = today(); $('day').max = today();
@@ -77,24 +157,31 @@ const placeName = v => v.name || PLACE[(v.semanticType||'').toUpperCase()] || '�
 const project = (lat, lng, z) => { const s = 256 * 2 ** z, r = Math.PI / 180, y = Math.log(Math.tan(Math.PI/4 + Math.max(-85.05, Math.min(85.05, lat)) * r / 2)); return [(lng + 180) / 360 * s, (1 - y / Math.PI) / 2 * s]; };
 function fit(points) {
   const box = $('map').getBoundingClientRect();
-  if (!points.length) return {z: 12, center: project(25.04, 121.56, 12), w: box.width, h: box.height};
-  for (let z = 17; z >= 2; z--) {
-    const xy = points.map(p => project(p[0], p[1], z));
-    const xs = xy.map(p => p[0]), ys = xy.map(p => p[1]);
-    if (Math.max(...xs) - Math.min(...xs) <= box.width - 60 && Math.max(...ys) - Math.min(...ys) <= box.height - 60)
-      return {z, center: [(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2], w: box.width, h: box.height};
+  let west = Infinity, east = -Infinity, north = Infinity, south = -Infinity;
+  for (const [lat,lng] of points) {
+    const [x,y] = project(lat,lng,0);
+    west = Math.min(west,x); east = Math.max(east,x);
+    north = Math.min(north,y); south = Math.max(south,y);
   }
-  return {z: 2, center: project(0, 0, 2), w: box.width, h: box.height};
+  // Leave extra room on the right for the zoom buttons.
+  const scale = Math.min((box.width-96)/(east-west),(box.height-76)/(south-north));
+  const z = Math.max(2,Math.min(17,Math.floor(Math.log2(scale))));
+  return {z,center:[(west+east)*2**(z-1)+(points.length > 1 ? 20 : 0),(north+south)*2**(z-1)]};
 }
 function draw() {
   if (!view) return;
   const {z, center} = view, box = $('map').getBoundingClientRect(); view.w = box.width; view.h = box.height;
-  const left = center[0] - view.w / 2, top = center[1] - view.h / 2, n = 2 ** z, tiles = [];
+  // Align both tile layers and the route on the same integer grid. Fractional
+  // boundaries can leave a hairline seam between translucent fog tiles.
+  const left = Math.round(center[0] - view.w / 2), top = Math.round(center[1] - view.h / 2);
+  const n = 2 ** z, tiles = [];
   for (let ty = Math.floor(top / 256); ty <= Math.floor((top + view.h) / 256); ty++) {
     if (ty < 0 || ty >= n) continue;
     for (let tx = Math.floor(left / 256); tx <= Math.floor((left + view.w) / 256); tx++) {
       const img = document.createElement('img'); img.alt = ''; img.decoding = 'async'; img.loading = 'lazy';
-      img.src = 'https://tile.openstreetmap.org/'+z+'/'+(((tx % n) + n) % n)+'/'+ty+'.png';
+      img.dataset.key = z+'/'+(((tx % n) + n) % n)+'/'+ty;
+      img.onerror = () => tileError(img);
+      img.src = 'https://tile.openstreetmap.org/'+img.dataset.key+'.png';
       img.style.left = (tx * 256 - left)+'px'; img.style.top = (ty * 256 - top)+'px'; tiles.push(img);
     }
   }
@@ -102,9 +189,9 @@ function draw() {
   const fog = [];
   if (fogReady && $('fogToggle').checked && token) {
     for (const tile of tiles) {
-      const [, fz, fx, fy] = /\/(\d+)\/(\d+)\/(\d+)\.png$/.exec(tile.src);
+      const key = tile.dataset.key;
       const img = document.createElement('img'); img.alt = ''; img.style.left = tile.style.left; img.style.top = tile.style.top;
-      fogTile(fz, fx, fy).then(url => { if (url) img.src = url; });
+      fogTile(key).then(url => { if (url) img.src = url; else tileError(img); });
       fog.push(img);
     }
   }
@@ -115,92 +202,365 @@ function draw() {
   if (data) {
     const track = data.points.map(p => at(p.lat, p.lng).map(v => v.toFixed(1)).join(',')).join(' ');
     if (data.points.length > 1) {
-      parts.push(el('polyline', {points: track, fill: 'none', stroke: 'var(--card)', 'stroke-width': 7, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', opacity: .8}));
+      parts.push(el('polyline', {points: track, fill: 'none', stroke: 'var(--halo)', 'stroke-width': 7, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', opacity: .8}));
       parts.push(el('polyline', {points: track, fill: 'none', stroke: 'var(--track)', 'stroke-width': 4, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'}));
     }
-    for (const v of data.visits) { const p = at(v.lat, v.lng); parts.push(el('circle', {cx: p[0], cy: p[1], r: 8, fill: 'var(--visit)', stroke: 'var(--card)', 'stroke-width': 3})); }
-    const last = data.day === today() && data.latest ? data.latest : data.points[data.points.length - 1];
-    if (last) { const p = at(last.lat, last.lng); parts.push(el('circle', {cx: p[0], cy: p[1], r: 13, fill: 'var(--track)', opacity: .25}), el('circle', {cx: p[0], cy: p[1], r: 6, fill: 'var(--track)', stroke: 'var(--card)', 'stroke-width': 2})); }
+    for (const a of data.activities) {
+      for (const pair of tripPoints(a)) {
+        const p = at(...pair);
+        parts.push(el('circle', {cx:p[0],cy:p[1],r:5,fill:'var(--track)',stroke:'var(--halo)','stroke-width':2}));
+      }
+    }
+    const last = data.points[data.points.length - 1];
+    if (last) { const p = at(last.lat, last.lng); parts.push(el('circle', {cx: p[0], cy: p[1], r: 13, fill: 'var(--track)', opacity: .25}), el('circle', {cx: p[0], cy: p[1], r: 6, fill: 'var(--track)', stroke: 'var(--halo)', 'stroke-width': 2})); }
+    // Match each numbered stop to its timeline row, even when the last fix
+    // coincides with a stay.
+    data.visits.forEach((v,index) => {
+      const [x,y] = at(v.lat,v.lng);
+      const label = el('text',{x,y,'text-anchor':'middle','dominant-baseline':'central',
+        'font-size':12,'font-weight':700,fill:'var(--halo)'});
+      label.textContent = String(index+1);
+      parts.push(el('circle',{cx:x,cy:y,r:index<99 ? 12 : 17,fill:'var(--visit)',stroke:'var(--halo)','stroke-width':2}),label);
+    });
   }
   svg.replaceChildren(...parts);
 }
-function zoom(delta) {
-  if (!view) return; const nz = Math.max(2, Math.min(19, view.z + delta)); const f = 2 ** (nz - view.z);
-  view = {...view, z: nz, center: [view.center[0] * f, view.center[1] * f]}; draw();
+// Keep the same geographic point under the cursor or midpoint of a pinch.
+const pointers = new Map();
+let gesture;
+function clearGesture() {
+  pointers.clear();
+  gesture = null;
+  $('plane').style.transform = '';
 }
-$('zoomIn').onclick = () => zoom(1); $('zoomOut').onclick = () => zoom(-1);
-$('map').addEventListener('pointerdown', e => { if (e.target.closest('button,a') || !view) return; drag = {x: e.clientX, y: e.clientY, c: view.center}; $('map').setPointerCapture(e.pointerId); });
-$('map').addEventListener('pointermove', e => { if (!drag) return; view.center = [drag.c[0] - (e.clientX - drag.x), drag.c[1] - (e.clientY - drag.y)]; draw(); });
-const stop = () => { drag = null; }; $('map').addEventListener('pointerup', stop); $('map').addEventListener('pointercancel', stop);
-$('map').addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1 : -1); }, {passive: false});
-window.addEventListener('resize', draw);
-
-function timeline() {
-  const items = [...data.visits.map(v => ({at: v.start, v})), ...data.activities.map(a => ({at: a.start, a}))].sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
-  const list = $('timeline'); list.replaceChildren();
-  for (const item of items) {
-    const row = node('div', null, 'entry'), body = node('div');
-    if (item.v) {
-      const v = item.v; row.append(node('div', time(v.start)+'–'+time(v.end), 'time'));
-      const link = node('a', placeName(v)); link.href = mapsLink(v.lat, v.lng, v.placeId); link.target = '_blank'; link.rel = 'noopener';
-      body.append(node('div', '停留', 'kind'), link, node('div', duration(minutes(v.start, v.end))+' · '+coords(v.lat, v.lng), 'meta'));
-    } else {
-      const a = item.a; row.append(node('div', time(a.start)+'–'+time(a.end), 'time'));
-      body.append(node('div', '移動', 'kind'), node('div', modeName(a.mode)), node('div', duration(minutes(a.start, a.end))+(a.distanceMeters ? ' · '+km(a.distanceMeters) : ''), 'meta'));
-    }
-    row.append(body); list.append(row);
+function showArea(points) {
+  clearGesture();
+  view = fit(points);
+  draw();
+}
+function fitDay() {
+  if (!data || map.hidden) return;
+  if (!focus.length) {
+    // An explicit exploration view on days without a route. No point is
+    // drawn for another day's fix.
+    clearGesture();
+    const latest = data.latest;
+    view = latest ? {z:12,center:project(latest.lat,latest.lng,12)} : {z:2,center:project(0,0,2)};
+    draw();
+    return;
   }
-  return items.length;
+  showArea(focus);
+  for (const button of $('timeline').querySelectorAll('button')) button.setAttribute('aria-pressed','false');
 }
-function clear() { data = null; view = null; $('timeline').replaceChildren(); $('tiles').replaceChildren(); $('overlay').replaceChildren(); $('distance').textContent = '—'; $('counts').textContent = ''; }
-function lock() { request++; controller?.abort(); token = ''; clearFog(); fogReady = false; $('fogPanel').hidden = true; $('token').value = ''; clear(); $('now').textContent = '—'; $('nowMeta').textContent = ''; $('nowLink').hidden = true; $('status').textContent = ''; $('workspace').hidden = true; $('unlock').hidden = false; $('error').textContent = ''; }
-async function get(path, signal) {
-  const response = await fetch(path, {headers: {Authorization: 'Bearer '+token}, cache: 'no-store', signal});
-  if (response.status === 401) { const e = new Error('unauthorized'); e.unauthorized = true; throw e; }
-  if (!response.ok) throw new Error('HTTP '+response.status);
+function zoom(delta, x = 0, y = 0) {
+  if (!view) return;
+  const z = Math.max(2, Math.min(19, view.z + delta)), f = 2 ** (z - view.z);
+  view = {...view, z, center:[(view.center[0]+x)*f-x, (view.center[1]+y)*f-y]};
+  draw();
+}
+$('zoomIn').onclick = () => zoom(1);
+$('zoomOut').onclick = () => zoom(-1);
+$('fit').onclick = fitDay;
+map.addEventListener('keydown', e => {
+  if (!view || e.target !== map || e.ctrlKey || e.metaKey || e.altKey) return;
+  const directions = {ArrowLeft:[-80,0],ArrowRight:[80,0],ArrowUp:[0,-80],ArrowDown:[0,80]};
+  const shift = directions[e.key];
+  if (shift) { view.center = view.center.map((v,i) => v+shift[i]); draw(); }
+  else if (e.key === '+' || e.key === '=') zoom(1);
+  else if (e.key === '-') zoom(-1);
+  else if (e.key === 'Home') fitDay();
+  else return;
+  e.preventDefault();
+});
+function position() {
+  const [a,b=a] = pointers.values();
+  const rect = map.getBoundingClientRect();
+  return {x:(a.x+b.x-rect.left-rect.right)/2, y:(a.y+b.y-rect.top-rect.bottom)/2,
+    distance:Math.max(1,Math.hypot(b.x-a.x,b.y-a.y))};
+}
+function updateGesture(commit) {
+  const p = position();
+  const change = Math.log2(p.distance/gesture.distance);
+  const z = Math.max(2, Math.min(19, view.z+(commit ? Math.round(change) : change)));
+  const scale = 2 ** (z-view.z);
+  if (commit) {
+    view.center = [(view.center[0]+gesture.x)*scale-p.x, (view.center[1]+gesture.y)*scale-p.y];
+    view.z = z;
+    $('plane').style.transform = '';
+    draw();
+  } else {
+    // Move the existing tiles during the gesture. Request new tiles only on release.
+    const x = (1-scale)*view.w/2 + p.x-gesture.x*scale;
+    const y = (1-scale)*view.h/2 + p.y-gesture.y*scale;
+    $('plane').style.transform = 'translate('+x+'px,'+y+'px) scale('+scale+')';
+  }
+}
+map.addEventListener('pointerdown', e => {
+  if (!view || e.button !== 0 || e.target.closest('button,a') || pointers.size >= 2) return;
+  if (gesture) updateGesture(true);
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  map.setPointerCapture(e.pointerId);
+  gesture = position();
+});
+map.addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  updateGesture(false);
+});
+function stop(e) {
+  if (!pointers.has(e.pointerId)) return;
+  updateGesture(true);
+  pointers.delete(e.pointerId);
+  gesture = pointers.size ? position() : null;
+}
+for (const type of ['pointerup','pointercancel','lostpointercapture']) map.addEventListener(type,stop);
+map.addEventListener('wheel', e => {
+  if (gesture || !view || !e.deltaY) return;
+  e.preventDefault();
+  const r = map.getBoundingClientRect();
+  zoom(e.deltaY < 0 ? 1 : -1, e.clientX-r.left-r.width/2, e.clientY-r.top-r.height/2);
+},{passive:false});
+window.addEventListener('resize', () => { if (view) fitDay(); });
+
+function tripPoints(a) {
+  return [[a.startLat,a.startLng],[a.endLat,a.endLng]].filter(pair => pair.every(Number.isFinite));
+}
+function timeline() {
+  const items = [...data.visits.map((v,index) => ({at:v.start,v,index})), ...data.activities.map(a => ({at:a.start,a}))].sort((x,y) => Date.parse(x.at)-Date.parse(y.at));
+  const list = $('timeline');
+  const clock = v => localDay(v) === data.day ? time(v) : stamp(v);
+  for (const {v,a,index} of items) {
+    const item = v || a, title = v ? placeName(v) : modeName(a.mode);
+    const row = node('article',null,v ? 'entry' : 'entry trip');
+    const head = node('div',null,'row');
+    const kind = node('span',v ? '停留' : '移動',v ? 'kind stop' : 'kind');
+    if (v) kind.prepend(node('b',index+1));
+    head.append(kind,node('span',clock(item.start)+' – '+clock(item.end),'time'));
+    const detail = v ? coords(v.lat,v.lng) : a.distanceMeters ? km(a.distanceMeters) : '';
+    row.append(head,node('h3',title),node('p',duration(minutes(item.start,item.end))+(detail ? ' · '+detail : ''),'meta'));
+    const points = v ? [[v.lat,v.lng]] : tripPoints(a);
+    if (points.length) {
+      const actions = node('div',null,'row actions');
+      const locate = node('button',v ? '在地圖上查看' : '查看起訖點');
+      locate.setAttribute('aria-label',locate.textContent+'：'+title+'，'+clock(item.start));
+      locate.setAttribute('aria-pressed','false');
+      locate.onclick = () => {
+        for (const button of list.querySelectorAll('button')) button.setAttribute('aria-pressed',String(button === locate));
+        showArea(points);
+        map.focus({preventScroll:true});
+        map.scrollIntoView({block:'nearest'});
+      };
+      actions.append(locate);
+      if (v) {
+        const link = node('a','Google 地圖 ↗');
+        link.href = mapsLink(v.lat,v.lng,v.placeId);
+        link.setAttribute('aria-label','在 Google 地圖開啟 '+title+'（新分頁）');
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        actions.append(link);
+      }
+      row.append(actions);
+    }
+    list.append(row);
+  }
+  if (!items.length && data.points.length) {
+    $('message').textContent = '這一天只有定位點，沒有停留或移動的詳細紀錄。';
+    for (const point of new Set([data.points[0],data.points.at(-1)])) {
+      const row = node('div',null,'entry');
+      row.append(node('strong',time(point.time)),node('p',coords(point.lat,point.lng),'meta'));
+      list.append(row);
+    }
+  }
+}
+function clear() {
+  data = view = null;
+  focus = [];
+  clearGesture();
+  fogReady = false;
+  fogTiles.clear();
+  for (const id of ['timeline','tiles','overlay','fog','distance','counts','now','nowMeta','status','message',
+                     'fogArea','fogMeta','noticeTitle','noticeText','dateLabel','announce','tileError']) $(id).replaceChildren();
+  for (const id of ['results','notice','nowLink','fogPanel','tileError']) $(id).hidden = true;
+  $('nowLink').removeAttribute('href');
+  $('retry').onclick = null;
+}
+function lock() {
+  request++;
+  controller?.abort();
+  token = '';
+  clear();
+  dayInput.value = dayInput.max = today();
+  $('token').value = $('error').textContent = '';
+  $('token').removeAttribute('aria-invalid');
+  $('workspace').hidden = $('logout').hidden = true;
+  $('unlock').hidden = $('private').hidden = false;
+  $('cancel').hidden = true;
+  $('token').readOnly = $('submit').disabled = $('refresh').disabled = false;
+  $('submit').textContent = '解鎖';
+  $('fogToggle').checked = true;
+}
+const localDay = v => new Date(Date.parse(v)+8*3600000).toISOString().slice(0,10);
+function notice(title,detail,action) {
+  $('notice').hidden = false;
+  $('noticeTitle').textContent = title;
+  $('noticeText').textContent = detail;
+  $('retry').hidden = !action;
+  $('retry').textContent = action || '';
+  $('announce').textContent = title+'。'+detail;
+}
+function display(day,status,fog) {
+  data = day;
+  const latest = status.latest;
+  const count = day.points.length+day.visits.length+day.activities.length;
+  $('results').hidden = false;
+  if (!count) {
+    const recent = latest && localDay(latest.time) !== day.day && localDay(latest.time) <= today() ? localDay(latest.time) : null;
+    notice('這一天沒有位置紀錄','換個日期，或確認已開啟「持續記錄位置」。',recent ? '前往最近定位日' : '查看前一天');
+    $('retry').onclick = () => recent ? selectDay(recent) : move(-1);
+  } else {
+    $('distance').textContent = km(day.distanceMeters);
+    $('counts').textContent = day.points.length+' 個定位點'+(day.thinned ? '（已抽樣）' : '')+' · '+day.visits.length+' 次停留 · '+day.activities.length+' 段移動';
+    $('announce').textContent = day.day+'，'+$('counts').textContent+'，'+$('distance').textContent;
+    timeline();
+    focus = [...day.points,...day.visits].map(p => [p.lat,p.lng]).concat(day.activities.flatMap(tripPoints));
+  }
+  // Exploration totals are global and still useful on a day without a track.
+  const hasMap = focus.length > 0;
+  fogReady = Boolean(fog?.configured && fog.tiles > 0);
+  $('dayLayout').hidden = !count && !fog?.configured;
+  $('dayLayout').classList.toggle('no-day',!count);
+  $('summary').hidden = $('events').hidden = !count;
+  map.hidden = $('legend').hidden = !hasMap;
+  $('noMap').hidden = !count || hasMap;
+  $('trackKey').hidden = !day.points.length && !day.activities.length;
+  $('visitKey').hidden = !day.visits.length;
+  $('fit').textContent = hasMap ? '顯示全程' : '回到原位';
+  $('fogPanel').hidden = !fog?.configured;
+  $('explore').hidden = hasMap || !fogReady;
+  $('fogLabel').hidden = !hasMap || !fogReady;
+  if (fog?.configured) {
+    $('fogArea').textContent = fog.exploredKm2.toLocaleString('zh-TW',{maximumFractionDigits:1})+' km²';
+    $('fogMeta').textContent = '迷霧覆蓋尚未探索的區域。'+fog.tiles.toLocaleString('zh-TW')+' 個圖格'+(fog.lastSuccessAt ? ' · 同步於 '+stamp(fog.lastSuccessAt) : ' · 尚未同步')+(fog.lastError ? '\n最近一次同步失敗：'+fog.lastError : '');
+  }
+  if (hasMap) fitDay();
+  if (latest) {
+    $('now').textContent = coords(latest.lat,latest.lng);
+    $('nowMeta').textContent = stamp(latest.time)+'（'+ago(latest.time)+'）'+(latest.accuracy ? ' · 誤差約 '+Math.round(latest.accuracy)+' 公尺' : '')+(latest.source === 'timeline' ? ' · 來自時間軸匯入' : '');
+    $('nowLink').href = mapsLink(latest.lat,latest.lng);
+    $('nowLink').hidden = false;
+  } else {
+    $('now').textContent = '尚無定位';
+    $('nowMeta').textContent = '在 App 的「位置紀錄」開啟持續記錄。';
+  }
+  $('status').textContent = status.points.toLocaleString()+' 個定位點 · '+status.visits.toLocaleString()+' 次停留 · '+status.activities.toLocaleString()+' 段移動'
+    + (status.lastLiveAt ? '\n手機最近定位：'+stamp(status.lastLiveAt) : '\n手機尚未上傳定位')
+    + (status.timelineRange ? '\n時間軸匯入範圍：'+localDay(status.timelineRange.from)+' – '+localDay(status.timelineRange.to) : '');
+}
+async function get(path,signal) {
+  const response = await fetch(path,{headers:{Authorization:'Bearer '+token},cache:'no-store',signal});
+  if (!response.ok) throw Object.assign(new Error(),{unauthorized:response.status===401 || response.status===403});
   return response.json();
 }
 async function load() {
-  const id = ++request; controller?.abort(); controller = new AbortController(); clear();
-  $('message').textContent = '正在讀取位置紀錄…'; $('error').textContent = ''; $('refresh').disabled = true;
+  const id = ++request;
+  controller?.abort();
+  controller = new AbortController();
+  const active = controller;
+  const timeout = setTimeout(() => active.abort(),20000);
+  const signal = active.signal;
+  const unlocking = !$('unlock').hidden;
+  const retrying = document.activeElement === $('retry');
+  clear();
+  const day = dayInput.value;
+  $('error').textContent = '';
+  $('token').removeAttribute('aria-invalid');
+  $('refresh').disabled = true;
+  dayInput.max = today();
+  $('next').disabled = day >= today();
+  const label = new Date(day+'T00:00:00+08:00').toLocaleDateString('zh-TW',{timeZone:TZ,month:'long',day:'numeric',weekday:'long'})+' · 台北時間';
+  if (unlocking) {
+    $('token').readOnly = $('submit').disabled = true;
+    $('cancel').hidden = false;
+    $('submit').textContent = $('announce').textContent = '正在解鎖…';
+  } else {
+    $('dateLabel').textContent = label;
+    notice('正在讀取位置紀錄…','');
+  }
   try {
-    const [day, status, fog] = await Promise.all([get('/api/location/day?day='+encodeURIComponent($('day').value), controller.signal), get('/api/location/status', controller.signal), get('/api/location/fog/status', controller.signal).catch(() => null)]);
+    const [result,status,fog] = await Promise.all([
+      get('/api/location/day?day='+encodeURIComponent(day),signal),
+      get('/api/location/status',signal),
+      get('/api/location/fog/status',signal).catch(() => null)
+    ]);
     if (id !== request) return;
-    fogReady = Boolean(fog && fog.configured && fog.tiles > 0);
-    $('fogPanel').hidden = !(fog && fog.configured);
-    if (fog && fog.configured) {
-      $('fogArea').textContent = fog.exploredKm2.toLocaleString('zh-TW', {maximumFractionDigits: 1})+' km²';
-      $('fogMeta').textContent = '已探索 · '+fog.tiles+' 個圖格'+(fog.lastSuccessAt ? ' · 同步於 '+stamp(fog.lastSuccessAt) : ' · 尚未同步')+(fog.lastError ? '\n最近一次同步失敗：'+fog.lastError : '');
-      $('fogMeta').style.whiteSpace = 'pre-line';
-    }
-    if (id !== request) return;
-    $('unlock').hidden = true; $('workspace').hidden = false; $('token').value = '';
-    data = day;
-    const latest = status.latest;
-    if (latest) {
-      $('now').textContent = coords(latest.lat, latest.lng); $('nowMeta').textContent = stamp(latest.time)+'（'+ago(latest.time)+'）'+(latest.accuracy ? ' · 誤差約 '+Math.round(latest.accuracy)+' 公尺' : '')+(latest.source === 'timeline' ? ' · 來自時間軸匯入' : '');
-      $('nowLink').href = mapsLink(latest.lat, latest.lng); $('nowLink').hidden = false;
-    } else { $('now').textContent = '尚無位置'; $('nowMeta').textContent = '在 app 的「位置紀錄」開啟持續記錄。'; }
-    $('status').textContent = status.points.toLocaleString()+' 個定位點 · '+status.visits.toLocaleString()+' 次停留 · '+status.activities.toLocaleString()+' 段移動'
-      + (status.lastLiveAt ? '\\n手機最近定位：'+stamp(status.lastLiveAt) : '\\n手機尚未上傳定位')
-      + (status.timelineRange ? '\\n時間軸匯入範圍：'+status.timelineRange.from.slice(0,10)+' – '+status.timelineRange.to.slice(0,10) : '');
-    $('status').style.whiteSpace = 'pre-line';
-    $('distance').textContent = km(day.distanceMeters);
-    $('counts').textContent = day.points.length+' 個定位點'+(day.thinned ? '（已抽樣）' : '')+' · '+day.visits.length+' 次停留 · '+day.activities.length+' 段移動';
-    const count = timeline();
-    $('message').textContent = count ? '' : day.points.length ? '這一天只有定位點，沒有整理好的停留或移動。' : '這一天沒有位置紀錄。';
-    const focus = day.points.map(p => [p.lat, p.lng]).concat(day.visits.map(v => [v.lat, v.lng]));
-    if (!focus.length && latest && day.day === today()) focus.push([latest.lat, latest.lng]);
-    view = fit(focus); draw();
+    $('unlock').hidden = $('private').hidden = $('notice').hidden = true;
+    $('workspace').hidden = $('logout').hidden = false;
+    $('token').value = '';
+    $('dateLabel').textContent = label;
+    display(result,status,fog);
+    if (unlocking || retrying) $('title').focus({preventScroll:true});
   } catch (e) {
-    if (id !== request || e.name === 'AbortError') return;
-    if (e.unauthorized) { lock(); $('error').textContent = '金鑰無效，請確認與 app 上傳使用相同的金鑰。'; return; }
-    $('message').textContent = '暫時無法讀取位置紀錄，請按重新整理。'; $('error').textContent = '連線失敗，請稍後重試。';
-  } finally { if (id === request) $('refresh').disabled = false; }
+    if (id !== request) return;
+    if (e.unauthorized || unlocking) {
+      const draft = $('token').value;
+      lock();
+      if (e.unauthorized) {
+        $('token').setAttribute('aria-invalid','true');
+        $('error').textContent = '金鑰無效。請確認伺服器設定，重新貼上完整金鑰。';
+      } else {
+        $('token').value = draft;
+        $('error').textContent = '無法連線。請確認網路後再按「解鎖」。';
+      }
+      $('token').focus();
+    } else {
+      clear();
+      $('dateLabel').textContent = label;
+      notice('無法讀取這一天的紀錄','請確認網路連線後再試一次。','重試');
+      $('retry').onclick = load;
+      if (retrying) $('retry').focus();
+    }
+  } finally {
+    clearTimeout(timeout);
+    if (id === request) {
+      $('cancel').hidden = true;
+      $('token').readOnly = $('refresh').disabled = $('submit').disabled = false;
+      $('submit').textContent = '解鎖';
+    }
+  }
 }
-$('unlock').addEventListener('submit', e => { e.preventDefault(); token = $('token').value.trim(); $('workspace').hidden = false; load(); });
-$('fogToggle').onchange = draw; $('logout').onclick = lock; $('refresh').onclick = load; $('day').onchange = load; $('today').onclick = () => { $('day').value = today(); load(); };
-function move(n) { const d = new Date($('day').value+'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); const day = d.toISOString().slice(0,10); if (day > today()) return; $('day').value = day; load(); }
-$('previous').onclick = () => move(-1); $('next').onclick = () => move(1);
-window.addEventListener('pagehide', lock);
+$('unlock').addEventListener('submit', e => {
+  e.preventDefault();
+  token = $('token').value.trim();
+  load();
+});
+$('explore').onclick = () => {
+  $('explore').hidden = $('noMap').hidden = true;
+  map.hidden = $('legend').hidden = $('fogLabel').hidden = false;
+  $('fogToggle').checked = true;
+  fitDay();
+  map.focus();
+};
+$('fogToggle').onchange = draw;
+$('cancel').onclick = $('logout').onclick = () => { lock(); $('token').focus(); };
+$('refresh').onclick = load;
+function selectDay(value) {
+  dayInput.max = today();
+  dayInput.value = value;
+  if (!dayInput.checkValidity() || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    dayInput.value = data?.day || today();
+    return;
+  }
+  load();
+}
+dayInput.onfocus = () => { dayInput.max = today(); };
+dayInput.onchange = () => selectDay(dayInput.value);
+$('today').onclick = () => selectDay(today());
+function move(n) {
+  const d = new Date(dayInput.value+'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate()+n);
+  if (Number.isFinite(d.getTime())) selectDay(d.toISOString().slice(0,10));
+}
+$('previous').onclick = () => move(-1);
+$('next').onclick = () => move(1);
+window.addEventListener('pagehide',lock);
 })();`;

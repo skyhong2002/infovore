@@ -1,6 +1,6 @@
 # Infovore Health for Android
 
-This private companion (current version 0.10.1) reads selected records from Android Health Connect,
+This private companion (current version 0.10.2) reads selected records from Android Health Connect,
 records the phone's location when asked, and uploads them to infovore's authenticated ingest service. Garmin Connect can
 write its activity and wellness records to Health Connect on Android 14+; this
 app then transports those records to infovore without handling Garmin or
@@ -12,10 +12,12 @@ Opening the app (at most every three hours) asks GitHub for this public
 repository's releases, without credentials. A published, non-draft release
 tagged `android-v<versionName>` whose asset `infovore-<versionName>-<versionCode>.apk`
 is downloaded from this repository and has a higher `versionCode` opens
-**有新版本** with its notes: **更新** downloads it straight into a
+**有可用的更新** with its notes: **更新** downloads it straight into a
 `PackageInstaller` session, checks GitHub's SHA-256 for the asset, and commits
 it; **稍後** stays quiet about that version for a day. Settings has
-**檢查更新** next to the version.
+**檢查更新** next to the version. After a failed manual check, download or
+installation, **重新檢查更新** checks GitHub again and offers the current
+release for confirmation.
 
 The first time, Android asks to allow Infovore to **安裝未知應用程式**; the app
 opens that page and continues when you return. Android then shows its own
@@ -44,16 +46,26 @@ Settings has a **位置紀錄** section:
 - Android only lets the service start while Infovore is on screen. It resumes
   whenever the app opens; with **一律允許** location (offered, never required)
   it also resumes after a reboot or app update (`LocationBootReceiver`).
-- **匯入 Google 地圖時間軸** opens the system file picker. The file is parsed as a
+  If precise access is denied or withdrawn, **開啟應用程式權限設定** opens
+  Infovore’s Android settings. If the recorder stops with an error,
+  **繼續記錄位置** tries starting it again. The optional background permission
+  is offered while recording.
+- **匯入 Google 地圖時間軸** → **選擇時間軸檔案** opens the system file picker. The file is parsed as a
   stream (`TimelineParser`: the on-device export's `semanticSegments` and
   `rawSignals`, the iOS array export, Takeout `Records.json` and
   `timelineObjects`) and uploaded in batches of at most 1,000 points or 500
-  visits and trips while it is read, so large exports do not need memory. The
-  import keeps running when the screen closes; cancelling keeps what was sent.
+  visits and trips while it is read, so large exports do not need memory.
+  A progress bar shows the fraction read when the file size is known.
+  The import keeps running when the screen closes. **取消匯入** keeps what was
+  sent. After a failure, **重新選擇時間軸檔案** lets you try the same file again.
   Records with no time or position are skipped and counted.
 - Uploads use the saved endpoint and `HEALTH_CONNECT_TOKEN` (the server accepts
-  a separate `LOCATION_TOKEN` when set). **在網頁上查看位置足跡** opens
-  `<endpoint>/location`, which asks for the same token.
+  a separate `LOCATION_TOKEN` when set). **查看網頁足跡** opens
+  `<endpoint>/location`, which asks for the same token. Use the date picker or
+  arrows to change days, or select a stay or trip in the timeline to locate
+  it. Drag or pinch on the map, or focus it and use the arrow keys, +/− and
+  Home. **顯示全程** fits the day again. Locking or leaving clears the tab’s
+  in-memory data.
 
 Location is private: it is not shown on public pages, feeds or cards.
 
@@ -102,13 +114,18 @@ safe aggregates and recent workout summaries.
 The screen is split into a **開始使用** checklist (connection → Health Connect
 permission → first sync, with a button for the next step) and collapsible
 sections: **連線設定**, **健康資料同步** and **位置紀錄**. Each section header shows
-its current state.
+its current state. The checklist explains the current step and the first
+successful save closes the form. A revoked Health Connect permission after
+setup is handled in the health section. When healthy, its collapsed view shows
+whether syncing is automatic or manual. Tapping **立即同步** expands the card
+to show progress and any error. Address and token errors link straight to
+**開啟連線設定**.
 
 - Fields are validated before saving, with the reason shown under the field:
   the endpoint must be `https://` (the private Tailscale address allowed in
   `network_security_config.xml` is the only HTTP exception, same as the
   network layer; see "Private HTTP host" below), tokens need at least 32
-  characters without spaces, and **初始同步範圍** must be a number from 1 to
+  characters without spaces, and **首次同步天數** must be a number from 1 to
   3650; out-of-range values are rejected instead of silently clamped. Unsaved
   edits are flagged, and leaving the screen with unsaved edits asks first.
   Unsaved token edits survive rotation and dark-mode switches: they are kept
@@ -123,7 +140,7 @@ its current state.
   change takes the sync lock or is refused with an explanation.
 - Health Connect status follows `HealthConnectClient.getSdkStatus`: when an
   install or update is required the app offers to open the Play Store; when it
-  is unsupported it says so and disables syncing. **只同步睡眠（優先）** needs
+  is unsupported it says so and disables syncing. **只同步睡眠** needs
   only the sleep permission and **立即同步** needs all of them; a disabled
   button always shows why. If the permission dialog does not appear (after
   repeated denials), the app links to Health Connect's settings instead.
@@ -188,7 +205,7 @@ its current state.
 
 ## Setup
 
-Use **只同步睡眠（優先）** to upload sleep independently of the initial
+Use **只同步睡眠** to upload sleep independently of the initial
 all-types import and existing change tokens. Only sleep read permission is
 required for this action. It reads newest sleep first and preserves the sleep
 count or error separately from general sync progress. Full sync also refreshes
@@ -214,7 +231,7 @@ Connect and sync the Garmin device before retrying.
    WorkManager checks for changes every six hours while a network is available.
 
 The initial import and each sleep refresh read only the number of recent days
-set in **初始同步範圍** (default 7). Without the optional Health Connect history
+set in **首次同步天數** (default 7). Without the optional Health Connect history
 permission the window is capped at 30 days; with it, up to ten years. Keep the
 window small on a fresh install so the first sync finishes quickly; later syncs
 only process incremental changes.

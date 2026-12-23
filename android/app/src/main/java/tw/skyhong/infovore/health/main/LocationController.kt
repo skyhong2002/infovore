@@ -26,6 +26,7 @@ import tw.skyhong.infovore.health.ui.LocationPanel
 import tw.skyhong.infovore.health.ui.LocationState
 import tw.skyhong.infovore.health.ui.TimeText
 import tw.skyhong.infovore.health.ui.Tone
+import tw.skyhong.infovore.health.ui.ViewKit
 import tw.skyhong.infovore.health.ui.ViewKit.Style
 import java.text.NumberFormat
 import java.time.Instant
@@ -58,6 +59,11 @@ class LocationController(
         private set
 
     private lateinit var backgroundNote: TextView
+    private lateinit var permissionSettings: Button
+    private lateinit var resumeButton: Button
+    private lateinit var importProgress: android.widget.ProgressBar
+    private lateinit var importHelp: TextView
+    private lateinit var recent: LinearLayout
     private lateinit var queueText: TextView
     private lateinit var uploadRow: View
     private lateinit var connectionNote: TextView
@@ -99,26 +105,36 @@ class LocationController(
     }
 
     fun build(expanded: Boolean): CollapsibleSection {
-        section = CollapsibleSection(kit, host.string(R.string.section_location), expanded)
-        // Recording without "一律允許" stops at the next reboot: a warning with its fix, at the top
-        // like the health section's.
+        section = CollapsibleSection(kit, host.string(R.string.section_location), expanded) { render() }
+        // The recorder and the remedy for its current state come before optional permissions.
+        trackSwitch = switch(host.string(R.string.location_track_switch)) { checked -> onTrackSwitch(checked) }
+        section.add(trackSwitch, 8)
+        statusBox = kit.liveText(Style.CAPTION)
+        section.add(statusBox)
+        permissionSettings = kit.secondaryButton(host.string(R.string.location_permission_settings)).apply {
+            setOnClickListener { openAppSettings() }
+        }
+        section.add(permissionSettings, 8)
+        resumeButton = kit.secondaryButton(host.string(R.string.location_resume)).apply {
+            setOnClickListener {
+                LocationTracking.resumeIfEnabled(activity)
+                render()
+            }
+        }
+        section.add(resumeButton, 8)
         backgroundNote = kit.statusBox().apply {
             text = host.string(R.string.location_background_note)
             kit.setTone(this, Tone.WARNING)
-            // The header carries the warning; the box explains, in the normal text color.
+            // This is optional. Explain the effect without implying recording has stopped.
             setTextColor(kit.color(R.color.text_primary))
         }
-        section.add(backgroundNote, 4)
+        section.add(backgroundNote, 12)
         // The fix is the one filled button in this section, as in the health section.
         backgroundButton = kit.primaryButton(host.string(R.string.location_background_action)).apply {
             setOnClickListener { backgroundPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
         }
         section.add(backgroundButton, 10)
-        // The switches together; what each does right under it.
-        trackSwitch = switch(host.string(R.string.location_track_switch)) { checked -> onTrackSwitch(checked) }
-        section.add(trackSwitch, 8)
-        statusBox = kit.liveText(Style.CAPTION)
-        section.add(statusBox)
+
         accuracySwitch = switch(host.string(R.string.location_accuracy_switch)) { checked ->
             location.highAccuracy = checked
             // The service reads the setting when it starts listening: restart it to apply.
@@ -127,14 +143,16 @@ class LocationController(
         section.add(accuracySwitch, 16)
         section.add(kit.text(Style.CAPTION, host.string(R.string.location_accuracy_note)))
 
-        section.add(kit.heading(Style.SUBHEAD, host.string(R.string.location_last_heading)), 20)
+        recent = kit.column()
+        section.add(recent, 16)
+        recent.addView(kit.heading(Style.SUBHEAD, host.string(R.string.location_last_heading)))
         lastFixText = kit.liveText()
-        section.add(kit.labelRow(host.string(R.string.location_label_fix), lastFixText), 8)
+        recent.addView(kit.labelRow(host.string(R.string.location_label_fix), lastFixText), ViewKit.matchWrap(kit.dp(8)))
         queueText = kit.text(Style.BODY)
-        section.add(kit.labelRow(host.string(R.string.location_label_queue), queueText), 8)
+        recent.addView(kit.labelRow(host.string(R.string.location_label_queue), queueText), ViewKit.matchWrap(kit.dp(8)))
         uploadText = kit.liveText()
         uploadRow = kit.labelRow(host.string(R.string.location_label_upload), uploadText)
-        section.add(uploadRow, 8)
+        recent.addView(uploadRow, ViewKit.matchWrap(kit.dp(8)))
         connectionNote = kit.text(Style.CAPTION, host.string(R.string.location_needs_connection)).apply {
             kit.setTone(this, Tone.WARNING, tintBackground = false)
         }
@@ -158,16 +176,19 @@ class LocationController(
         // A separate, one-off job: set apart from the live status above by a divider and its own heading.
         section.add(kit.divider(), 12)
         section.add(kit.heading(Style.BODY, host.string(R.string.location_import_heading)).apply { typeface = kit.medium }, 16)
-        section.add(kit.text(Style.CAPTION, host.string(R.string.location_import_help, TimeText.unbreakable(host.string(R.string.location_import_path)))), 4)
+        importHelp = kit.text(Style.CAPTION)
+        section.add(importHelp, 4)
+        importProgress = kit.progress(host.string(R.string.location_import_progress))
+        section.add(importProgress, 12)
         // The import's current status sits with its explanation, above the action.
-        importText = kit.liveText(Style.CAPTION)
-        section.add(importText, 4)
+        importText = kit.statusBox()
+        section.add(importText, 10)
         // Optional, never a fix: outlined, so a tonal fix in this card always outranks it.
         importButton = kit.outlinedButton(host.string(R.string.location_import_action)).apply {
             setOnClickListener { pickExport.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) }
         }
         section.add(importButton, 12)
-        cancelImportButton = kit.textButton(host.string(R.string.location_import_cancel), inline = true).apply {
+        cancelImportButton = kit.outlinedButton(host.string(R.string.location_import_cancel)).apply {
             setOnClickListener { TimelineImporter.cancel() }
         }
         section.add(cancelImportButton, 4)
@@ -190,6 +211,7 @@ class LocationController(
     }
 
     fun resume() {
+        if (LocationTracking.foregroundGranted(activity)) permissionDenied = false
         LocationTracking.resumeIfEnabled(activity)
         activity.lifecycleScope.launch { refreshQueue() }
     }
@@ -246,7 +268,12 @@ class LocationController(
         }
         val statusTone = if (ui.state == LocationState.OFF && permissionDenied) Tone.WARNING else ui.state.tone
         if (statusTone == Tone.OK || statusTone == Tone.NEUTRAL) statusBox.setTextColor(kit.color(R.color.text_secondary)) else kit.setTone(statusBox, statusTone, tintBackground = false)
+        val needsPermission = ui.state == LocationState.NO_PERMISSION || (ui.state == LocationState.OFF && permissionDenied)
+        permissionSettings.visibility = if (needsPermission) View.VISIBLE else View.GONE
+        resumeButton.visibility = if (ui.state == LocationState.PAUSED) View.VISIBLE else View.GONE
+        androidx.core.view.ViewCompat.setStateDescription(trackSwitch, if (ui.state == LocationState.PAUSED) ui.state.summary else null)
         val fix = location.lastFix
+        recent.visibility = if (ui.checked || fix != null || queued > 0 || location.lastUploadStatus != null) View.VISIBLE else View.GONE
         val recordingWithoutBackground = ui.offerBackground && ui.state == LocationState.RECORDING
         section.setSummary(
             // A paused recorder says so first; "won't resume after a reboot" is only about one that runs.
@@ -254,12 +281,15 @@ class LocationController(
                 recordingWithoutBackground -> host.string(R.string.location_summary_no_restart)
                 ui.state == LocationState.RECORDING && fix != null ->
                     host.string(R.string.location_summary_recording, TimeText.relative(Instant.ofEpochMilli(fix.timeMs), now))
+                needsPermission -> LocationState.NO_PERMISSION.summary
+                ui.state == LocationState.OFF && importState.running -> host.string(R.string.location_import_active)
+                ui.state == LocationState.OFF && connectionReady() -> host.string(R.string.location_summary_off)
                 else -> ui.state.summary
             },
-            if (recordingWithoutBackground) Tone.WARNING else ui.state.tone,
+            if (recordingWithoutBackground) Tone.WARNING else statusTone,
             idle = ui.state == LocationState.OFF,
         )
-        backgroundButton.visibility = if (ui.offerBackground) View.VISIBLE else View.GONE
+        backgroundButton.visibility = if (recordingWithoutBackground) View.VISIBLE else View.GONE
         kit.setFilled(backgroundButton, !fixOfferedElsewhere())
         backgroundNote.visibility = backgroundButton.visibility
 
@@ -298,6 +328,24 @@ class LocationController(
             null
         }
 
+        importHelp.text = when {
+            importState.running -> host.string(R.string.location_import_running)
+            !connectionReady() -> host.string(R.string.location_import_needs_connection)
+            else -> host.string(R.string.location_import_help, TimeText.unbreakable(host.string(R.string.location_import_path)))
+        }
+        importProgress.apply {
+            // Material requires switching to indeterminate while hidden.
+            val unknown = importState.percent == null
+            if (isIndeterminate != unknown) {
+                visibility = View.GONE
+                isIndeterminate = unknown
+            }
+            importState.percent?.let { progress = it }
+            visibility = if (importState.running) View.VISIBLE else View.GONE
+        }
+        importText.accessibilityLiveRegion = if (importState.running) View.ACCESSIBILITY_LIVE_REGION_NONE else View.ACCESSIBILITY_LIVE_REGION_POLITE
+        importButton.visibility = if (importState.running) View.GONE else View.VISIBLE
+        importButton.text = host.string(if (importState.failed) R.string.location_import_again else R.string.location_import_action)
         importButton.isEnabled = ui.importEnabled
         importButton.contentDescription = when {
             ui.importEnabled -> null
@@ -306,18 +354,19 @@ class LocationController(
             else -> null
         }
         cancelImportButton.visibility = if (importState.running) View.VISIBLE else View.GONE
+        // Changing selectability reassigns TextView's styled buffer. Do it before
+        // supplying the raw text so the leading error icon is applied only once.
+        importText.setTextIsSelectable(importState.failed)
         importText.text = when {
             importState.running -> listOfNotNull(importState.message, importState.percent?.let { "$it%" }).joinToString(" · ")
             importState.message != null -> importState.message
             else -> location.lastImportStatus?.let { TimeText.humanizeStatus(it, now, zone, host.use24Hour) }
                 ?: host.string(R.string.location_import_none)
         }
-        if (importState.failed) kit.setTone(importText, Tone.ERROR, tintBackground = false) else importText.setTextColor(kit.color(R.color.text_secondary))
-        // Only an error is worth copying (e.g. to report it).
-        importText.setTextIsSelectable(importState.failed)
+        kit.setTone(importText, if (importState.failed) Tone.ERROR else Tone.NEUTRAL)
         // Nothing imported yet: no lone "尚未匯入" caption under the button.
         importText.visibility = if (!importState.running && importState.message == null && location.lastImportStatus == null) View.GONE else View.VISIBLE
-        val offered = backgroundButton.visibility == View.VISIBLE
+        val offered = backgroundButton.visibility == View.VISIBLE && section.expanded
         if (offered != fixOffered) {
             fixOffered = offered
             onFixChanged(offered)

@@ -82,7 +82,5 @@ export function kitsuShowboard(library: KitsuLibrary, recent: string): string {
     return '<div class="empty-state"><strong>No public entries yet</strong><p>Anime and manga appear here after the next sync.</p></div>';
   }
   return `${current(library.anime, 'Watching', 'anime', 'episode')}${current(library.manga, 'Reading', 'manga', 'chapter')}
-    ${archive(library.anime, 'anime', 'episode')}${archive(library.manga, 'manga', 'chapter')}
-    <p class="muted"><a href="/api/kitsu.json">Full library as JSON</a></p>
-${recent}`;
+    ${recent}${archive(library.anime, 'anime', 'episode')}${archive(library.manga, 'manga', 'chapter').replace(/<\/section>$/, '<p class="muted"><a href="/api/kitsu.json">Full library as JSON</a></p></section>')}`;
 }

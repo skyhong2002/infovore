@@ -32,6 +32,15 @@ import tw.skyhong.infovore.health.location.LocationFix
 import tw.skyhong.infovore.health.location.LocationSettings
 import tw.skyhong.infovore.health.update.AppRelease
 import tw.skyhong.infovore.health.update.UpdatePrompt
+import tw.skyhong.infovore.health.update.UpdateInstaller
+import tw.skyhong.infovore.health.GapRefusal
+import tw.skyhong.infovore.health.ReconcileGap
+import tw.skyhong.infovore.health.ReconcileGaps
+import tw.skyhong.infovore.health.SyncRunner
+import tw.skyhong.infovore.health.SyncState
+import tw.skyhong.infovore.health.SyncKind
+import tw.skyhong.infovore.health.location.TimelineImporter
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 import java.time.Instant
 
@@ -49,10 +58,14 @@ class ScreenshotCapture {
     private val now = Instant.now()
 
     @Before
-    fun setUp() = assumeTrue(outDir != null)
+    fun setUp() {
+        assumeTrue(outDir != null)
+        Robo.settings().endpoint = "https://example.com"
+    }
 
     @After
     fun tearDown() {
+        if (outDir != null) setState(TimelineImporter, TimelineImporter.State())
         HealthConnectAccess.testClient = null
         HealthConnectAccess.testFeaturesAvailable = null
     }
@@ -107,6 +120,7 @@ class ScreenshotCapture {
     private fun healthy(background: Boolean = true) {
         val settings = Robo.settings()
         Robo.saveConnection(settings)
+        settings.endpoint = "https://example.com"
         HealthConnectAccess.testFeaturesAvailable = true
         HealthConnectAccess.testClient = FakeHealthConnectClient(
             permissionController = FakePermissionController(grantAll = false).apply {
@@ -187,7 +201,7 @@ class ScreenshotCapture {
         healthy()
         val activity = launch()
         val prompt = MainActivity::class.java.getDeclaredField("updates").apply { isAccessible = true }.get(activity) as UpdatePrompt
-        val release = AppRelease("0.10.0", 27, "- 全新的 Material 3 介面\n- 同步失敗時直接顯示原因\n- 位置紀錄提醒重新開機後是否會繼續", "https://example.invalid/a.apk", 7_340_032, null)
+        val release = AppRelease("0.11.0", 30, "- 全新的 Material 3 介面\n- 同步失敗時直接顯示原因\n- 位置紀錄提醒重新開機後是否會繼續", "https://example.com/a.apk", 7_340_032, null)
         UpdatePrompt::class.java.getDeclaredMethod("offer", AppRelease::class.java).apply { isAccessible = true }.invoke(prompt, release)
         captureDialog(activity, "07-update-offer")
     }
@@ -249,5 +263,123 @@ class ScreenshotCapture {
         activity.findViewById<ScrollView>(R.id.scroll).scrollTo(0, 0)
         Robo.idle()
         capture(activity, "12-two-fixes-dark")
+    }
+    /** Freeze the real controllers at a particular point without starting a transfer. */
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setState(owner: Any, state: T) {
+        val field = owner.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+        (field.get(owner) as MutableStateFlow<T>).value = state
+        Robo.idle()
+    }
+
+    private fun openLocation() = launch(Intent(Robo.app, MainActivity::class.java)
+        .putExtra(MainActivity.EXTRA_OPEN_LOCATION, true))
+
+    @Test
+    fun a13SyncRunning() {
+        healthy()
+        setState(SyncRunner.coordinator, SyncState(running = SyncKind.FULL, progress = "正在上傳步數 · 1,200 筆"))
+        capture(launch(Intent(Robo.app, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_HEALTH, true)), "13-sync-running")
+    }
+
+    @Test
+    fun a14NoHealthPermission() {
+        Robo.saveConnection()
+        Robo.settings().endpoint = "https://example.com"
+        capture(launch(), "14-health-permission")
+    }
+
+    @Test
+    fun a15Unsaved() {
+        val activity = launch()
+        activity.findViewById<EditText>(R.id.endpoint_input).setText("https://new.example.com")
+        activity.onBackPressedDispatcher.onBackPressed()
+        captureDialog(activity, "15-unsaved")
+    }
+
+    @Test
+    fun a16Destination() {
+        healthy()
+        val activity = launch()
+        Robo.sectionHeader(activity.window.decorView, activity.getString(R.string.section_connection)).performClick()
+        activity.findViewById<EditText>(R.id.endpoint_input).setText("https://new.example.com")
+        Robo.button(activity.window.decorView, activity.getString(R.string.action_save_connection)).performClick()
+        captureDialog(activity, "16-destination")
+    }
+
+    @Test
+    fun a17Unverified() {
+        healthy()
+        val start = now.minusSeconds(7 * 86400).toEpochMilli()
+        val end = now.minusSeconds(86400).toEpochMilli()
+        val refusal = GapRefusal(start, end, 32, 100, 68, confirmToken = "a".repeat(64), idsDigest = "b".repeat(64))
+        Robo.settings().reconcileGapsText = ReconcileGaps.encode(listOf(
+            ReconcileGap("steps", start, end, "刪除筆數超過上限", end, refusal),
+        ))
+        val activity = launch()
+        capture(activity, "17-unverified")
+        Robo.button(activity.window.decorView, "我確認來源端已刪除，刪除這 32 筆").performClick()
+        captureDialog(activity, "17-delete-review")
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        Robo.idle()
+        captureDialog(activity, "17-delete-final")
+    }
+
+    @Test
+    fun a18Off() {
+        healthy()
+        capture(openLocation(), "18-location-off")
+    }
+
+    @Test
+    fun a19Denied() {
+        healthy()
+        LocationSettings(Robo.app).trackingEnabled = true
+        capture(openLocation(), "19-location-denied")
+    }
+
+    @Test
+    fun a20Paused() {
+        healthy()
+        recording()
+        LocationSettings(Robo.app).serviceProblem = "無法取得位置，請確認手機已開啟定位。"
+        capture(openLocation(), "20-location-paused")
+    }
+
+    @Test
+    fun a21Import() {
+        healthy()
+        val activity = openLocation()
+        setState(TimelineImporter, TimelineImporter.State(running = true, percent = 62, sent = 4000, message = "已上傳 4,000 筆"))
+        capture(activity, "21-import-running")
+        setState(TimelineImporter, TimelineImporter.State(message = "匯入完成：43 次停留、42 段移動、6,000 個定位點"))
+        capture(activity, "21-import-finished")
+        setState(TimelineImporter, TimelineImporter.State(failed = true, message = "匯入失敗：無法讀取這個檔案。已上傳的部分會保留，重新匯入同一個檔案不會重複。"))
+        val error = Robo.textView(activity.window.decorView, "匯入失敗")
+        check(error.isTextSelectable && error.text.count { it == '\uFFFC' } == 1)
+        capture(activity, "21-import-failed")
+    }
+
+    @Test
+    fun a22Update() {
+        healthy()
+        val activity = launch()
+        val release = AppRelease("0.11.0", 30, "", "https://example.com/a.apk", 7_340_032, null)
+        setState<UpdateInstaller.State>(UpdateInstaller, UpdateInstaller.State.Downloading(release, 42))
+        captureDialog(activity, "22-update-downloading")
+        setState<UpdateInstaller.State>(UpdateInstaller, UpdateInstaller.State.Failed("下載中斷，請檢查網路連線。"))
+        captureDialog(activity, "22-update-failed")
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun a23Narrow() = capture(launch(), "23-narrow")
+
+    @Test
+    @Config(qualifiers = "w960dp-h600dp-land-xhdpi")
+    fun a24Wide() {
+        healthy()
+        recording()
+        capture(openLocation(), "24-landscape")
     }
 }

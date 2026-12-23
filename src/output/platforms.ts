@@ -146,14 +146,14 @@ function entryTags(activity: Activity): string {
     ? `<div class="log-tags">${activity.extra.tags.map((tag) => `<span>${html(tag)}</span>`).join('')}</div>` : '';
 }
 
-function entrySection(title: string, items: MediaEntry[], now: Date): string {
+function entrySection(title: string, items: MediaEntry[], now: Date, limit = ENTRY_LIMIT): string {
   const all = items.map(asActivity);
   // Plans still ahead read as tickets, not as something that happened.
   const ahead = all.filter((item) => item.mediaKind === 'event' && Date.parse(item.occurredAt ?? '') > +now).sort((a, b) => Date.parse(a.occurredAt!) - Date.parse(b.occurredAt!));
   const rest = all.filter((item) => !ahead.includes(item));
   return `${ahead.length ? `<section><div class="platform-section-heading"><h2>Upcoming</h2></div>${ticketList(ahead, now)}</section>` : ''}
     ${rest.length ? `<section><div class="platform-section-heading"><h2>${html(ahead.length ? 'Past events' : title)}</h2><span>${rest.length} ${rest.length === 1 ? 'entry' : 'entries'}</span></div>
-      ${activityLog(rest, { now, limit: ENTRY_LIMIT, hideSource: true, tags: entryTags })}</section>` : ''}`;
+      ${activityLog(rest, { now, limit, hideSource: true, tags: entryTags })}</section>` : ''}`;
 }
 
 // Undated lists (videos by watch time) are a ranking, not a log.
@@ -340,7 +340,7 @@ export function platformPage(
     const items = recent.filter((entry) => entry.kind === kind);
     if (source === 'youtube') return rankedEntries('Most watched videos · last 28 days', items);
     const title = kindLabels[kind] ?? kind;
-    return entrySection(kitsuLibrary ? `Recent ${title.toLowerCase()}` : title, items, now);
+    return entrySection(kitsuLibrary ? `Recent ${title.toLowerCase()}` : title, items, now, kitsuLibrary ? 6 : undefined);
   }).join('');
   const nothing = `<div class="empty-state"><strong>Nothing collected yet</strong><p>${source === 'events' ? 'Concerts, exhibitions and other outings appear here once they are logged.' : `Entries from ${html(definition.title)} appear here after the next sync.`}</p></div>`;
   const platformEntries = kitsuLibrary ? kitsuShowboard(kitsuLibrary, entries)

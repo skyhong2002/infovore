@@ -238,6 +238,8 @@ const sleep = `
 
 // Dark marks need an edge on the dark theme.
 const marks = `
+/* Simkl's mark is cut out of its black tile: give the cut-out its white. */
+img[src="/logos/simkl.png"]{background:#fff}
 .home-platform-tile>img,.platform-tile>img,.platform-avatar,.source-row img,.time-row img,.platform-nav img,.status-table th img,.log-art img[src^="/logos/"]{box-shadow:0 0 0 1px var(--line)}
 `;
 
@@ -299,7 +301,7 @@ th[data-sort]{user-select:none}.th-sort{background:none;border:0;color:inherit;c
 .search-form input{background:var(--surface);border:1px solid var(--line-strong);border-radius:12px;color:var(--text);flex:1;font:inherit;font-size:17px;min-height:52px;min-width:0;padding:12px 18px}
 .search-form input:focus{border-color:var(--accent);outline:2px solid var(--accent);outline-offset:1px}
 .search-form button{background:var(--text);border:0;border-radius:12px;color:var(--bg);cursor:pointer;font:inherit;font-weight:700;padding:0 20px}
-.search-filters{display:flex;gap:6px;margin:0 0 10px;overflow-x:auto;padding:3px 0;scrollbar-width:none}.search-filters::-webkit-scrollbar{display:none}
+.search-filters{display:flex;position:relative;gap:6px;margin:0 0 10px;overflow-x:auto;padding:3px 0;scrollbar-width:none}.search-filters::-webkit-scrollbar{display:none}
 .search-filters a{align-items:center;border:1px solid var(--line);border-radius:999px;color:var(--muted);display:inline-flex;flex:none;font-size:14.5px;gap:6px;min-height:42px;padding:6px 14px;text-decoration:none}.search-filters a.chip-zero:not([aria-current]){border-style:dashed;color:var(--quiet)}
 .search-filters small{font-size:13.5px}.search-filters .chip-count{border-left:1px solid var(--line);font-variant-numeric:tabular-nums;padding-left:6px}.search-filters a:hover,.search-filters a[aria-current=true]{border-color:var(--quiet);color:var(--text)}.search-filters a[aria-current=true]{background:var(--text);border-color:var(--text);color:var(--bg);font-weight:700}
 .search-summary{align-items:center;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between;margin:16px 0 6px;padding-bottom:12px}.search-summary p{color:var(--muted);font-size:15px;margin:0}.search-summary strong{color:var(--text)}.search-scope{color:var(--quiet);font-size:14px;margin:36px 0 0;max-width:72ch}.search-intro{margin-bottom:20px}

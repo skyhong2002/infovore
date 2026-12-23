@@ -109,7 +109,7 @@ function windowView(summary: TimeSpentSummary, daily: DailyTimeSeries, window: T
   }).join('');
   const total = `<div class="time-total"><p><strong>${cell(summary.total[window], totalApprox(summary, window))}</strong> <span>${WINDOW_NAMES[window]}${note ? info(note) : ''}</span></p>${trend
     ? `<div class="metric-trend">${sparkline(totalSeries, { width: 320, height: 56, label: 'All platforms · daily time over the last 28 days' })}<span>${weekDelta(totalSeries, totalApprox(summary, 'last28d'))} in the last 7 days against the 7 before</span></div>` : ''}</div>`;
-  return `<section>${picker}${total}${rows ? `${trend ? '<p class="time-rows-head" aria-hidden="true">Last 7 days against the 7 before</p>' : ''}<ol class="time-rows">${rows}</ol>` : `<div class="empty-state"><strong>Nothing recorded ${WINDOW_NAMES[window]}</strong><p>Pick a longer period above.</p></div>`}</section>`;
+  return `<section>${picker}${total}${rows ? `${trend ? '<p class="time-rows-head" aria-hidden="true">vs prior 7 days</p>' : ''}<ol class="time-rows">${rows}</ol>` : `<div class="empty-state"><strong>Nothing recorded ${WINDOW_NAMES[window]}</strong><p>Pick a longer period above.</p></div>`}</section>`;
 }
 
 export function statsPage(ownerName: string, summary: TimeSpentSummary, daily: DailyTimeSeries = { days: [], sources: {} }, window: TimeWindowKey = 'last28d'): string {
