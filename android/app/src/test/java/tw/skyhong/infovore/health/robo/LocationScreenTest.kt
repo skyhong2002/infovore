@@ -96,6 +96,20 @@ class LocationScreenTest {
     }
 
     @Test
+    fun withThePhonesLocationOffTheRemedyIsTheSystemSetting() {
+        shadowOf(Robo.app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        LocationSettings(Robo.app).trackingEnabled = true
+        val manager = Robo.app.getSystemService(android.location.LocationManager::class.java)
+        shadowOf(manager).setLocationEnabled(false)
+        val activity = launch(Intent(Robo.app, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_LOCATION, true))
+        val root = activity.window.decorView
+        assertTrue(Robo.hasVisibleText(root, "手機定位已關閉"))
+        assertFalse(Robo.hasVisibleText(root, "繼續記錄位置"))
+        Robo.button(root, "開啟手機定位設定").performClick()
+        assertEquals(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS, shadowOf(activity).nextStartedActivity.action)
+    }
+
+    @Test
     fun aRebootResumesRecordingOnlyWithBackgroundLocation() {
         LocationSettings(Robo.app).trackingEnabled = true
         shadowOf(Robo.app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)

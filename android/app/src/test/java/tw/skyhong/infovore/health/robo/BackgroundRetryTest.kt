@@ -110,7 +110,7 @@ class BackgroundRetryTest {
         assertEquals("the client does not retry it either", 1, server.requests.size)
         assertTrue(sleeps.isEmpty())
         val status = Robo.settings().lastStatus
-        assertTrue(status, status.contains("背景同步失敗，需要處理：伺服器拒絕了 token（HTTP 401）"))
+        assertTrue(status, status.contains("背景同步失敗，需要處理：伺服器拒絕了存取金鑰（HTTP 401）"))
         assertTrue(status, status.contains("不會重試這個錯誤"))
         assertTrue(Robo.settings().lastSyncFailed)
         // Counted at once: this period will not try again.

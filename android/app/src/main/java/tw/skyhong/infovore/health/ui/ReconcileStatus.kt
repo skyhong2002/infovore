@@ -71,7 +71,7 @@ object ReconcileStatus {
                 "最後嘗試 ${TimeText.relative(Instant.ofEpochMilli(gap.checkedAtMs), now)}"
         }
         return ReconcileUi(
-            headline = "歷史尚未完整核實：${labels.joinToString("、")}",
+            headline = "過去資料還沒核對完：${labels.joinToString("、")}",
             detail = (lines + EXPLANATION).joinToString("\n"),
             reverifyEnabled = syncReady,
             reverifyHint = if (syncReady) null else syncHint ?: "目前無法重新核實",

@@ -156,23 +156,36 @@ class UpdatePrompt(private val activity: AppCompatActivity) {
 
     private fun show(state: UpdateInstaller.State) {
         when (state) {
-            is UpdateInstaller.State.Downloading -> progress(state)
+            is UpdateInstaller.State.Downloading -> {
+                accepted = state.release
+                progress(state)
+            }
             is UpdateInstaller.State.Installing -> {
                 dialog?.dismiss()
                 dialog = null
             }
-            is UpdateInstaller.State.Failed -> showFailure(state.message)
+            is UpdateInstaller.State.Failed -> showFailure(state.message, accepted)
             UpdateInstaller.State.Idle -> Unit
         }
     }
 
-    // Check for a current release again. Retrying never bypasses the offer or permission dialog.
-    private fun showFailure(message: String) {
+    /** The release the user already agreed to install, for retrying a broken download. */
+    private var accepted: AppRelease? = null
+
+    // Retrying goes through install() again, so Android's own permission and confirmation still apply.
+    private fun showFailure(message: String, release: AppRelease? = null) {
         dialog?.dismiss()
         dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.update_failed_title)
             .setMessage(message)
-            .setPositiveButton(R.string.update_recheck) { _, _ -> checkNow() }
+            .apply {
+                if (release == null) {
+                    setPositiveButton(R.string.update_recheck) { _, _ -> checkNow() }
+                } else {
+                    setPositiveButton(R.string.update_retry) { _, _ -> UpdateInstaller.reset(); install(release) }
+                    setNeutralButton(R.string.update_recheck) { _, _ -> checkNow() }
+                }
+            }
             .setNegativeButton(R.string.action_cancel, null)
             .setOnDismissListener {
                 if (UpdateInstaller.state.value is UpdateInstaller.State.Failed) UpdateInstaller.reset()

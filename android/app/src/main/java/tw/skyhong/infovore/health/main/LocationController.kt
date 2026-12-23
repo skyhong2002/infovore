@@ -60,6 +60,7 @@ class LocationController(
 
     private lateinit var backgroundNote: TextView
     private lateinit var permissionSettings: Button
+    private lateinit var locationSettings: Button
     private lateinit var resumeButton: Button
     private lateinit var importProgress: android.widget.ProgressBar
     private lateinit var importHelp: TextView
@@ -111,10 +112,15 @@ class LocationController(
         section.add(trackSwitch, 8)
         statusBox = kit.liveText(Style.CAPTION)
         section.add(statusBox)
-        permissionSettings = kit.secondaryButton(host.string(R.string.location_permission_settings)).apply {
+        permissionSettings = kit.primaryButton(host.string(R.string.location_permission_settings)).apply {
             setOnClickListener { openAppSettings() }
         }
         section.add(permissionSettings, 8)
+        // With the phone's own location switched off, resuming can only fail again.
+        locationSettings = kit.primaryButton(host.string(R.string.location_open_settings)).apply {
+            setOnClickListener { openLocationSettings() }
+        }
+        section.add(locationSettings, 8)
         resumeButton = kit.secondaryButton(host.string(R.string.location_resume)).apply {
             setOnClickListener {
                 LocationTracking.resumeIfEnabled(activity)
@@ -258,28 +264,37 @@ class LocationController(
         accuracySwitch.isChecked = location.highAccuracy
         rendering = false
 
+        // The service keeps running with the phone's location off, but nothing can arrive.
+        val locationOff = ui.state in setOf(LocationState.PAUSED, LocationState.RECORDING) &&
+            !androidx.core.location.LocationManagerCompat.isLocationEnabled(
+                activity.getSystemService(android.location.LocationManager::class.java),
+            )
         val problem = location.serviceProblem
-        statusBox.text = when (ui.state) {
+        statusBox.text = if (locationOff) host.string(R.string.location_status_phone_off) else when (ui.state) {
             LocationState.OFF -> host.string(if (permissionDenied) R.string.location_status_denied else R.string.location_status_off)
             // The header and the box below already say what is missing: here only how recording works.
             LocationState.RECORDING -> host.string(R.string.location_status_on)
             LocationState.PAUSED -> problem ?: host.string(R.string.location_status_paused)
             LocationState.NO_PERMISSION -> host.string(R.string.location_status_no_permission)
         }
-        val statusTone = if (ui.state == LocationState.OFF && permissionDenied) Tone.WARNING else ui.state.tone
+        val statusTone = if (ui.state == LocationState.OFF && permissionDenied) Tone.WARNING else if (locationOff) Tone.WARNING else ui.state.tone
         if (statusTone == Tone.OK || statusTone == Tone.NEUTRAL) statusBox.setTextColor(kit.color(R.color.text_secondary)) else kit.setTone(statusBox, statusTone, tintBackground = false)
         val needsPermission = ui.state == LocationState.NO_PERMISSION || (ui.state == LocationState.OFF && permissionDenied)
         permissionSettings.visibility = if (needsPermission) View.VISIBLE else View.GONE
-        resumeButton.visibility = if (ui.state == LocationState.PAUSED) View.VISIBLE else View.GONE
+        locationSettings.visibility = if (locationOff) View.VISIBLE else View.GONE
+        kit.setFilled(locationSettings, !fixOfferedElsewhere())
+        kit.setFilled(permissionSettings, !fixOfferedElsewhere())
+        resumeButton.visibility = if (ui.state == LocationState.PAUSED && !locationOff) View.VISIBLE else View.GONE
         androidx.core.view.ViewCompat.setStateDescription(trackSwitch, if (ui.state == LocationState.PAUSED) ui.state.summary else null)
         val fix = location.lastFix
         recent.visibility = if (ui.checked || fix != null || queued > 0 || location.lastUploadStatus != null) View.VISIBLE else View.GONE
-        val recordingWithoutBackground = ui.offerBackground && ui.state == LocationState.RECORDING
+        val recordingWithoutBackground = !locationOff && ui.offerBackground && ui.state == LocationState.RECORDING
         val fixAge = fix?.let { TimeText.relative(Instant.ofEpochMilli(it.timeMs), now) }
         val uploadFailed = location.lastUploadFailed && location.lastUploadStatus != null
         section.setSummary(
             // A paused recorder says so first; "won't resume after a reboot" is only about one that runs.
             when {
+                locationOff -> host.string(R.string.location_summary_phone_off)
                 ui.state == LocationState.PAUSED && fixAge != null -> host.string(R.string.location_summary_paused, fixAge)
                 ui.state == LocationState.RECORDING -> listOfNotNull(
                     fixAge?.let { host.string(R.string.location_summary_recording, it) } ?: ui.state.summary,
@@ -294,7 +309,8 @@ class LocationController(
                 ui.state == LocationState.OFF && connectionReady() -> host.string(R.string.location_summary_off)
                 else -> ui.state.summary
             },
-            if (recordingWithoutBackground || (ui.state == LocationState.RECORDING && uploadFailed)) Tone.WARNING else statusTone,
+            // Recording is working: the reboot note is a reminder, not a fault.
+            if (ui.state == LocationState.RECORDING && uploadFailed) Tone.WARNING else statusTone,
             idle = ui.state == LocationState.OFF,
         )
         backgroundButton.visibility = if (recordingWithoutBackground) View.VISIBLE else View.GONE
@@ -389,6 +405,15 @@ class LocationController(
 
     private fun openWeb() {
         host.openSafely(Intent(Intent.ACTION_VIEW, "${host.settings.endpoint.trimEnd('/')}/location".toUri()))
+    }
+
+    /** The public page that shows what the footer says is published. */
+    fun openPublicHealthPage() {
+        host.openSafely(Intent(Intent.ACTION_VIEW, "${host.settings.endpoint.trimEnd('/')}/platforms/health".toUri()))
+    }
+
+    private fun openLocationSettings() {
+        host.openSafely(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
     }
 
     private fun openAppSettings() {

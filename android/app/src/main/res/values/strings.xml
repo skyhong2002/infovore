@@ -6,7 +6,11 @@
     <string name="setup_title">開始使用</string>
     <string name="setup_next_connection">填寫連線設定</string>
     <string name="setup_show_health">查看健康資料同步</string>
-    <string name="footer_privacy">token 加密存在本機，不會備份。\n健康資料與位置只會傳到你的伺服器，不會公開。</string>
+    <string name="footer_privacy">資料只傳到你的伺服器，存取金鑰加密存在本機。</string>
+    <string name="privacy_public_label">會公開</string>
+    <string name="privacy_public">每日步數、睡眠時段、運動、心率範圍、體重、體脂，以及延後數日的城市與探索範圍</string>
+    <string name="privacy_private_label">不會公開</string>
+    <string name="privacy_private">原始心率、精確座標、停留地點與移動路線</string>
 
     <!-- Collapsible sections -->
     <string name="section_connection">連線設定</string>
@@ -19,7 +23,7 @@
     <!-- Connection settings -->
     <string name="label_endpoint">伺服器網址</string>
     <string name="help_endpoint">請用 https:// 開頭，指定的 Tailscale 位址除外</string>
-    <string name="label_health_token">存取金鑰（token）</string>
+    <string name="label_health_token">存取金鑰</string>
     <string name="help_health_token">HEALTH_CONNECT_TOKEN，至少 32 字元</string>
     <string name="label_history_days">首次同步天數</string>
     <string name="help_history_days">1–%2$d 天，預設 %1$d 天；睡眠同步也讀取這段期間</string>
@@ -51,7 +55,7 @@
     <string name="reconcile_show_details">查看詳情與重新核實</string>
     <string name="reconcile_hide_details">收合核實詳情</string>
     <string name="action_reverify">重新核實</string>
-    <string name="health_summary_unverified">歷史尚未完整核實</string>
+    <string name="health_summary_unverified">部分過去資料還沒核對完</string>
     <string name="label_notify_switch">同步失敗時通知我</string>
     <string name="notify_paused_state">已開啟，但未允許背景讀取</string>
     <string name="notify_on_needs_background">允許背景讀取後，才能在同步失敗時收到通知。</string>
@@ -65,7 +69,7 @@
     <string name="notification_channel_sync">同步問題</string>
     <string name="notification_channel_sync_description">背景健康資料同步連續失敗時提醒</string>
     <string name="sync_blocked_invalid_inputs">連線設定有未修正的錯誤，請先修正後再同步</string>
-    <string name="sync_blocked_no_connection">請先在「連線設定」儲存網址與 token</string>
+    <string name="sync_blocked_no_connection">請先在「連線設定」儲存網址與存取金鑰</string>
     <string name="action_retry">重試</string>
     <string name="health_last_heading">最近結果</string>
     <string name="health_summary_last">同步成功 · %1$s</string>
@@ -158,6 +162,11 @@
     <string name="sync_automatic">背景同步已開啟 · 約每 6 小時一次</string>
     <string name="sync_manual">需手動同步新資料</string>
     <string name="location_permission_settings">開啟應用程式權限設定</string>
+    <string name="footer_privacy_link">查看公開頁面</string>
+    <string name="location_status_phone_off">手機的定位功能已關閉，收不到新位置。開啟後就會繼續記錄。</string>
+    <string name="location_summary_phone_off">手機定位已關閉</string>
+    <string name="location_open_settings">開啟手機定位設定</string>
+    <string name="update_retry">重試下載</string>
     <string name="location_resume">繼續記錄位置</string>
     <string name="location_summary_off">未開啟 · 可開始記錄或匯入時間軸</string>
     <string name="location_import_active">未開啟 · 正在匯入時間軸</string>

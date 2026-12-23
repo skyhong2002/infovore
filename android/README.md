@@ -52,6 +52,8 @@ Settings has a **位置紀錄** section:
   is offered while recording. The header shows the age of the last fix,
   distinguishes a fix saved before a pause from active recording, and flags
   a failed upload even when the section is closed.
+  When the phone's own location is switched off, the section says so and opens
+  the system setting instead of offering a resume that would fail again.
 - **匯入 Google 地圖時間軸** → **選擇時間軸檔案** opens the system file picker. The file is parsed as a
   stream (`TimelineParser`: the on-device export's `semanticSegments` and
   `rawSignals`, the iOS array export, Takeout `Records.json` and
@@ -110,6 +112,12 @@ files (see "Location history"). The ingest token is encrypted with Android Keyst
 is disabled, and the server keeps raw Health Connect records outside the public
 activity, feed, and MCP projections. Infovore's Health platform page uses only
 safe aggregates and recent workout summaries.
+
+The bottom of the screen lists what the website publishes (daily steps, sleep
+times, workouts, heart-rate range, weight, body fat, and delayed cities and
+explored area) next to what it never publishes (raw heart-rate samples, exact
+coordinates, places stayed at and routes), with a link to the public Health page.
+Keep that list in step with the web pages.
 
 ## App layout (0.4.1)
 

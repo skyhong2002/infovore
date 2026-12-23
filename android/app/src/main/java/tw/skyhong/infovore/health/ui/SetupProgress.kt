@@ -2,7 +2,7 @@ package tw.skyhong.infovore.health.ui
 
 /** The three first-run steps shown at the top of the screen. */
 enum class SetupStep(val title: String, val doneText: String, val todoText: String) {
-    CONNECTION("完成連線設定", "網址與 token 已儲存", "填入伺服器網址和存取金鑰，再按「儲存連線設定」。"),
+    CONNECTION("完成連線設定", "網址與存取金鑰已儲存", "填入伺服器網址和存取金鑰，再按「儲存連線設定」。"),
     PERMISSIONS("授權 Health Connect", "已授權讀取健康資料", "允許讀取健康資料\n使用 Garmin 時，也要在 Garmin Connect 開啟 Health Connect"),
     FIRST_SYNC("完成第一次同步", "已完成首次匯入", "按「立即同步」匯入最近的健康資料"),
 }

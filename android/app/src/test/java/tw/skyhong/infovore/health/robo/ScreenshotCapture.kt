@@ -343,6 +343,7 @@ class ScreenshotCapture {
         healthy()
         recording(fixAgeSeconds = 25 * 60)
         LocationSettings(Robo.app).serviceProblem = "無法取得位置，請確認手機已開啟定位。"
+        shadowOf(Robo.app.getSystemService(android.location.LocationManager::class.java)).setLocationEnabled(false)
         capture(openLocation(), "20-location-paused")
     }
 

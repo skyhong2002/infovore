@@ -174,7 +174,7 @@ class SyncFlowUiTest {
         assertTrue(hasVisibleText(root, "同步完成"))
         // Setup is done: the checklist card is gone; the section headers carry the status.
         assertFalse(hasVisibleText(root, activity.getString(R.string.setup_title)))
-        assertFalse(hasVisibleText(root, "歷史尚未完整核實"))
+        assertFalse(hasVisibleText(root, "還沒核對完"))
         assertFalse(hasVisibleText(root, activity.getString(R.string.action_retry)))
 
         // Every request is a Health Connect batch with the saved token.
@@ -275,7 +275,7 @@ class SyncFlowUiTest {
         assertEquals("已展開", androidx.core.view.ViewCompat.getStateDescription(details))
         Robo.idle()
         Robo.button(root, "重新核實")
-        assertTrue(hasVisibleText(root, "歷史尚未完整核實：步數"))
+        assertTrue(hasVisibleText(root, "過去資料還沒核對完：步數"))
         assertTrue(hasVisibleText(root, "伺服器偵測到要刪除 30 筆（窗內共 33 筆）"))
         assertTrue(hasVisibleText(root, "來自：25 筆 $ORIGIN、5 筆其他 App"))
         val gap = ReconcileGaps.decode(Robo.settings().reconcileGapsText).single()
@@ -312,7 +312,7 @@ class SyncFlowUiTest {
         assertTrue(server.requests.size > sentBefore + 1)
         // The reminder is gone and the result is shown.
         assertEquals(emptyList<Any>(), ReconcileGaps.decode(Robo.settings().reconcileGapsText))
-        assertFalse(hasVisibleText(root, "歷史尚未完整核實"))
+        assertFalse(hasVisibleText(root, "還沒核對完"))
         assertFalse(hasVisibleText(root, "檢視並確認刪除"))
         assertTrue(hasVisibleText(root, "已刪除 30 筆已確認的步數資料，其餘範圍核實完成"))
         assertNull(SyncRunner.state.value.error)
