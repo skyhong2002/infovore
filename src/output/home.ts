@@ -8,7 +8,7 @@ import { taipeiDay, dateFormat } from '../data/time.js';
 import type { Activity } from '../data/types.js';
 import { html, info, platformLogo, platformPath, shell, sourceLabel, sparkline, timeAmount } from './pages.js';
 import { posterShelf } from './log.js';
-import { syncProblems, syncState } from './sync-state.js';
+import { NOTICE_ICON, syncHeadline, syncState, type SyncFacts } from './sync-state.js';
 import { activityMeta } from './activity-meta.js';
 
 export interface HomepageData {
@@ -71,12 +71,12 @@ const homeStyles = `
 .home-recent-item{color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:14.5px;line-height:1.45;margin-top:2px;overflow:hidden}.home-recent-item time{color:var(--quiet);font-variant-numeric:tabular-nums}.home-recent-title{margin:0 2px 0 4px}.home-recent-title{color:var(--text);font-weight:600}
 .cloud-more{display:contents}
 .today{border-block:1px solid var(--line);padding:18px 0 16px}.today .section-heading{margin-bottom:8px}.today .section-heading>div{align-items:baseline;gap:0 10px}.today-date{color:var(--muted);font-size:15.5px}
-.today-facts{display:grid;gap:10px 28px;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));list-style:none;margin:0;padding:0}.today-facts a{color:inherit;display:block;padding:4px 0;text-decoration:none}.today-facts strong{display:block;font-family:var(--display);font-size:44px;font-variant-numeric:tabular-nums;font-weight:400;letter-spacing:-.02em;line-height:1.05}.today-facts span{color:var(--muted);font-size:15px}.today-facts a:hover span{color:var(--accent);text-decoration:underline}
+.today-facts{display:grid;gap:10px 28px;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));list-style:none;margin:0;padding:0}.today-facts a{color:inherit;display:block;padding:4px 0;text-decoration:none}.today-facts strong{display:block;font-family:var(--display);font-size:44px;font-variant-numeric:tabular-nums;font-weight:400;letter-spacing:-.02em;line-height:1.05}.today-facts span{color:var(--muted);font-size:15px}.today-facts .late strong{color:var(--quiet)}.today-facts small{color:var(--warn);display:block;font-size:13px;font-weight:600;white-space:nowrap}.today-facts a:hover span{color:var(--accent);text-decoration:underline}
 .today-latest{color:var(--muted);font-size:15px;margin:10px 0 0}.today-latest strong{color:var(--text)}.today+.content-section{margin-top:40px}
 .start{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);max-width:780px;padding:26px 30px}.start h2{font-size:22px;margin:0 0 4px}.start p{color:var(--muted);margin:0}.start ol{margin:14px 0 0;padding-left:22px}.start li{padding:7px 0 7px 6px}.start li a{white-space:nowrap}.waiting{display:grid;gap:14px 24px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));list-style:none;margin:0;padding:0}.waiting li{align-items:center;color:var(--muted);display:flex;gap:10px}.waiting img{border-radius:8px;object-fit:contain}
 @media(max-width:900px){.home-platform-scroller{grid-template-columns:minmax(0,1fr)}}@media(max-width:620px){.home-time-list{grid-auto-flow:row}}
 @media(max-width:620px){.home-head{align-items:start;gap:4px 14px;grid-template-columns:auto minmax(0,1fr);margin-bottom:22px}.home-avatar,.home-avatar-placeholder{height:56px;width:56px}.home-links,.home-head p .wide-only{display:none}.home-head{align-items:center!important}.today{padding:14px 0}.today-facts{gap:8px 14px;grid-template-columns:repeat(3,minmax(0,1fr))}.today-facts strong{font-size:33px}.today-facts span{font-size:14px}#in-progress .shelf>li:nth-child(n+4){display:none}.home-metric-grid{grid-template-columns:repeat(3,auto);margin-top:36px}.home-metric{padding:14px 12px}.home-metric:last-child{padding-right:0}.home-metric-label{font-size:14px}.home-metric-value{font-size:25px}.home-metric-note{font-size:13px}.home-metric .spark,.home-metric .info{display:none}.home-metric-row{margin-top:2px}
-.home-coverage-axis,.home-coverage-day{gap:8px;grid-template-columns:34px minmax(0,1fr) 44px}.home-coverage-label time small{display:none}.home-coverage-label time,.home-coverage-label span{font-size:13.5px}.home-rhythm-legend{padding-left:0}.cloud-more,.home-platform-meta{display:none}}
+.home-coverage-axis,.home-coverage-day{gap:8px;grid-template-columns:34px minmax(0,1fr) 44px}.home-coverage-label time small{display:none}.home-coverage-label time,.home-coverage-label span{font-size:13.5px}.home-rhythm-legend{padding-left:0}.cloud-more,.home-platform-meta,.home-recent-item{display:none}.home-platform-tile{align-items:center;grid-template-columns:36px minmax(0,1fr);padding:10px 0}.home-platform-tile>img{height:36px;width:36px}.home-platform-title{font-size:15.5px}}
 `;
 
 const TAIPEI = 'Asia/Taipei';
@@ -176,7 +176,6 @@ function cloudSection(terms: CloudTerm[]): string {
   const min = Math.min(...terms.map((term) => term.weight));
   const ranked = [...terms].sort((a, b) => b.weight - a.weight);
   const hot = new Set(ranked.slice(0, 8).map((term) => term.label));
-  const warm = new Set(ranked.slice(8, 20).map((term) => term.label));
   // Spread the biggest words through the middle instead of stacking them first.
   const ordered: CloudTerm[] = [];
   ranked.forEach((term, index) => (index % 2 ? ordered.push(term) : ordered.unshift(term)));
@@ -184,12 +183,12 @@ function cloudSection(terms: CloudTerm[]): string {
   const items = ordered.map((term) => {
     const scale = max > min ? (term.weight - min) / (max - min) : 0.5;
     const size = Math.round(15 + Math.sqrt(scale) * 21);
-    const cls = hot.has(term.label) ? 'hot' : warm.has(term.label) ? 'warm' : '';
+    const cls = hot.has(term.label) ? 'hot' : '';
     // Phones keep the 26 heaviest words; the rest stay one tap away on the share card.
     const wrap = (link: string) => lesser.has(term.label) ? `<span class="cloud-more">${link}</span>` : link;
     return wrap(`<a class="${cls}" href="/search?q=${encodeURIComponent(term.label)}" style="--s:${size}px" title="${html(sourceLabel(term.source))} · ${html(term.kind)} · ${term.count} ${term.count === 1 ? 'time' : 'times'}">${html(term.label)}</a>`);
   }).join('');
-  return `<section class="content-section"><div class="section-heading"><div><h2>On repeat</h2>${info('Artists, games, channels, books and work topics from the last 28 days, sized by attention. Click a word to search.')}</div><a href="/cards#word-cloud">Share card →</a></div><div class="cloud">${items}</div></section>`;
+  return `<section class="content-section"><div class="section-heading"><div><h2>On repeat</h2>${info('Artists, games, channels, books and work topics from the last 28 days, sized by attention; the eight biggest are blue. Select a word to search.')}</div><a href="/cards#word-cloud">Share card →</a></div><div class="cloud">${items}</div></section>`;
 }
 
 interface TimeEntry { source: string; method: TimeMethod; windows: { last28d: number; allTime: number } }
@@ -269,18 +268,20 @@ function todaySection(data: HomepageData, latest: Activity | undefined, now = ne
   const steps = Number(health('steps')[0]?.extra.steps ?? 0);
   const workouts = health('workout').reduce((sum, activity) => sum + Number(activity.extra.durationMinutes ?? 0) * 60, 0);
   const songs = items.filter((activity) => activity.source === 'statsfm').length;
-  const facts: Array<[string, string, string]> = [
-    [sleep ? timeAmount(sleep) : '', 'asleep', '/platforms/health#sleep'],
-    [steps ? steps.toLocaleString('en') : '', 'steps', '/platforms/health'],
+  // A late source keeps its place and says so; a quiet one is simply left out.
+  const late = (source: string) => { const sync = data.platformOverviews?.find((item) => item.source === source)?.sync; return sync?.at && sync.state === 'stale' ? monthDay.format(new Date(sync.at)) : ''; };
+  const facts: Array<[string, string, string, string?]> = [
+    [sleep ? timeAmount(sleep) : '', 'asleep', '/platforms/health#sleep', late('health')],
+    [steps ? steps.toLocaleString('en') : '', 'steps', '/platforms/health', late('health')],
     [workouts ? timeAmount(workouts) : '', 'exercise', '/platforms/health'],
-    [active(data.dayflow) ? timeAmount(active(data.dayflow)) : '', 'at the computer', '/platforms/dayflow'],
-    [active(data.pocketlog) ? timeAmount(active(data.pocketlog)) : '', 'on the phone', '/platforms/pocketlog'],
-    [songs ? String(songs) : '', songs === 1 ? 'song' : 'songs', '/platforms/statsfm'],
+    [active(data.dayflow) ? timeAmount(active(data.dayflow)) : '', 'at the computer', '/platforms/dayflow', late('dayflow')],
+    [active(data.pocketlog) ? timeAmount(active(data.pocketlog)) : '', 'on the phone', '/platforms/pocketlog', late('pocketlog')],
+    [songs ? String(songs) : '', songs === 1 ? 'song' : 'songs', '/platforms/statsfm', late('statsfm')],
   ];
-  const shown = facts.filter(([value]) => value);
+  const shown = facts.filter(([value, , , missing]) => value || missing);
   const newest = latest ? `<p class="today-latest">Latest: <strong>${html(latest.title)}</strong>${latest.extra.artist ? ` by ${html(latest.extra.artist)}` : ''}, ${latestWhen(latest, now).replace(/>(Today|Yesterday)/, (_, word: string) => `>${word.toLowerCase()}`)}</p>` : '';
   return `<section class="today" aria-labelledby="today-title"><div class="section-heading"><div><h2 id="today-title">Today</h2><span class="today-date">${html(todayFormat.format(now))}</span></div><a href="/now#recent">Everything today →</a></div>${shown.length
-    ? `<ul class="today-facts">${shown.map(([value, label, href]) => `<li><a href="${href}"><strong>${value}</strong><span>${label}</span></a></li>`).join('')}</ul>` : '<p class="muted">Nothing recorded yet today.</p>'}${newest}</section>`;
+    ? `<ul class="today-facts">${shown.map(([value, label, href, missing]) => `<li${value ? '' : ' class="late"'}><a href="${href}"><strong>${value || '—'}</strong><span>${label}</span>${value ? '' : `<small>last data ${html(missing!)}</small>`}</a></li>`).join('')}</ul>` : '<p class="muted">Nothing recorded yet today.</p>'}${newest}</section>`;
 }
 
 const HOME_SHELF = 6;
@@ -290,8 +291,9 @@ export function homePage(data: HomepageData): string {
   // The newest entry per platform; recentActivities arrive newest first.
   const latest = new Map<string, Activity>();
   for (const activity of data.recentActivities) if (!latest.has(activity.source)) latest.set(activity.source, activity);
-  const problems = syncProblems(overviews.flatMap((item) => item.sync ? [{ source: item.source, at: item.sync.at, delayed: item.sync.state === 'stale', error: item.sync.error ?? null }] : []));
-  const notice = problems.length ? `<div class="notice home-status-sub"><span>${problems.map(html).join(' ')}</span><a href="/status">See sync status</a></div>` : '';
+  const facts = overviews.flatMap((item) => item.sync ? [{ source: item.source, at: item.sync.at, delayed: item.sync.state === 'stale', error: item.sync.error ?? null }] : []);
+  const headline = syncHeadline(facts, (iso) => monthDay.format(new Date(iso)));
+  const notice = headline ? `<div class="notice home-status-sub">${NOTICE_ICON}<span><strong>Some numbers are not up to date.</strong> ${html(headline)}</span><a href="/status">Sync status</a></div>` : '';
   const inProgress = data.inProgress ?? [];
   const coverageDays = [...(data.coverage ?? [])].sort((a, b) => a.day.localeCompare(b.day));
   const recordedSeries = coverageDays.map((day) => day.recordedSeconds);

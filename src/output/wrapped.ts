@@ -2,7 +2,8 @@ import type { AgentPeriod } from '../computai/store.js';
 import { agentName } from '../computai/types.js';
 import type { WrappedSummary, YearTime } from '../data/database.js';
 import { html, info, platformPath, shell, sourceLabel, timeAmount } from './pages.js';
-import { kindLabel } from './log.js';
+import { kindIcon, kindLabel } from './log.js';
+import type { Activity } from '../data/types.js';
 import { dateFormat, taipeiDay } from '../data/time.js';
 import { platformColors } from './rhythm.js';
 
@@ -12,10 +13,14 @@ export interface WrappedExtras {
   agents?: AgentPeriod | null;
   // Years with any recorded activity, for the year switcher.
   years?: number[];
+  highlights?: { kinds: Array<{ kind: string; titles: Array<{ activity: Activity; count: number }> }>; months: number[] };
 }
 
 const compact = (value: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 const number = (value: number) => new Intl.NumberFormat('en').format(value);
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const KIND_COUNT: Record<string, string> = { fitness: 'Sleep, workouts and step days', computer: 'Computer days', ai: 'AI work blocks', music: 'Plays', video: 'Videos' };
+const KIND_TITLES: Record<string, string> = { movie: 'Films', show: 'Shows', anime: 'Anime', game: 'Games', book: 'Books', manga: 'Manga', music: 'Music', event: 'Out and about' };
 const monthDay = dateFormat('en', { timeZone: 'Asia/Taipei', month: 'short', day: 'numeric' });
 const hours = (seconds: number) => `${number(Math.round(seconds / 360) / 10)}h`;
 
@@ -32,7 +37,7 @@ function timeSection(time: YearTime): string {
     return `<div class="wrapped-row"><a href="${platformPath(entry.source)}">${html(sourceLabel(entry.source))}</a><div class="bar" aria-hidden="true"><span style="width:${Math.max(1, Math.round(entry.seconds / max * 100))}%;background:${platformColors[entry.source] ?? 'var(--accent)'}"></span></div><strong>${approx}${timeAmount(entry.seconds)}</strong><span class="wrapped-share">${share ? `${share}%` : '&lt;1%'}</span></div>`;
   }).join('');
   const caveat = time.complete ? '' : '<p class="feed-note">stats.fm time for past years only counts streams synced into infovore, so it can undercount.</p>';
-  return `<section class="content-section"><div class="section-heading"><div><h2>Where the year went</h2></div><span>${hours(time.total)} across ${time.sources.length} ${time.sources.length === 1 ? 'platform' : 'platforms'}${time.sources.length > 1 ? ', overlaps counted for each' : ''}</span></div>
+  return `<section class="content-section"><div class="section-heading"><div><h2>Where the year went</h2></div><span>${time.sources.some((entry) => entry.method === 'estimated') ? '~' : ''}${hours(time.total)} across ${time.sources.length} ${time.sources.length === 1 ? 'platform' : 'platforms'}${time.sources.length > 1 ? ', overlaps counted for each' : ''}</span></div>
     <div class="wrapped-panel">${rows}</div>${caveat}</section>`;
 }
 
@@ -59,27 +64,38 @@ export function wrappedPage(ownerName: string, summary: WrappedSummary, extras: 
   const switcher = years.length ? `<nav class="segmented" aria-label="Year">${[...years, summary.year].sort((a, b) => b - a).map((year) => `<a href="/wrapped/${year}"${year === summary.year ? ' aria-current="true"' : ''}>${year}</a>`).join('')}</nav>` : '';
   const running = summary.year === thisYear;
   const intro = `<div class="context-line"><a href="/profile">← Archive</a></div><section class="page-intro"><div><h1>${summary.year} Wrapped</h1><p>${running ? `The year so far` : 'One year'} of ${html(ownerName)}'s media, movement and recorded time.</p></div><div class="page-intro-aside"><a href="/api/wrapped/${summary.year}.json">JSON</a></div></section>${switcher}`;
+  const months = extras.highlights?.months ?? [];
+  const estimated = time?.sources.some((entry) => entry.method === 'estimated');
   const headline = `<div class="wrapped-stats">
     ${stat('Activities', number(summary.totalActivities), summary.firstActivityAt ? `since ${monthDay.format(new Date(summary.firstActivityAt))}` : '', 'Dated public entries this year: every stats.fm stream and YouTube watch is one; Health adds each sleep, workout and day of steps, Dayflow each recorded day, and ComputAI each AI agent work block.')}
-    ${time ? stat('Recorded time', hours(time.total + (agents?.seconds ?? 0)), `${time.sources.length + (agents?.seconds ? 1 : 0)} ${time.sources.length + (agents?.seconds ? 1 : 0) === 1 ? 'platform' : 'platforms'}`, 'Time per platform added up, so overlapping activity on two platforms counts twice.') : ''}
-    ${agents?.seconds ? stat('AI agent time', hours(agents.seconds), `${compact(agents.tokens)} tokens`) : ''}
+    ${time ? stat('Recorded time', `${estimated ? '~' : ''}${hours(time.total + (agents?.seconds ?? 0))}`, `${time.sources.length + (agents?.seconds ? 1 : 0)} ${time.sources.length + (agents?.seconds ? 1 : 0) === 1 ? 'platform' : 'platforms'}`, 'Time per platform added up, so overlapping activity on two platforms counts twice. ~ marks estimates.') : ''}
     ${stat('Average rating', summary.averageRating == null ? '—' : String(summary.averageRating), 'out of 10, across rated entries')}
   </div>`;
   const mergedTime = time && agents?.seconds
     ? { ...time, sources: [...time.sources, { source: 'computai', method: 'measured' as const, seconds: agents.seconds }].sort((a, b) => b.seconds - a.seconds), total: time.total + agents.seconds }
     : time;
-  const maxKind = Math.max(1, ...Object.values(summary.byKind));
-  const kinds = Object.entries(summary.byKind).map(([kind, count]) => `<div class="wrapped-row wrapped-row-simple"><span>${html(kindLabel(kind))}</span><div class="bar"><span style="width:${Math.max(1, Math.round(count / maxKind * 100))}%"></span></div><strong>${number(count)}</strong></div>`).join('');
-  const media = `<section class="content-section"><div class="section-heading"><div><h2>Across media</h2></div></div>${kinds ? `<div class="wrapped-panel">${kinds}</div>` : `<div class="empty-state"><strong>Nothing from ${summary.year}</strong><p>No dated activity has been collected for this year${running ? ' yet' : ''}.</p></div>`}</section>`;
-  // A ranking needs a difference to rank by: a year of one-offs is a plain list.
-  const repeated = (summary.topTitles[0]?.count ?? 0) > 1;
-  const titles = summary.topTitles.map((item, index) => `<li${repeated ? '' : ' class="unranked"'}>${repeated ? `<span class="wrapped-rank">${index + 1}</span>` : ''}<span class="wrapped-title"><a href="/search?q=${encodeURIComponent(item.title)}">${html(item.title)}</a><small>${html(kindLabel(item.kind))}</small></span>${repeated ? `<strong>${number(item.count)}×</strong>` : ''}</li>`).join('');
-  const top = `<section class="content-section"><div class="section-heading"><div><h2>${repeated ? 'Most active titles' : 'Titles from the year'}</h2></div>${repeated ? '<span>Entries per title</span>' : ''}</div>${titles ? `<ol class="wrapped-titles">${titles}</ol>` : '<p class="muted">No titles to list yet.</p>'}</section>`;
+  const peak = Math.max(1, ...months);
+  const lastMonth = running ? Number(taipeiDay(new Date()).slice(5, 7)) : 12;
+  const monthChart = months.some(Boolean) ? `<section class="content-section"><div class="section-heading"><div><h2>Month by month</h2></div><span>Media and events recorded</span></div>
+    <ol class="months">${months.slice(0, lastMonth).map((count, index) => `<li><strong>${number(count)}</strong><span class="month-bar" aria-hidden="true" style="height:${count ? Math.max(3, Math.round(count / peak * 130)) : 0}px"></span><span>${MONTH_NAMES[index]}</span></li>`).join('')}</ol></section>` : '';
+  const kinds = extras.highlights?.kinds ?? [];
+  const shelf = (kind: string) => {
+    const titles = kinds.find((group) => group.kind === kind)?.titles ?? [];
+    if (!titles.length) return '';
+    const total = summary.byKind[kind] ?? 0;
+    const music = kind === 'music';
+    return `<section class="content-section"><div class="section-heading"><div><h2>${KIND_TITLES[kind]}</h2></div><span>${music ? `${number(total)} plays, most played first` : `${number(total)} ${total === 1 ? 'entry' : 'entries'}${titles.some((item) => item.activity.rating) ? ', best rated first' : ''}`}</span></div>
+      <ul class="shelf wrapped-shelf${music ? ' square' : kind === 'event' ? ' wide' : ''}">${titles.map(({ activity, count }) => `<li><a class="poster" href="/search?q=${encodeURIComponent(activity.title)}"><span class="poster-art" aria-hidden="true">${activity.image ? `<img src="${html(activity.image)}" alt="" loading="lazy">` : `<span class="poster-blank">${kindIcon(kind)}</span>`}</span>
+        <h3>${html(activity.title)}</h3><p>${html([activity.extra.artist, activity.extra.author, activity.extra.venue].filter(Boolean).join(''))}</p><p>${music ? `${number(count)} plays` : activity.rating ? `★ ${activity.rating.value}/${activity.rating.scale}` : ''}</p></a></li>`).join('')}</ul></section>`;
+  };
+  const favourites = ['movie', 'show', 'anime', 'game', 'book', 'manga', 'music', 'event'].map(shelf).join('');
+  const counted = `<section class="content-section"><div class="section-heading"><div><h2>Everything counted</h2></div><span>${number(summary.totalActivities)} activities</span></div><div class="platform-tags">${Object.entries(summary.byKind).map(([kind, count]) => `<span>${html(KIND_COUNT[kind] ?? kindLabel(kind))} <b>${number(count)}</b></span>`).join('')}</div></section>`;
+  const nothing = !summary.totalActivities ? `<div class="empty-state"><strong>Nothing from ${summary.year}</strong><p>No dated activity has been collected for this year${running ? ' yet' : ''}.</p><a class="button" href="/profile">Back to the archive</a></div>` : '';
   const styles = `.wrapped-row{align-items:center;border-top:1px solid var(--line);display:grid;font-size:15.5px;gap:14px;grid-template-columns:150px minmax(0,1fr) 78px 44px;min-height:46px}
 .wrapped-row:first-child{border-top:0}.wrapped-row-simple{grid-template-columns:150px minmax(0,1fr) 78px}.wrapped-row>span:first-child,.wrapped-row>a{color:var(--text);font-weight:600;overflow:hidden;text-decoration:none;text-overflow:ellipsis;white-space:nowrap}.wrapped-row>a:hover{color:var(--accent);text-decoration:underline}
 .wrapped-row strong,.wrapped-share{font-variant-numeric:tabular-nums;text-align:right}.wrapped-share{color:var(--quiet);font-size:14px}.wrapped-panel-title{font-size:17px;font-weight:700;margin:22px 0 4px}
+.months{align-items:end;display:grid;gap:8px;grid-template-columns:repeat(12,minmax(0,1fr));list-style:none;margin:0;padding:0}.months li{align-items:center;color:var(--muted);display:flex;flex-direction:column;font-size:14px;gap:6px}.months strong{color:var(--text);font-size:14px;font-variant-numeric:tabular-nums}.month-bar{background:var(--accent);border-radius:5px 5px 0 0;width:100%}.wrapped-shelf.square .poster-art{aspect-ratio:1}.wrapped-shelf.wide .poster-art{aspect-ratio:3/2}
 .wrapped-stats{display:grid;gap:26px 40px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-top:32px}.wrapped-stats .metric-card{background:none;border:0;border-top:2px solid var(--text);border-radius:0;box-shadow:none;gap:2px;padding:12px 0 0}.wrapped-stats .count{font-family:var(--display);font-size:52px;font-weight:400;letter-spacing:-.02em;line-height:1.05}.wrapped-stats .pill{color:var(--muted);font-size:15px}.wrapped-note{font-size:14px}
-.wrapped-titles{columns:2;column-gap:48px;list-style:none;margin:0;padding:0}.wrapped-titles li{align-items:center;border-top:1px solid var(--line);break-inside:avoid;display:grid;gap:14px;grid-template-columns:30px minmax(0,1fr) auto;padding:10px 0}.wrapped-titles li.unranked{grid-template-columns:minmax(0,1fr)}.wrapped-rank{color:var(--quiet);font-family:var(--display);font-size:24px;line-height:1;text-align:center}.wrapped-title a{align-items:center;color:var(--text);display:inline-flex;font-size:16px;font-weight:700;min-height:28px;text-decoration:none}.wrapped-title a:hover{color:var(--accent);text-decoration:underline}.wrapped-title small{color:var(--muted);display:block;font-size:14px}.wrapped-titles strong{font-variant-numeric:tabular-nums}
-@media(max-width:700px){.wrapped-titles{columns:1}.wrapped-stats{gap:20px;grid-template-columns:repeat(2,minmax(0,1fr))}.wrapped-stats .count{font-size:40px}.wrapped-row{gap:10px;grid-template-columns:96px minmax(0,1fr) 66px 36px}.wrapped-row-simple{grid-template-columns:104px minmax(0,1fr) 66px}}`;
-  return shell(`${ownerName} · ${summary.year} Wrapped`, intro + headline + (mergedTime ? timeSection(mergedTime) : '') + (agents ? agentSection(agents) : '') + media + top, 'profile', styles, { path: `/wrapped/${summary.year}` });
+@media(max-width:760px){.wrapped-shelf>li:nth-child(n+4){display:none}}@media(max-width:700px){.months{gap:4px}.months li{font-size:12.5px}.months strong{font-size:12px}.wrapped-stats{gap:20px;grid-template-columns:repeat(2,minmax(0,1fr))}.wrapped-stats .count{font-size:40px}.wrapped-row{gap:10px;grid-template-columns:96px minmax(0,1fr) 66px 36px}.wrapped-row-simple{grid-template-columns:104px minmax(0,1fr) 66px}}`;
+  return shell(`${ownerName} · ${summary.year} Wrapped`, `${intro}${nothing || `${headline}${monthChart}${favourites}${mergedTime ? timeSection(mergedTime) : ''}${agents ? agentSection(agents) : ''}${counted}`}`, 'profile', styles, { path: `/wrapped/${summary.year}` });
 }

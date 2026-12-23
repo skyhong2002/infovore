@@ -2,7 +2,7 @@ import { dateFormat } from '../data/time.js';
 import type { KitsuLibrary, KitsuLibraryEntry } from '../sources/kitsu.js';
 import { html } from './pages.js';
 
-const CURRENT_PREVIEW = 7;
+const CURRENT_PREVIEW = 6;
 const date = dateFormat('en', { timeZone: 'Asia/Taipei', year: 'numeric', month: 'short', day: 'numeric' });
 type ProgressUnit = 'episode' | 'chapter';
 

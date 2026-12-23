@@ -12,7 +12,7 @@ export function locationPage(): string {
 *{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:16px/1.55 system-ui,"PingFang TC","Noto Sans TC",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 [hidden]{display:none!important}a{color:var(--accent);text-underline-offset:4px}p,h1,h2{margin:0}h1{font-size:clamp(26px,4vw,36px);line-height:1.3}h2{font-size:18px}
 button,input{min-width:0;min-height:48px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:inherit;font:inherit;padding:8px 14px}
-button{cursor:pointer;font-weight:600}button:hover:enabled{background:var(--soft);border-color:var(--accent)}button:disabled{opacity:.5;cursor:default}
+button{cursor:pointer;font-weight:600}@media(hover:hover){button:hover:enabled{background:var(--soft);border-color:var(--accent)}}button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px}input:not([type=checkbox]){border-color:var(--muted)}input[aria-invalid=true]{border-color:var(--error)}#title:focus{outline:none}
 .primary:disabled{opacity:1;cursor:wait}.primary,.primary:hover:enabled{background:var(--accent);color:var(--bg);border-color:var(--accent)}.primary:hover:enabled{filter:brightness(1.1)}
 .meta,.time{font-size:14px;color:var(--muted)}.meta{white-space:pre-line}.label{font-size:14px;font-weight:650;color:var(--gold);letter-spacing:.05em}
@@ -24,6 +24,7 @@ header .row{min-height:72px}.brand{text-decoration:none;font-size:22px;font-weig
 #unlock button{margin-top:20px}#unlock .meta{margin-top:10px}#unlock .privacy{padding-top:16px;margin-top:22px;border-top:1px solid var(--line)}
 #error{color:var(--error);margin-top:10px;font-size:15px}#error:empty{margin:0}#unlock code{font-size:13px}
 main{padding-block-end:44px}.heading{padding-block:28px 20px}.heading .meta{margin-top:4px}.tools,.dates{flex-wrap:wrap;gap:8px}.dates button,.icon{min-width:48px;padding:6px 10px;font-size:21px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:16px}.week button{display:grid;justify-items:center;gap:1px;min-height:62px;padding:6px 2px 8px;border-radius:12px;font-weight:400;line-height:1.25}.week span{color:var(--muted);font-size:14px}.week b{font-size:18px;font-variant-numeric:tabular-nums}.week i{width:6px;height:6px;border-radius:50%;background:transparent}.week .has i{background:var(--track)}.week [aria-current]{background:var(--accent);border-color:var(--accent);color:var(--bg)}.week [aria-current] span{color:inherit}.week [aria-current].has i{background:currentColor}.week button:disabled{opacity:.4;cursor:default}
 .picker{display:grid;position:relative;width:178px;min-height:48px;place-items:center;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
 .picker:hover{box-shadow:inset 0 0 0 1px var(--accent)}#dateText{font-weight:600;white-space:nowrap}
 #day{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding-inline:6px}
@@ -64,7 +65,7 @@ main{padding-block-end:44px}.heading{padding-block:28px 20px}.heading .meta{marg
 <form id="unlock" class="panel" autocomplete="off">
   <div class="label">私人位置紀錄</div><h1>位置足跡</h1>
   <p>解鎖後就能查看手機記錄的路線，以及從 Google 地圖時間軸匯入的停留與移動。</p>
-  <label for="token">位置金鑰</label>
+  <label for="token">存取金鑰</label>
   <input id="token" type="password" autocomplete="off" required minlength="32" aria-describedby="hint error" placeholder="貼上至少 32 個字元的金鑰">
   <p id="error" role="alert"></p>
   <p class="meta" id="hint">使用 App「連線設定」的 <code>HEALTH_CONNECT_TOKEN</code>。若伺服器另設 <code>LOCATION_TOKEN</code>，請用該金鑰。</p>
@@ -80,6 +81,7 @@ main{padding-block-end:44px}.heading{padding-block:28px 20px}.heading .meta{marg
       <button id="refresh" class="icon" aria-label="重新整理" title="重新整理"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 6"/></svg></button>
     </div>
   </div>
+  <nav id="week" class="week" aria-label="鄰近七天，有圓點的日子有紀錄"></nav>
   <div id="notice" class="panel" hidden><h2 id="noticeTitle"></h2><p class="meta" id="noticeText"></p><button id="retry" class="primary">重試</button></div>
   <div id="results" hidden>
     <div class="layout" id="dayLayout">
@@ -90,7 +92,7 @@ main{padding-block-end:44px}.heading{padding-block:28px 20px}.heading .meta{marg
           <div class="zoom"><button id="zoomIn" aria-label="放大">+</button><button id="zoomOut" aria-label="縮小">−</button></div>
           <div class="credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></div>
         </div>
-        <div class="legend meta" id="legend"><span class="track" id="trackKey">路線</span><span id="visitKey">停留</span><label id="fogLabel"><input id="fogToggle" type="checkbox" checked>顯示迷霧</label><button id="fit">顯示全程</button></div>
+        <div class="legend meta" id="legend"><span class="track" id="trackKey">路線</span><span id="visitKey">停留</span><label id="fogLabel"><input id="fogToggle" type="checkbox">顯示迷霧</label><button id="fit">顯示全程</button></div>
         <p id="noMap" class="meta" hidden>這一天的移動沒有座標，無法顯示路線。</p>
         <p id="tileError" class="meta" role="status" hidden></p>
       </section>
@@ -426,6 +428,7 @@ function lock() {
   clear();
   dayInput.value = dayInput.max = today();
   $('dateText').textContent = '';
+  $('week').replaceChildren();
   $('token').value = $('error').textContent = '';
   $('token').removeAttribute('aria-invalid');
   $('workspace').hidden = $('logout').hidden = true;
@@ -433,7 +436,7 @@ function lock() {
   $('cancel').hidden = true;
   $('token').readOnly = $('submit').disabled = $('refresh').disabled = false;
   $('submit').textContent = '解鎖';
-  $('fogToggle').checked = true;
+  $('fogToggle').checked = false;
 }
 const localDay = v => new Date(Date.parse(v)+8*3600000).toISOString().slice(0,10);
 function notice(title,detail,action) {
@@ -499,6 +502,26 @@ async function get(path,signal) {
   if (!response.ok) throw Object.assign(new Error(),{unauthorized:response.status===401 || response.status===403});
   return response.json();
 }
+// Seven days around the chosen one, never past today. A dot marks a day with
+// records, so nobody has to step through empty days to find one.
+const shift = (day,n) => { const d = new Date(day+'T12:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); };
+function weekOf(day) {
+  const ahead = shift(day,3), last = ahead > today() ? today() : ahead;
+  return Array.from({length:7},(_,i) => shift(last,i-6));
+}
+const weekday = day => '日一二三四五六'[new Date(day+'T12:00:00Z').getUTCDay()];
+function showWeek(day,recorded) {
+  $('week').replaceChildren(...weekOf(day).map(value => {
+    const has = recorded.includes(value), button = node('button');
+    button.type = 'button';
+    if (has) button.className = 'has';
+    if (value === day) button.setAttribute('aria-current','date');
+    button.setAttribute('aria-label',Number(value.slice(5,7))+'月'+Number(value.slice(8))+'日，星期'+weekday(value)+(has ? '，有紀錄' : '，沒有紀錄'));
+    button.append(node('span',weekday(value)),node('b',String(Number(value.slice(8)))),node('i'));
+    button.onclick = () => { if (value !== dayInput.value) selectDay(value); };
+    return button;
+  }));
+}
 async function load() {
   const id = ++request;
   controller?.abort();
@@ -515,6 +538,7 @@ async function load() {
   $('refresh').disabled = true;
   dayInput.max = today();
   $('next').disabled = day >= today();
+  $('today').disabled = day === today();
   const date = new Date(day+'T00:00:00+08:00');
   $('dateText').textContent = date.toLocaleDateString('zh-TW',{timeZone:TZ,year:'numeric',month:'long',day:'numeric'});
   const label = date.toLocaleDateString('zh-TW',{timeZone:TZ,weekday:'long'})+' · 台北時間';
@@ -527,16 +551,19 @@ async function load() {
     notice('正在讀取位置紀錄…','');
   }
   try {
-    const [result,status,fog] = await Promise.all([
+    const days = weekOf(day);
+    const [result,status,fog,week] = await Promise.all([
       get('/api/location/day?day='+encodeURIComponent(day),signal),
       get('/api/location/status',signal),
-      get('/api/location/fog/status',signal).catch(() => null)
+      get('/api/location/fog/status',signal).catch(() => null),
+      get('/api/location/days?from='+days[0]+'&to='+days[6],signal).catch(() => null)
     ]);
     if (id !== request) return;
     $('unlock').hidden = $('private').hidden = $('notice').hidden = true;
     $('workspace').hidden = $('logout').hidden = false;
     $('token').value = '';
     $('dateLabel').textContent = label;
+    showWeek(day,week?.days || []);
     display(result,status,fog);
     if (unlocking || retrying) $('title').focus({preventScroll:true});
   } catch (e) {

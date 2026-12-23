@@ -261,6 +261,15 @@ app.get('/api/location/fog/:z/:x/:file', (c) => {
   if (!png) return c.json({ error: 'Invalid tile' }, 400);
   return c.body(new Uint8Array(png), 200, { 'Content-Type': 'image/png' });
 });
+app.get('/api/location/days', (c) => {
+  const refused = locationReady(c);
+  if (refused) return refused;
+  const from = c.req.query('from') ?? '', to = c.req.query('to') ?? '';
+  const valid = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day;
+  const span = valid(from) && valid(to) ? (Date.parse(to) - Date.parse(from)) / 86_400_000 : -1;
+  if (span < 0 || span > 62) return c.json({ error: 'Invalid range' }, 400);
+  return c.json({ days: repository.location.recordedDays(from, to) });
+});
 app.get('/api/location/day', (c) => {
   const refused = locationReady(c);
   if (refused) return refused;
@@ -878,7 +887,7 @@ app.get('/platforms/:source', (c) => {
     : source === 'pocketlog' && pocketlogEnabled ? pocketlogPlatform
     : sections.find((section) => section.source === source);
   const readable = (c.req.header('accept') ?? '').includes('text/html');
-  if (!definition) return readable ? c.html(platformProblemPage(config.ownerName, null, slug), 404) : c.text('Platform not found', 404);
+  if (!definition) return readable ? c.html(platformProblemPage(config.ownerName, null, slug, [...sections, ...(pocketlogEnabled ? [pocketlogPlatform] : []), ...(placesEnabled ? [placesPlatform] : []), manualPlatform]), 404) : c.text('Platform not found', 404);
   if (source === 'pocketlog') {
     c.header('Cache-Control', 'no-cache');
     return c.html(platformPage(config.ownerName, definition, currentPocketlog() as SourceSnapshot<unknown>, repository.pocketlog.status().lastSuccessAt, {}, null, '', '', platformFreshness('pocketlog')));
@@ -925,8 +934,9 @@ app.get('/cards', (c) => {
     const title = cardTitle(name);
     if (!ready) return `<li class="card-item" id="${name}"><div class="card-pending">Not drawn yet. It appears after the first sync.</div><h3>${html(title)}</h3></li>`;
     const embed = `[![${title}](${config.publicBaseUrl}/card/${name}.webp)](${config.publicBaseUrl})`;
+    const tag = `<a href="${config.publicBaseUrl}"><img src="${config.publicBaseUrl}/card/${name}.webp" width="520" alt="${title}"></a>`;
     return `<li class="card-item" id="${name}"><a class="card-preview" href="/card/${name}.svg?v=${version(name)}"><img src="/card/${name}.webp?v=${version(name)}" alt="${html(title)} card, full size" width="520" loading="lazy"></a>
-      <h3>${html(title)}</h3>${note ? `<p>${html(note)}</p>` : ''}<div class="card-actions"><button type="button" class="button" data-copy="${html(embed)}" hidden>Copy Markdown</button><a href="/card/${name}.svg" aria-label="${html(title)} as SVG">SVG</a><a href="/card/${name}.png" aria-label="${html(title)} as PNG">PNG</a><a href="/card/${name}.webp" aria-label="${html(title)} as WebP">WebP</a></div></li>`;
+      <h3>${html(title)}</h3>${note ? `<p>${html(note)}</p>` : ''}<div class="card-actions"><button type="button" class="button" data-copy="${html(embed)}" hidden>Copy Markdown</button><button type="button" class="button" data-copy="${html(tag)}" hidden>Copy HTML</button><a href="/card/${name}.svg" aria-label="${html(title)} as SVG">SVG</a><a href="/card/${name}.png" aria-label="${html(title)} as PNG">PNG</a><a href="/card/${name}.webp" aria-label="${html(title)} as WebP">WebP</a></div></li>`;
   };
   const group = (id: string, title: string, link: string, items: string) => `<section class="content-section" id="${id}"><div class="section-heading"><div><h2>${html(title)}</h2></div>${link}</div><ul class="card-grid">${items}</ul></section>`;
   const across = group('all', 'Across platforms', '', card('now', 'In progress, up next, and the latest item from each platform')
@@ -1037,7 +1047,7 @@ app.get('/profile', (c) => c.html(profilePage(
   }, ingestedAllTimeCounts().bySource),
   // Music arrives by the dozen; sampled, the newest book or game stays in view.
   selectHomepageActivities(uniqueItems(repository.listActivities(500)), 12, 0.35, 0.15),
-  { years: repository.activityYears() },
+  { years: repository.activityYears(), searchable: repository.countPublicActivities() },
 )));
 
 function uniqueItems<T extends { source: string; sourceItemId: string | null; title: string }>(items: T[]): T[] {
@@ -1143,6 +1153,7 @@ function wrappedExtras(year: number, now = new Date()) {
     time: repository.yearTime(year, now),
     agents: computaiEnabled && +end > +start ? repository.computai.periodSummary(start, end) : null,
     years: repository.activityYears(),
+    highlights: repository.wrappedHighlights(year),
     ingested: +end > +start ? ingestedActivityCounts(start, new Date(Date.UTC(year + 1, 0, 1) - 8 * 3_600_000)) : null,
   };
 }
@@ -1184,7 +1195,7 @@ app.get('/search', (c) => {
 
 app.get('/api', (c) => c.html(apiPage(config.ownerName, {
   baseUrl: config.publicBaseUrl,
-  sources: [...activeSources, ...(config.healthConnect.token ? ['health'] : []), ...(dayflowEnabled ? ['dayflow'] : []), ...(computaiEnabled ? ['computai'] : [])],
+  sources: [...activeSources, ...(config.healthConnect.token ? ['health'] : []), ...(dayflowEnabled ? ['dayflow'] : []), ...(computaiEnabled ? ['computai'] : []), ...(pocketlogEnabled ? ['pocketlog'] : []), ...(placesEnabled ? ['places'] : [])],
   cards: sections.filter((s) => s.cards?.length).map((s) => ({ title: s.title, cards: s.cards!.map((name) => ({ name, title: cardTitle(name) })) })),
 })));
 

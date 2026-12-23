@@ -104,6 +104,14 @@ test('the private location page and reads need the token and stay out of public 
   assert.equal(day.headers.get('cache-control'), 'no-store');
   const body = await day.json() as { points: unknown[] };
   assert.equal(body.points.length, 2);
+  // The week strip: only days with records, only with the token, only short ranges.
+  assert.equal((await app.request('/api/location/days?from=2026-03-01&to=2026-03-07')).status, 401);
+  const days = await app.request('/api/location/days?from=2026-03-01&to=2026-03-07', { headers: auth });
+  assert.equal(days.headers.get('cache-control'), 'no-store');
+  assert.ok((await days.json() as { days: string[] }).days.includes('2026-03-02'));
+  for (const range of ['from=2026-03-07&to=2026-03-01', 'from=2026-01-01&to=2026-12-31', 'from=x&to=y', '']) {
+    assert.equal((await app.request(`/api/location/days?${range}`, { headers: auth })).status, 400, range);
+  }
 
   for (const path of ['/sitemap.xml', '/api/feed.json', '/feed.xml']) {
     const response = await app.request(path);

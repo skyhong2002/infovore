@@ -32,9 +32,15 @@ test('Home and /status say the same thing about the same platforms', () => {
     sources: facts.map((fact) => ({ source: fact.source, lastFetched: fact.at, error: fact.error, json: '/x.json' })) }));
   const sentence = syncProblems(facts).join(' ');
   assert.match(sentence, /PocketLog refused the saved key.*1 platform is showing older data: Simkl\..*stats\.fm has never synced\./);
-  assert.ok(home('.notice').text().includes(sentence));
+  // Visitors read which numbers are old; keys and failures stay on /status.
+  assert.match(home('.notice').text(), /PocketLog has stopped updating\. Simkl is from/);
+  assert.match(home('.notice').text(), /stats\.fm has no data yet\./);
+  assert.doesNotMatch(home('.notice').text(), /key|refused|HTTP/);
+  assert.equal(home('.notice a').attr('href'), '/status');
   assert.equal(status('.status-summary').text(), sentence);
   assert.match(status('tbody tr').first().text(), /PocketLog[\s\S]*Needs a new key[\s\S]*Waiting will not fix it/);
+  assert.match(status('tbody tr').first().find('a[href*="phone-activity"]').text(), /How to fix/);
+  assert.deepEqual(status('.status-chip').map((_, chip) => status(chip).attr('class')).get(), ['status-chip bad', 'status-chip warn', 'status-chip idle', 'status-chip ok']);
   // Nothing ever arrived: no claim about "last good data".
   assert.deepEqual(syncProblems(facts.map((fact) => ({ ...fact, at: null }))), ['No platform has synced yet.']);
 });
@@ -44,7 +50,8 @@ test('a platform page says how old its data is and what to do about it', () => {
   const definition = { source: 'health', title: 'Health Connect', description: '', accent: '#000' };
   const page = (hours: number, delayed: boolean) => load(platformPage('Sample', definition, snapshot, ago(hours), {}, null, '', '', { source: 'health', at: ago(hours), delayed, error: null }));
   assert.match(page(40, true)('.notice').text(), /This data is from .*40 h ago\. Nothing newer has arrived from the Infovore app on the phone/);
-  assert.equal(page(40, true)('.notice a').attr('href'), '/status');
+  assert.equal(page(40, true)('.notice a').last().attr('href'), '/status');
+  assert.match(page(40, true)('.notice a').first().attr('href')!, /tree\/main\/android$/);
   assert.equal(page(1, false)('.notice').length, 0);
 });
 
@@ -58,6 +65,9 @@ test('Home opens with today, and only with what was recorded', () => {
   assert.match($('.today-latest').text(), /Newest song by Somebody/);
   assert.doesNotMatch($('.today-facts').text(), /asleep|computer|phone/, 'absent sources are left out, not shown as zero');
   assert.ok($('main').text().indexOf('Today') < $('main').text().indexOf('In progress'));
+  // A source that stopped syncing keeps its place, marked as late instead of missing.
+  const late = load(homePage({ ...base, allActivities: items, recentActivities: items, platformOverviews: [{ source: 'dayflow', image: '', title: 'T', detail: 'D', sync: { state: 'stale', at: ago(50) } }] }));
+  assert.match(late('.today-facts .late').text(), /—at the computerlast data [A-Z]/);
   assert.match(load(homePage({ ...base, allActivities: [activity('old', { occurredAt: ago(72) })] }))('.today').text(), /Nothing recorded yet today/);
 });
 
@@ -89,12 +99,30 @@ test('search finds things once, with counts; every entry stays one step away', a
   assert.equal((await app.request(`/search?q=${encodeURIComponent("%' OR 1=1 --")}`)).status, 200);
 });
 
-test('a year of one-offs is listed, not ranked, and counts read naturally', async () => {
-  repository.ingestEntries([{ source: 'simkl', sourceItemId: 'only-2009', kind: 'movie', title: 'Only film of 2009', image: '', status: undefined, activityAt: '2009-03-01T12:00:00Z', rating: null, extra: {} }]);
+test('a year in review gives each medium its own favourites and shows how the year moved', async () => {
+  const film = (id: string, title: string, at: string, rating: number | null, status?: string) => ({ source: 'simkl', sourceItemId: id, kind: 'movie' as const, title, image: '', status, activityAt: at,
+    rating: rating === null ? null : { value: rating, scale: 10 }, extra: {} });
+  repository.ingestEntries([film('w1', 'Fine film', '2009-03-01T12:00:00Z', 6), film('w2', 'Best film', '2009-03-02T12:00:00Z', 10), film('w3', 'Queued film', '2009-05-01T12:00:00Z', null, 'plantowatch'),
+    // 20:00 UTC on New Year's Eve is already the next year in Taipei.
+    film('w4', 'Next year film', '2009-12-31T20:00:00Z', 9)]);
+  const { kinds, months } = repository.wrappedHighlights(2009);
+  assert.deepEqual(kinds.map((group) => [group.kind, group.titles.map((item) => item.activity.title)]), [['movie', ['Best film', 'Fine film']]]);
+  assert.equal(months[2], 2);
+  assert.equal(months[11], 0);
   const $ = load(await (await app.request('/wrapped/2009')).text());
-  assert.equal($('.wrapped-rank').length, 0);
-  assert.match($('main').text(), /Titles from the year/);
-  assert.doesNotMatch($('main').text(), /\b1 platforms/);
+  assert.match($('main').text(), /Films[\s\S]*Best film[\s\S]*Fine film/);
+  assert.doesNotMatch($('main').text(), /Queued film|\b1 platforms/);
+});
+
+test('sleep means time asleep everywhere on the Health page, on the day of waking', () => {
+  const stage = { awake: 1800, asleep: 0, light: 14_400, deep: 5400, rem: 3600, unknown: 0 };
+  const session = { startTime: '2026-09-04T15:00:00Z', endTime: '2026-09-04T22:00:00Z', sessionSeconds: 25_200, segments: [], stageSeconds: stage, asleepSeconds: 23_400, efficiency: 93 };
+  const daily = { day: '2026-09-05', steps: 100, distanceMeters: 0, kilocalories: 0, exerciseSeconds: 0, sleepSeconds: 60_000, heartRateAverage: null, heartRateMinimum: null, heartRateMaximum: null };
+  const snapshot = { source: 'health', profile: { id: 'x', name: 'Sample', avatar: '', url: '' }, stats: {}, entries: [],
+    extra: { daily: [daily], sleep: { days: [{ day: '2026-09-05', sessionSeconds: 25_200, sessions: 1, intervals: [session] }], totalSessions: 1 }, latest: {}, coverage: {} } } as never;
+  const $ = load(platformPage('Sample', { source: 'health', title: 'Health Connect', description: '', accent: '#000' }, snapshot, ago(1)));
+  assert.match($('.health-day').first().text(), /6\.5h asleep/);
+  assert.doesNotMatch($('main').text(), /16\.7|\d h sleep/, 'the recording length by start day is not called sleep');
 });
 
 test.after(() => repository.close());

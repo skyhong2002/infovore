@@ -129,7 +129,8 @@ test('Health Connect ingestion is authenticated, bounded, private, and idempoten
   assert.equal(healthLogo.status, 200);
   assert.equal(healthLogo.headers.get('content-type'), 'image/png');
   assert.deepEqual([...new Uint8Array(await healthLogo.arrayBuffer()).slice(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
-  assert.ok(healthHtml.indexOf('id="sleep"') < healthHtml.indexOf('<h2>Exercise time</h2>'));
+  assert.equal(load(healthHtml)('.platform-main > section').first().attr('id'), 'sleep', 'sleep leads the content');
+  assert.match(load(healthHtml)('.time-strip').text(), /Exercise time/);
   const healthCardWebp = await app.request('/card/health.webp?scale=1');
   assert.equal(healthCardWebp.status, 200);
   assert.equal(healthCardWebp.headers.get('content-type'), 'image/webp');
@@ -616,6 +617,6 @@ test('the Kitsu platform shows library shelves after sync and supports older sna
   assert.equal($('#manga-library details').attr('open'), undefined);
   assert.equal($('#manga-library tbody td').first().text(), 'A & B');
   assert.match($('.platform-main').text(), /Recent anime/);
-  assert.match($('.platform-aside').text(), /2 library entries/);
+  assert.match($('.about-copy').text(), /2 library entries/);
   assert.equal($('a[href="/api/kitsu.json"]').length, 1);
 });

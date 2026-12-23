@@ -6,7 +6,7 @@ export const coverageSources: Record<string, { label: string; color: string }> =
   dayflow: { label: 'Dayflow', color: '#ff8133' },
   pocketlog: { label: 'Phone', color: '#6f997e' },
   'health-sleep': { label: 'Sleep', color: '#8ab4f8' },
-  health: { label: 'Exercise', color: '#4285f4' },
+  health: { label: 'Exercise', color: '#d6489a' },
   statsfm: { label: 'Music', color: '#1ed761' },
   youtube: { label: 'urtube', color: '#d03b3b' },
   computai: { label: 'AI agents', color: '#b48cff' },

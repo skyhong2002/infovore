@@ -115,7 +115,7 @@ export function activityRow(activity: Activity, options: LogOptions = {}, count 
   return `<li class="log-row${activity.source === 'health' ? ' health-activity' : ''}" id="activity-${html(activity.id)}" data-source="${html(activity.source)}">
     <span class="log-art" aria-hidden="true">${art}</span>
     <div class="log-copy"><${options.flat ? 'h3' : 'h4'}>${href ? `<a href="${href}">${title}</a>` : title}</${options.flat ? 'h3' : 'h4'}><div class="entry-meta"><span class="entry-meta-main">${detail}</span></div>${options.tags?.(activity) ?? ''}</div>
-    <span class="log-when">${count > 1 ? `<strong>${count.toLocaleString('en')} ${activity.mediaKind === 'music' ? 'plays' : 'entries'}</strong><br>last ` : ''}${count > 1 ? when.replace(/>(Today|Yesterday)</, (word) => word.toLowerCase()) : when}</span></li>`;
+    <span class="log-when">${count > 1 ? `<strong>${count.toLocaleString('en')} ${activity.mediaKind === 'music' ? 'plays' : 'entries'}</strong><br>` : ''}${count > 1 ? when.replace(/>(Today|Yesterday)</, (word) => word.toLowerCase()).replace(/>(?=[A-Z0-9])/, '>last ') : when}</span></li>`;
 }
 
 function groups(activities: Activity[], options: LogOptions): string {

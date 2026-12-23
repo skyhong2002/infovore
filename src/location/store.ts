@@ -194,6 +194,16 @@ export class LocationStore {
     }
   }
 
+  /** Which Asia/Taipei days in [from, to] hold any record, for the week strip. */
+  recordedDays(from: string, to: string): string[] {
+    const start = locationDayBounds(from).start, end = locationDayBounds(to).end;
+    return (this.db.prepare(`SELECT DISTINCT day FROM (
+      SELECT date(recorded_at / 1000, 'unixepoch', '+8 hours') day FROM location_points WHERE recorded_at >= ? AND recorded_at < ?
+      UNION SELECT date(start_at / 1000, 'unixepoch', '+8 hours') FROM location_visits WHERE start_at >= ? AND start_at < ?
+      UNION SELECT date(start_at / 1000, 'unixepoch', '+8 hours') FROM location_activities WHERE start_at >= ? AND start_at < ?) ORDER BY day`)
+      .all(start, end, start, end, start, end) as Array<{ day: string }>).map((row) => row.day);
+  }
+
   /** One Asia/Taipei calendar day: its track, the places stayed at and the trips between them. */
   day(day: string): LocationDay {
     const { start, end } = locationDayBounds(day);

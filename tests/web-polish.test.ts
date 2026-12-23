@@ -59,7 +59,7 @@ test('platform tiles show their own sync state, separate from the newest sync', 
   ] }));
   assert.match($('a[href="/platforms/kitsu"] .home-platform-sync').text(), /^Synced /);
   assert.match($('a[href="/platforms/simkl"] .home-platform-sync').text(), /Sync delayed · last good data/);
-  assert.match($('.home-status-sub').text(), /1 platform is showing older data/);
+  assert.match($('.home-status-sub').text(), /Some numbers are not up to date\. Simkl is from Jan 1\./);
 });
 
 test('past upcoming events read as date passed without claiming attendance', () => {
@@ -116,7 +116,7 @@ test('responses carry baseline security headers and search states its coverage',
   assert.equal(response.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
   assert.equal(response.headers.get('x-frame-options'), 'SAMEORIGIN');
   const $ = load(await response.text());
-  assert.match($('main').text(), /searchable entries[\s\S]*YouTube watches, health, Dayflow and AI agent records/);
+  assert.match($('main').text(), /YouTube watches, health, Dayflow and AI agent records are not searchable here[\s\S]*searchable entries/);
 });
 
 test('the Time page scope text names what the table includes and excludes', async () => {

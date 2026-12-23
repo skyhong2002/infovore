@@ -211,11 +211,11 @@ export function searchPage(ownerName: string, filters: SearchFilters, page: Acti
   const summary = `<div class="search-summary"><p role="status">${active
     ? `<strong>${page.total.toLocaleString('en')} matching ${page.total === 1 ? 'entry' : 'entries'}</strong> of ${searchable.toLocaleString('en')} searchable entries${range}.`
     : `<strong>${searchable.toLocaleString('en')} searchable entries</strong>, newest first${range}.`} Times are Taipei, GMT+8.</p>${page.data.length ? clear : ''}</div>`;
-  const scope = `<p class="search-scope">Individual YouTube watches, health, Dayflow and AI agent records are not in this index. Browse them on <a href="/platforms/urtube">urtube</a>, <a href="/platforms/health">Health</a>, <a href="/platforms/dayflow">Dayflow</a> and <a href="/platforms/computai">ComputAI</a>.</p>`;
+  const scope = `<p class="search-hint">Individual YouTube watches, health, Dayflow and AI agent records are not searchable here. See <a href="/platforms/urtube">urtube</a>, <a href="/platforms/health">Health</a>, <a href="/platforms/dayflow">Dayflow</a> and <a href="/platforms/computai">ComputAI</a>.</p>`;
   const previous = page.offset > 0 ? `<a class="button" href="${params({ offset: Math.max(0, page.offset - page.limit) })}">← Newer</a>` : '<span></span>';
   const next = page.offset + page.limit < page.total ? `<a class="button" href="${params({ offset: page.offset + page.limit })}">Older →</a>` : '<span></span>';
   const pager = !groups && page.total > page.limit ? `<nav class="pager" aria-label="Pagination">${previous}<span class="muted">${page.offset + 1}–${Math.min(page.total, page.offset + page.limit)} of ${page.total.toLocaleString('en')}</span>${next}</nav>` : '';
-  return shell(`${ownerName} · search${filters.query ? ` · ${filters.query}` : ''}`, `${intro}${form}${sourceChips}${kindChips}${summary}${views}${results}${pager}${scope}${inlineScript(CHIP_STRIP_SCRIPT)}`, 'search', '', { noindex: true });
+  return shell(`${ownerName} · search${filters.query ? ` · ${filters.query}` : ''}`, `${intro}${form}${scope}${sourceChips}${kindChips}${summary}${views}${results}${pager}${inlineScript(CHIP_STRIP_SCRIPT)}`, 'search', '', { noindex: true });
 }
 
 function searchForm(filters: SearchFilters, autofocus = false): string {
@@ -240,7 +240,7 @@ export function apiPage(ownerName: string, docs: ApiDocs): string {
     </tbody></table></div>`;
   const intro = `<section class="page-intro"><div><h1>API</h1><p>Everything on this site is also available as JSON, RSS and image cards. Read-only, no key, no rate limit beyond good manners.</p></div><div class="page-intro-aside">Base URL <code>${html(docs.baseUrl)}</code></div></section>`;
   const rules = `<section class="card"><p class="muted">All endpoints are <code>GET</code> and return UTF-8 JSON unless noted. Times are ISO 8601 in UTC; "a day" means a Taipei (UTC+8) calendar day. Only <em>public</em> activities are exposed: raw health samples, private events and Dayflow screen text never leave the server. Responses are not cached by the server, but the data behind them refreshes hourly, so please do not poll faster than that. Content belongs to the original platforms; credit "${html(ownerName)} · infovore" when you reuse it.</p></section>`;
-  const activities = table('api-activities', 'Activities', '', `${row('/api/activities.json', 'A page of public activities, newest first, as <code>{ data, total, limit, offset }</code>.', 'Query: <code>q</code> text match on title and metadata · <code>source</code> platform id · <code>kind</code> media kind · <code>status</code> · <code>since</code>/<code>until</code> ISO instants · <code>limit</code> (1–500, default 100) · <code>offset</code> (0–9,007,199,254,740,991, default 0). Finite values are rounded down and clamped; non-numeric or infinite values use the defaults.')}
+  const activities = table('api-activities', 'Activities', '', `${row('/api/activities.json', 'A page of public activities, newest first, as <code>{ data, total, limit, offset }</code>.', 'Query: <code>q</code> text match on title and metadata · <code>source</code> platform id · <code>kind</code> media kind · <code>status</code> · <code>since</code>/<code>until</code> ISO instants · <code>limit</code> (1–500, default 100) · <code>offset</code> (from 0). Numbers outside the range are clamped and anything else uses the default.')}
     ${row('/feed.json', 'The latest 100 activities in the same shape.', 'Query: <code>limit</code>, with the same normalization as activities')}
     ${row('/feed.xml', 'RSS 2.0 feed of the latest 100 activities.')}
     ${row('/api/wrapped/<year>.json', 'A year-in-review summary: totals by source and kind, most active titles, average rating.', 'Years 2000–2200')}`);
@@ -303,7 +303,7 @@ export function nowPage(ownerName: string, current: Activity[], upcoming: Activi
     + (queued.length ? section('up-next', 'Up next', `${queued.length} queued, newest first`, 'Watchlists, planned anime and manga, and the to-read shelf.', posterShelf(queued, 'queued', now, 6)) : ''), 'now', '', { path: '/now' });
 }
 
-export interface ArchiveExtras { years?: number[]; now?: Date }
+export interface ArchiveExtras { years?: number[]; now?: Date; searchable?: number }
 
 export function profilePage(ownerName: string, total: number, bySource: Record<string, number>, latest: Activity[], extras: ArchiveExtras = {}): string {
   const now = extras.now ?? new Date();
@@ -321,6 +321,7 @@ export function profilePage(ownerName: string, total: number, bySource: Record<s
   }).slice(0, 12);
   const body = `<section class="page-intro"><div><h1>Archive</h1><p><strong class="archive-total">${total.toLocaleString('en')}</strong> public activities, kept after the original platform has moved on.</p></div></section>
     ${searchForm({ query: '', source: '', kind: '' })}
+    ${extras.searchable ? `<p class="search-hint">Searches ${extras.searchable.toLocaleString('en')} media and event entries. YouTube watches, health, computer and AI records are on their <a href="/platforms">platform pages</a>.</p>` : ''}
     <nav class="year-list" aria-label="Year in review"><span>Year in review</span>${years.map((value) => `<a href="/wrapped/${value}">${value}</a>`).join('')}</nav>
     <div class="archive-grid"><section><div class="section-heading"><div><h2>Latest additions</h2></div><a href="/search">All entries →</a></div>${distinct.length ? activityLog(distinct, { now }) : '<div class="empty-state"><strong>Nothing collected yet</strong><p>Entries appear here after the first platform sync.</p></div>'}</section>
     <section><div class="section-heading"><div><h2>By platform</h2></div><span>${Object.keys(bySource).length} active</span></div>${sources ? `<ul class="source-list">${sources}</ul>` : '<p class="muted">No platform has synced yet.</p>'}</section></div>`;

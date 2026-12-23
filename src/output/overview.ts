@@ -51,8 +51,12 @@ export function platformOverview(source: string, image: string, snapshot: Source
   if (source === 'health') {
     const today = taipeiDay(now), from = taipeiDay(new Date(+now - 6 * 86400000));
     const days = (snapshot as HealthConnectSnapshot).extra.sleep?.days.filter(day => day.day >= from && day.day <= today && day.sessionSeconds > 0) ?? [];
-    return days.length ? result(`${timeAmount(days.reduce((sum, day) => sum + day.sessionSeconds, 0) / days.length)} average sleep`,
-      `Recent 7 days · ${days.length} recorded days · session duration`) : result('No sleep records in recent 7 days', 'Sleep averages appear as records arrive.');
+    if (!days.length) return result('No sleep records in recent 7 days', 'Sleep averages appear as records arrive.');
+    // "Sleep" is time asleep wherever the stages are known; only then does it leave out time awake in bed.
+    const staged = days.filter(day => day.intervals?.length && day.intervals.every(session => session.stageSeconds.unknown < session.sessionSeconds));
+    const amount = staged.length ? staged.reduce((sum, day) => sum + day.intervals.reduce((total, session) => total + session.asleepSeconds, 0), 0) / staged.length
+      : days.reduce((sum, day) => sum + day.sessionSeconds, 0) / days.length;
+    return result(`${timeAmount(amount)} average sleep`, `Recent 7 days · ${(staged.length || days.length)} recorded days${staged.length ? '' : ' · time awake included'}`);
   }
   if (source === 'youtube') {
     const channel = top('topChannels');

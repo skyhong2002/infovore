@@ -101,12 +101,8 @@ function timeSection(timeSpent: SourceTimeSpent): string {
   const approx = timeSpent.method === 'estimated' ? '~' : '';
   const heading = timeSpent.source === 'health' ? 'Exercise time' : 'Time spent';
   const note = timeNotes[timeSpent.source];
-  const max = Math.max(1, windows.year, windows.month, windows.week, windows.day);
-  const row = (name: string, seconds: number) =>
-    `<div class="aside-row"><span>${name}</span><div class="bar"><span style="width:${seconds ? Math.max(2, Math.round(seconds / max * 100)) : 0}%"></span></div><strong>${seconds ? approx + timeAmount(seconds) : '—'}</strong></div>`;
-  return `<section class="aside-card"><div class="aside-head"><h2>${heading}</h2>${info(`${timeSpent.method === 'estimated' ? 'Estimated (~). ' : 'Measured. '}${note ?? ''}`)}</div>
-    <div class="aside-rows">${row('Today', windows.day)}${row('This week', windows.week)}${row('This month', windows.month)}${row('This year', windows.year)}</div>
-    <div class="aside-row aside-total"><span>All time</span><strong>${windows.allTime ? approx + timeAmount(windows.allTime) : '—'}</strong></div></section>`;
+  const cells: Array<[string, number]> = [['Today', windows.day], ['This week', windows.week], ['This month', windows.month], ['This year', windows.year], ['All time', windows.allTime]];
+  return `<section class="time-strip"><h2>${heading}</h2>${info(`${timeSpent.method === 'estimated' ? 'Estimated (~). ' : 'Measured. '}${note ?? ''}`)}<dl>${cells.map(([name, seconds]) => `<div><dt>${name}</dt><dd>${seconds ? approx + timeAmount(seconds) : '—'}</dd></div>`).join('')}</dl></section>`;
 }
 
 function number(value: number): string {
@@ -215,12 +211,18 @@ function healthDetails(extra: HealthConnectExtra, entries: MediaEntry[]): string
     latest.weightKilograms == null ? '' : measurement('Weight', `${latest.weightKilograms} kg`, latest.weightAt),
     latest.bodyFatPercentage == null ? '' : measurement('Body fat', `${latest.bodyFatPercentage}%`, latest.bodyFatAt),
   ].join('');
+  // Sleep belongs to the day of waking and means time asleep, as in the chart
+  // above; without stages only the length of the recording is known.
+  const slept = new Map((extra.sleep?.days ?? []).map((day) => {
+    const known = day.intervals.filter((session) => session.stageSeconds.unknown < session.sessionSeconds);
+    return [day.day, known.length ? `${timeAmount(known.reduce((sum, session) => sum + session.asleepSeconds, 0))} asleep` : `${timeAmount(day.sessionSeconds)} in bed, stages unknown`] as const;
+  }));
   const maxSteps = Math.max(1, ...daily.map((day) => day.steps));
   const dayRows = daily.map((day: HealthDailySummary) => {
     const metrics = [
       day.distanceMeters ? `${(day.distanceMeters / 1000).toFixed(1)} km` : '',
       day.exerciseSeconds ? `${Math.round(day.exerciseSeconds / 60)} min active` : '',
-      day.sleepSeconds ? `${(day.sleepSeconds / 3600).toFixed(1)} h sleep` : '',
+      slept.get(day.day) ?? '',
       day.kilocalories ? `${number(day.kilocalories)} kcal` : '',
       day.heartRateAverage ? `${day.heartRateAverage} bpm (${day.heartRateMinimum}–${day.heartRateMaximum})` : '',
     ].filter(Boolean).join(' · ');
@@ -267,9 +269,9 @@ const GROUPS: Array<{ title: string; note: string; sources: string[] }> = [
 export function platformIndexPage(ownerName: string, platforms: PlatformSummary[], now = new Date()): string {
   const row = ({ definition, snapshot, fetchedAt }: PlatformSummary) => {
     const overview = platformOverview(definition.source, '', snapshot, now);
-    const sync = fetchedAt ? `Synced <time datetime="${html(fetchedAt)}">${html(syncAge(fetchedAt, now))}</time>` : ['places', 'events'].includes(definition.source) ? '' : 'Not synced yet';
-    return `<li><a class="platform-tile" href="${platformPath(definition.source)}"><img src="${platformLogo(definition.source)}" alt="" width="52" height="52">
-      <div><h3>${html(definition.title)}</h3><p class="platform-tile-fact"><strong>${html(overview.title)}</strong> ${html(overview.detail)}</p><p>${html(definition.description)}</p>${sync ? `<p class="platform-tile-sync">${sync}</p>` : ''}</div></a></li>`;
+    const sync = fetchedAt ? `<time datetime="${html(fetchedAt)}">${html(syncAge(fetchedAt, now))}</time>` : ['places', 'events'].includes(definition.source) ? '' : 'Not synced yet';
+    return `<li><a class="platform-tile" href="${platformPath(definition.source)}"><img src="${platformLogo(definition.source)}" alt="" width="44" height="44">
+      <div><h3>${html(definition.title)}</h3><p>${html(definition.description)}</p></div><div class="platform-tile-fact"><strong>${html(overview.title)}</strong><span>${html(overview.detail)}</span></div><span class="platform-tile-sync">${sync}</span></a></li>`;
   };
   const known = new Set(GROUPS.flatMap((group) => group.sources));
   const sections = [...GROUPS, { title: 'Other', note: '', sources: platforms.map((item) => item.definition.source).filter((source) => !known.has(source)) }].map((group) => {
@@ -281,12 +283,12 @@ export function platformIndexPage(ownerName: string, platforms: PlatformSummary[
 }
 
 // A configured platform with nothing to show yet, or a name that is not one.
-export function platformProblemPage(ownerName: string, definition: PlatformDefinition | null, slug = ''): string {
+export function platformProblemPage(ownerName: string, definition: PlatformDefinition | null, slug = '', known: PlatformDefinition[] = []): string {
   const body = definition
     ? `<section class="platform-hero"><img class="platform-avatar" src="${platformLogo(definition.source)}" alt=""><div><h1>${html(definition.title)}</h1><p>${html(definition.description)}</p></div></section>
       <div class="empty-state"><strong>Waiting for the first sync</strong><p>Nothing from ${html(definition.title)} has arrived yet, so there is no page to show. It fills in by itself once a sync succeeds.</p><a class="button" href="/status">See sync status</a></div>`
-    : `<section class="page-intro"><div><h1>No such platform</h1><p>There is no platform called “${html(slug.slice(0, 60))}” here. Pick one below, or see <a href="/platforms">all of them</a>.</p></div></section>`;
-  return shell(`${ownerName} · ${definition?.title ?? 'platform not found'}`, `${platformNav(definition?.source)}${body}${inlineScript(CHIP_STRIP_SCRIPT)}`, 'platforms', '', { noindex: true });
+    : `<section class="page-intro"><div><h1>No such platform</h1><p>There is no platform called “${html(slug.slice(0, 60))}” here. These are the ones that exist.</p></div></section><ul class="platform-index">${known.map((item) => `<li><a class="platform-tile" href="${platformPath(item.source)}"><img src="${platformLogo(item.source)}" alt="" width="44" height="44"><div><h3>${html(item.title)}</h3><p>${html(item.description)}</p></div></a></li>`).join('')}</ul>`;
+  return shell(`${ownerName} · ${definition?.title ?? 'platform not found'}`, `${definition ? platformNav(definition.source) : ''}${body}${inlineScript(CHIP_STRIP_SCRIPT)}`, 'platforms', '', { noindex: true });
 }
 
 const noticeTime = dateFormat('en', { timeZone: 'Asia/Taipei', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -333,7 +335,9 @@ export function platformPage(
   const coverage = kitsuLibrary ? `${number(kitsuLibrary.anime.length + kitsuLibrary.manga.length)} library entries`
     : source === 'pocketlog' ? `${number(snapshot.stats.recordedDays ?? 0)} recorded days`
     : `${number(snapshot.entries.length)} synced entries`;
-  const waiting = source === 'places' ? 'Updated with every sync, shown days behind' : source === 'pocketlog' ? 'Waiting for the first sync' : 'Kept by hand';
+  const waiting = source === 'places' ? 'Updated with every sync, shown days behind' : source === 'events' ? 'Kept by hand' : 'Not synced yet';
+  // Before the first sync there is nothing to total or to share.
+  const blank = !fetchedAt && !['places', 'events'].includes(source);
   const stats = Object.entries(snapshot.stats).filter(([key]) => !hiddenStats.has(key)).map(([key, value]) =>
     `<div class="platform-stat"><strong>${statValue(value)}${key === 'promptCachePercent' ? '%' : ''}</strong><span>${html(statLabel(key))}</span></div>`).join('');
   const recent = kitsuLibrary ? snapshot.entries.filter((entry) => entry.status !== 'planned')
@@ -359,7 +363,7 @@ export function platformPage(
     ranked('Top channels · last 28 days', extra.topChannels, () => '', 'thumbnailUrl', watchTime),
     topicChips('Topics · last 28 days', extra.topics),
   ].join('');
-  const cards = definition.cards?.length
+  const cards = definition.cards?.length && !blank
     ? `<section><div class="platform-section-heading"><h2>Share cards</h2><a href="/cards#${html(source)}">Copy or embed →</a></div>
       <div class="platform-card-grid">${definition.cards.map((name) => {
         const suffix = cardVersions[name] ? `?v=${html(cardVersions[name])}` : '';
@@ -375,18 +379,16 @@ export function platformPage(
     ['Data', `<a href="${jsonUrl}">JSON</a>${searchable ? ` · <a href="/search?source=${html(source)}">Search entries</a>` : ''}`],
     ...(typeof extra.yearExtras === 'string' && extra.yearExtras ? [['Also this year', html(extra.yearExtras)] as [string, string]] : []),
   ];
-  const aside = `<aside class="platform-aside">
-    ${timeSpent ? timeSection(timeSpent) : ''}
-    <section class="aside-card"><h2>About this copy</h2><dl class="fact-list">${facts.map(([term, value]) => `<dt>${term}</dt><dd>${value}</dd>`).join('')}</dl></section>
-  </aside>`;
+  const about = `<section class="about-copy"><h2>About this copy</h2><dl class="fact-list">${facts.map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join('')}</dl></section>`;
   const body = `${platformNav(source)}
     <section class="platform-hero"><img class="platform-avatar" src="${platformLogo(source)}" alt="">
       <div><h1>${html(definition.title)}</h1><p>${html(definition.description)}</p></div>
       <div class="platform-actions">${profileUrl ? `<a class="button" href="${html(profileUrl)}">${source === 'youtube' ? 'Open on urtube' : 'View original'} ↗</a>` : ''}<span class="platform-freshness">${fetchedAt ? `Synced <time datetime="${html(fetchedAt)}">${html(syncAge(fetchedAt, now))}</time>` : waiting}</span></div>
     </section>
     ${freshness ? syncNotice(freshness, (iso) => `${noticeTime.format(new Date(iso))}, ${syncAge(iso, now)}`) : ''}
-    ${stats ? `<section class="platform-stats platform-totals" aria-label="Totals">${stats}</section>` : ''}
-    <div class="platform-layout"><div class="platform-main">${source === 'health' ? `${sleepSection(extra as unknown as HealthConnectExtra)}${healthDetails(extra as unknown as HealthConnectExtra, snapshot.entries)}` : ''}${leadHtml}${extras}${platformEntries}${libraryHtml}${cards}</div>${aside}</div>${inlineScript(CHIP_STRIP_SCRIPT)}`;
+    ${stats && !blank ? `<section class="platform-stats platform-totals" aria-label="Totals">${stats}</section>` : ''}
+    ${timeSpent ? timeSection(timeSpent) : ''}
+    <div class="platform-main">${source === 'health' ? `${sleepSection(extra as unknown as HealthConnectExtra)}${healthDetails(extra as unknown as HealthConnectExtra, snapshot.entries)}` : ''}${leadHtml}${extras}${platformEntries}${libraryHtml}${cards}${about}</div>${inlineScript(CHIP_STRIP_SCRIPT)}`;
   // Health keeps Health Connect's own blue.
   return shell(`${definition.title} · ${snapshot.profile.name}`, source === 'health' ? `<div class="health-platform">${body}</div>` : body, 'platforms', '', { path: platformPath(source) });
 }

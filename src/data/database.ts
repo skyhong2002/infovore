@@ -1232,6 +1232,30 @@ export class Repository {
     };
   }
 
+  /** What a year in review shows beyond totals: each medium's own favourites, and how the year moved. */
+  wrappedHighlights(year: number, perKind = 6): { kinds: Array<{ kind: string; titles: Array<{ activity: Activity; count: number }> }>; months: number[] } {
+    const start = new Date(Date.UTC(year, 0, 1) - TAIPEI_OFFSET_MS).toISOString();
+    const end = new Date(Date.UTC(year + 1, 0, 1) - TAIPEI_OFFSET_MS).toISOString();
+    const months = new Array<number>(12).fill(0);
+    for (const row of this.db.prepare(`SELECT CAST(strftime('%m', occurred_at, '+8 hours') AS INTEGER) month, COUNT(*) count FROM activities
+      WHERE visibility='public' AND occurred_precision IN ('exact', 'day') AND occurred_at>=? AND occurred_at<? GROUP BY month`)
+      .all(start, end) as Array<{ month: number; count: number }>) months[Number(row.month) - 1] = Number(row.count);
+    // Songs are ranked by plays; everything else by its own rating, then by how often it came back.
+    const rows = this.db.prepare(`SELECT * FROM (
+      SELECT *, ROW_NUMBER() OVER (PARTITION BY media_kind ORDER BY
+        CASE WHEN media_kind='music' THEN entry_count ELSE COALESCE(best, 0) END DESC, entry_count DESC, newest DESC) position FROM (
+        SELECT *, COUNT(*) entry_count, MAX(rating_value * 1.0 / rating_scale) best, MAX(occurred_at) newest FROM activities
+        WHERE visibility='public' AND occurred_at>=? AND occurred_at<? AND media_kind IN ('music','movie','show','anime','manga','game','book','event')
+          AND COALESCE(status, '') NOT IN ('planned','plantowatch','to-read','backlog','wishlist','upcoming','ticketed')
+        GROUP BY media_kind, source, lower(title))) WHERE position<=?`).all(start, end, perKind) as Record<string, unknown>[];
+    const kinds = new Map<string, Array<{ activity: Activity; count: number }>>();
+    for (const row of rows) {
+      const activity = this.rowToActivity(row);
+      (kinds.get(activity.mediaKind) ?? kinds.set(activity.mediaKind, []).get(activity.mediaKind)!).push({ activity, count: Number(row.entry_count) });
+    }
+    return { kinds: [...kinds].map(([kind, titles]) => ({ kind, titles })), months };
+  }
+
   // Fold a refreshed snapshot into the time ledger for sources that only
   // report a lifetime total (Simkl, Kitsu): the growth since the previous
   // refresh becomes estimated seconds on the day it happened. No-op for

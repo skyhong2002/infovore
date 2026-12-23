@@ -49,5 +49,27 @@ export function syncNotice(facts: SyncFacts, when: (iso: string) => string): str
     : state === 'retrying' ? 'The last attempt to refresh failed. It is tried again on the next run.'
     : from ? `Nothing newer has arrived from ${from}. Open it and check that it is syncing.`
     : 'Newer syncs have failed. It is tried again on every run.';
-  return `<div class="notice" role="note"><span>${age} ${reason}</span><a href="/status">See sync status</a></div>`;
+  return `<div class="notice" role="note">${NOTICE_ICON}<span>${age} ${reason}</span>${state === 'auth' || from ? `<a href="${fixLink(facts.source)}">How to fix ↗</a>` : ''}<a href="/status">Sync status</a></div>`;
 }
+
+// Where each fix is described. The guide lives with the code; the key itself
+// is only ever set on the server.
+const GUIDE = 'https://github.com/skyhong2002/infovore';
+export function fixLink(source: string): string {
+  return ({ health: `${GUIDE}/tree/main/android`, dayflow: `${GUIDE}/blob/main/scripts/DAYFLOW.md`, computai: `${GUIDE}/blob/main/scripts/COMPUTAI.md`, pocketlog: `${GUIDE}#phone-activity` } as Record<string, string>)[source] ?? `${GUIDE}#sources`;
+}
+
+// What a visitor needs from the home page: which numbers are old. Keys and
+// failures are the owner's business and wait on /status.
+export function syncHeadline(facts: SyncFacts[], when: (iso: string) => string): string {
+  const old = facts.filter((item) => item.at && item.delayed);
+  // A refused key with recent data: nothing is old yet, but nothing new will come.
+  const stopped = facts.filter((item) => !item.delayed && syncState(item) === 'auth');
+  const never = facts.filter((item) => syncState(item) === 'never');
+  if (never.length === facts.length) return '';
+  const list = (parts: string[]) => parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+  return [stopped.length ? `${list(stopped.map((item) => sourceLabel(item.source)))} ${stopped.length === 1 ? 'has' : 'have'} stopped updating.` : '',
+    old.length ? `${list(old.map((item) => `${sourceLabel(item.source)} is from ${when(item.at!)}`))}.` : '',
+    never.length ? `${list(never.map((item) => sourceLabel(item.source)))} ${never.length === 1 ? 'has' : 'have'} no data yet.` : ''].filter(Boolean).join(' ');
+}
+export const NOTICE_ICON = '<svg class="icon notice-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 19.5h18.4zM12 10v4.5M12 17.2v.1"/></svg>';
