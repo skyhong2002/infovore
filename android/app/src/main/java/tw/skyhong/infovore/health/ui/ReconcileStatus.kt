@@ -27,9 +27,11 @@ data class ReconcileUi(
 /** A refused deletion: what the server would delete, and the user's two choices. */
 data class RefusalUi(
     val dataType: String,
+    val headline: String,
+    val advice: String,
     /** "步數：伺服器偵測到要刪除 N 筆（窗內共 M 筆），因超過自動上限而保留資料。…" */
     val explanation: String,
-    /** "我確認來源端已刪除，刪除這 N 筆", or null when the count is beyond what may be confirmed. */
+    /** "檢視並確認刪除 N 筆", or null when the count is beyond what may be confirmed. */
     val confirmLabel: String?,
     /** The confirmed deletion needs the same conditions as a full sync (connection, permissions, nothing running). */
     val confirmEnabled: Boolean,
@@ -95,11 +97,17 @@ object ReconcileStatus {
         }
         return RefusalUi(
             dataType = gap.dataType,
+            headline = "伺服器已保留 ${refusal.wouldDelete} 筆${label}資料",
+            advice = when {
+                gap.confirmable -> "不確定手機上的紀錄是否已刪除？建議保留。"
+                gap.withinCeiling -> "如需刪除，請先展開詳情並重新核實。"
+                else -> "筆數超過上限，無法在 App 內刪除。"
+            },
             explanation = explanation,
-            confirmLabel = if (gap.confirmable) "我確認來源端已刪除，刪除這 ${refusal.wouldDelete} 筆" else null,
+            confirmLabel = if (gap.confirmable) "檢視並確認刪除 ${refusal.wouldDelete} 筆" else null,
             confirmEnabled = gap.confirmable && syncReady,
             expected = refusal.wouldDelete,
-            ignoreLabel = "保留伺服器資料並忽略此提醒",
+            ignoreLabel = "保留在伺服器並忽略提醒",
         )
     }
 

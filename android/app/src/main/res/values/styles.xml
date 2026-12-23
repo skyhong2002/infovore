@@ -68,6 +68,15 @@
         <item name="buttonBarPositiveButtonStyle">@style/Widget.Infovore.Dialog.PositiveButton</item>
     </style>
 
+    <style name="ThemeOverlay.Infovore.Dialog.Delete" parent="ThemeOverlay.Infovore.Dialog">
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.Infovore.Dialog.DeleteButton</item>
+    </style>
+
+    <style name="Widget.Infovore.Dialog.DeleteButton" parent="Widget.Infovore.Dialog.PositiveButton">
+        <item name="backgroundTint">@color/tone_error</item>
+        <item name="android:textColor">@color/card_background</item>
+    </style>
+
     <style name="Widget.Infovore.Dialog" parent="MaterialAlertDialog.Material3">
         <item name="backgroundTint">@color/card_background</item>
     </style>

@@ -32,6 +32,9 @@ class ReconcileController(
     private val kit = host.kit
 
     private lateinit var box: TextView
+    private lateinit var detailsButton: Button
+    private lateinit var divider: View
+    private var expanded = false
     private lateinit var refusals: LinearLayout
     private lateinit var reverifyButton: Button
     private lateinit var hint: TextView
@@ -40,14 +43,21 @@ class ReconcileController(
     private lateinit var restoreButton: Button
 
     fun build(section: CollapsibleSection) {
-        // Persistent until a re-verification completes; independent of the last sync's result.
+        refusals = kit.column().apply { visibility = View.GONE }
+        section.add(refusals, 4)
+        detailsButton = kit.textButton("").apply {
+            visibility = View.GONE
+            setOnClickListener {
+                expanded = !expanded
+                onChanged()
+            }
+        }
+        section.add(detailsButton, 4)
         box = kit.statusBox().apply {
             visibility = View.GONE
             setTextIsSelectable(true)
         }
         section.add(box, 12)
-        refusals = kit.column().apply { visibility = View.GONE }
-        section.add(refusals, 4)
         reverifyButton = kit.secondaryButton(host.string(R.string.action_reverify)).apply {
             visibility = View.GONE
             setOnClickListener { startReverify() }
@@ -74,6 +84,8 @@ class ReconcileController(
             setOnClickListener { restoreAll() }
         }
         section.add(restoreButton)
+        divider = kit.divider().apply { visibility = View.GONE }
+        section.add(divider, 8)
     }
 
     /**
@@ -86,15 +98,28 @@ class ReconcileController(
         val zone = ZoneId.systemDefault()
         val gaps = ReconcileGaps.decode(host.settings.reconcileGapsText)
         val ui = ReconcileStatus.map(gaps, now, zone, syncReady = syncReady, syncHint = syncHint)
-        box.visibility = if (ui == null) View.GONE else View.VISIBLE
+        val hasRefusal = !ui?.refusals.isNullOrEmpty()
+        if (!hasRefusal) expanded = false
+        detailsButton.visibility = if (hasRefusal) View.VISIBLE else View.GONE
+        divider.visibility = detailsButton.visibility
+        detailsButton.setText(if (expanded) R.string.reconcile_hide_details else R.string.reconcile_show_details)
+        androidx.core.view.ViewCompat.setStateDescription(
+            detailsButton, host.string(if (expanded) R.string.state_expanded else R.string.state_collapsed),
+        )
+        // Unrelated interrupted windows still need a visible re-verification path.
+        val details = if (!hasRefusal || expanded) ui else ReconcileStatus.map(
+            gaps.filter { it.refusal == null }, now, zone, syncReady, syncHint,
+        )
+        box.visibility = if (details == null) View.GONE else View.VISIBLE
         reverifyButton.visibility = box.visibility
-        if (ui != null) {
-            box.text = listOf(ui.headline, ui.detail).joinToString("\n")
-            kit.setTone(box, Tone.WARNING)
-            reverifyButton.isEnabled = ui.reverifyEnabled
+        if (details != null) {
+            val body = listOf(details.detail) + details.refusals.map { it.explanation }
+            box.text = kit.headlined(details.headline, body.joinToString("\n\n"))
+            kit.setTone(box, if (expanded) Tone.NEUTRAL else Tone.WARNING)
+            reverifyButton.isEnabled = details.reverifyEnabled
         }
-        hint.text = ui?.reverifyHint
-        hint.visibility = if (ui?.reverifyHint == null) View.GONE else View.VISIBLE
+        hint.text = details?.reverifyHint
+        hint.visibility = if (details?.reverifyHint == null) View.GONE else View.VISIBLE
         renderRefusals(ui)
 
         notice.text = resultNotice
@@ -114,21 +139,23 @@ class ReconcileController(
         refusals.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
         for (item in items) {
             refusals.addView(kit.statusBox().apply {
-                text = item.explanation
+                text = kit.headlined(item.headline, item.advice)
                 kit.setTone(this, Tone.WARNING)
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
             }, ViewKit.matchWrap(kit.dp(8)))
+            refusals.addView(kit.secondaryButton(item.ignoreLabel).apply {
+                isEnabled = !host.model.sync.value.busy
+                if (items.size > 1) contentDescription = "${item.headline}，${item.ignoreLabel}"
+                setOnClickListener { confirmIgnore(item.dataType) }
+            }, ViewKit.matchWrap(kit.dp(4)))
             item.confirmLabel?.let { label ->
                 refusals.addView(kit.outlinedButton(label).apply {
                     if (item.confirmEnabled) setTextColor(kit.color(R.color.tone_error))
+                    if (items.size > 1) contentDescription = "${item.headline}，$label"
                     isEnabled = item.confirmEnabled
                     setOnClickListener { confirmDelete(item.dataType, item.expected) }
                 }, ViewKit.matchWrap(kit.dp(4)))
             }
-            refusals.addView(kit.secondaryButton(item.ignoreLabel).apply {
-                isEnabled = !host.model.sync.value.busy
-                setOnClickListener { confirmIgnore(item.dataType) }
-            }, ViewKit.matchWrap(kit.dp(4)))
         }
     }
 
@@ -139,8 +166,8 @@ class ReconcileController(
         if (gap.refusal?.wouldDelete != expected) return onChanged()
         val zone = ZoneId.systemDefault()
         val (first, second) = ReconcileStatus.confirmDialogs(gap, zone, host.use24Hour) ?: return onChanged()
-        host.confirm(first) {
-            host.confirm(second) {
+        host.confirm(first, destructive = true) {
+            host.confirm(second, destructive = true) {
                 if (!SyncRunner.startConfirmDelete(host.activity, dataType, expected)) {
                     host.toast(host.string(R.string.reconcile_busy))
                 }

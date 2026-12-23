@@ -24,29 +24,36 @@ header .row{min-height:72px}.brand{text-decoration:none;font-size:22px;font-weig
 #unlock button{margin-top:20px}#unlock .meta{margin-top:10px}#unlock .privacy{padding-top:16px;margin-top:22px;border-top:1px solid var(--line)}
 #error{color:var(--error);margin-top:10px;font-size:15px}#error:empty{margin:0}#unlock code{font-size:13px}
 main{padding-block-end:44px}.heading{padding-block:28px 20px}.heading .meta{margin-top:4px}.tools,.dates{flex-wrap:wrap;gap:8px}.dates button,.icon{min-width:48px;padding:6px 10px;font-size:21px}
-#day{width:162px;padding-inline:8px}#today{font-size:16px}.icon{display:grid;place-items:center}.icon svg{width:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.picker{display:grid;position:relative;width:178px;min-height:48px;place-items:center;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+.picker:hover{box-shadow:inset 0 0 0 1px var(--accent)}#dateText{font-weight:600;white-space:nowrap}
+#day{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding-inline:6px}
+#day::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:auto;height:auto;cursor:pointer}
+#day:focus-visible{opacity:1}#day:focus-visible::-webkit-calendar-picker-indicator{position:static;width:1em;height:1em}
+#today{font-size:16px}.icon{display:grid;place-items:center}.icon svg{width:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #notice{padding:clamp(28px,7vh,72px) 20px;text-align:center}#notice p{margin:8px auto 0;max-width:38em;text-wrap:balance}#notice button{margin-top:20px}
-.layout.no-day{display:block;margin-top:16px}.no-day #journey{padding:0}.no-day .fog{border-top:0}.layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(340px,1fr);gap:20px;align-items:start}
+.layout.no-day{display:block;margin-top:16px}.no-day #journey{padding:0}.layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(340px,1fr);gap:20px;align-items:start}
 #journey{padding:0;overflow:hidden}.summary{padding:16px 20px}.number{font-size:26px;font-weight:700}.summary .meta{margin-top:3px}
 .map{height:clamp(320px,49vh,540px);position:relative;overflow:hidden;background:var(--line);touch-action:none;cursor:grab;isolation:isolate}
 .map:focus-visible{outline-offset:-4px}.map:active{cursor:grabbing}.map img{position:absolute;width:256px;height:256px;user-select:none;-webkit-user-drag:none;pointer-events:none}
 #overlay,#plane{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#plane{transform-origin:0 0}
+@media(prefers-color-scheme:dark){#tiles img{filter:invert(.83) hue-rotate(180deg) saturate(.6)}}
 .zoom{position:absolute;right:12px;top:12px;display:grid;gap:6px}.zoom button{width:48px;font-size:22px;padding:0;box-shadow:0 2px 8px #1112}
 .credit{position:absolute;right:0;bottom:0;background:var(--card);font-size:12px;padding:4px 8px;border-top-left-radius:8px}
 .legend{padding:6px 18px;flex-wrap:wrap;gap:12px;min-height:56px}.legend span:before,.kind:before{content:"";display:inline-block;width:10px;height:10px;background:var(--accent);border-radius:50%;margin-right:6px}
 .legend .track:before,.trip .kind:before{width:18px;height:4px;vertical-align:middle;background:var(--track);border-radius:3px}
 #fit{margin-left:auto;color:var(--accent);padding:6px 10px;font-size:15px;border-color:transparent}
-.fog{border-top:1px solid var(--line);padding:14px 20px}.fog strong{font-size:18px}.fog label{display:flex;gap:8px;align-items:center;min-height:48px;cursor:pointer}
-#fogToggle{width:22px;height:22px;min-height:0;margin:0;accent-color:var(--accent)}#fogMeta,#tileError{flex-basis:100%}#tileError{padding:8px 20px;color:var(--error)}
+.fog{margin-top:16px;padding:14px 20px;justify-content:flex-start;gap:10px 32px}.fog strong{font-size:18px}#fogLabel{display:flex;gap:8px;align-items:center;min-height:48px;cursor:pointer}
+#fogToggle{width:22px;height:22px;min-height:0;margin:0;accent-color:var(--accent)}#fogMeta{flex:1 1 280px}#tileError{padding:8px 20px;color:var(--error)}
 #noMap{padding:0 20px 18px}.stop{display:inline-flex;align-items:center;gap:7px}.stop:before{display:none}.stop b{background:var(--visit);color:var(--halo);display:inline-grid;place-items:center;min-width:22px;height:22px;padding-inline:4px;border-radius:20px;font-size:13px}
 #message:not(:empty){margin-top:10px}.entry{padding:18px 0;border-top:1px solid var(--line)}.entry:first-child{margin-top:14px}.entry:last-child{padding-bottom:0}
 .kind{color:var(--accent);font-weight:600;font-size:14px}.entry h3{margin:4px 0;font-size:17px}.entry button{border:0;color:var(--accent);padding:6px 0;background:transparent;font-size:15px}.entry a,#nowLink{display:inline-flex;align-items:center;min-height:48px;font-size:15px}
 .entry .actions{justify-content:flex-start;gap:20px}.entry button[aria-pressed=true]{text-decoration:underline;text-underline-offset:5px}
 .archive{margin-top:20px;display:grid;grid-template-columns:1fr 1fr;gap:24px}.archive .meta{margin-top:6px}.archive section+section{padding-left:24px;border-left:1px solid var(--line)}
 #now{font-size:19px;font-weight:600;margin-top:6px}footer{margin-top:16px}
-@media(max-width:820px){.layout,.archive{grid-template-columns:1fr;gap:14px}.archive section+section{border:0;padding:14px 0 0;border-top:1px solid var(--line)}.wrap{padding-inline:16px}.heading{padding-block:18px 14px}.panel{padding:18px}.map{height:clamp(286px,40svh,400px)}header .row{min-height:64px}.tools{width:100%;justify-content:space-between}.summary,.fog{padding:14px 16px}.number{font-size:23px}.dates{flex:1;flex-wrap:nowrap}.dates #day{width:0;flex:1;min-width:130px}.legend{padding-inline:14px;gap:6px}.meta{font-size:14px}}
-@media(max-width:420px){.tools,.dates{gap:5px}#day{font-size:15px;padding-inline:4px}#today{padding-inline:8px}.dates button,.icon{padding-inline:6px}}
-@media(max-width:368px){.tools{flex-wrap:nowrap}.dates{display:grid;grid-template-columns:48px minmax(130px,1fr) 48px}.dates #day{width:100%}#today{grid-column:1/-1}.tools{align-items:flex-start}#refresh{min-width:42px}.wrap{padding-inline:10px}}
+@media(max-width:820px){.layout,.archive{grid-template-columns:1fr;gap:14px}.archive section+section{border:0;padding:14px 0 0;border-top:1px solid var(--line)}.wrap{padding-inline:16px}.heading{padding-block:18px 14px}.panel{padding:18px}.map{height:clamp(230px,30svh,330px)}header .row{min-height:64px}.tools{width:100%;justify-content:space-between}.summary,.fog{padding:14px 16px}.number{font-size:23px}.dates{flex:1;flex-wrap:nowrap}.dates .picker{width:0;flex:1;min-width:130px}.legend{padding-inline:14px;gap:6px}.meta{font-size:14px}}
+@media(max-width:520px){.heading>div:first-child{display:flex;align-items:baseline;justify-content:space-between;width:100%;gap:6px;flex-wrap:wrap}.summary{padding-block:10px}.legend{justify-content:space-between;padding:2px 12px}#fit{margin-left:0;padding-inline:4px}.entry{padding:14px 0}.entry:first-child{margin-top:10px}}
+@media(max-width:420px){.tools,.dates{gap:5px}.picker,#day{font-size:15px}#day{padding-inline:4px}#today{padding-inline:8px}.dates button,.icon{padding-inline:6px}}
+@media(max-width:368px){.tools{flex-wrap:nowrap}.dates{display:grid;grid-template-columns:48px minmax(130px,1fr) 48px}.dates .picker{width:100%}#today{grid-column:1/-1}.tools{align-items:flex-start}#refresh{min-width:48px}.wrap{padding-inline:10px}}
 </style><script src="/location.js" defer></script></head>
 <body>
 <header><div class="wrap row">
@@ -69,7 +76,7 @@ main{padding-block-end:44px}.heading{padding-block:28px 20px}.heading .meta{marg
   <div class="heading row">
     <div><h1 id="title" tabindex="-1">位置足跡</h1><p class="meta" id="dateLabel"></p></div>
     <div class="tools">
-      <div class="dates"><button id="previous" aria-label="前一天">←</button><input id="day" type="date" aria-label="日期" required><button id="next" aria-label="後一天">→</button><button id="today">今天</button></div>
+      <div class="dates"><button id="previous" aria-label="前一天">←</button><label class="picker"><span id="dateText" aria-hidden="true"></span><input id="day" type="date" aria-label="日期" required></label><button id="next" aria-label="後一天">→</button><button id="today">今天</button></div>
       <button id="refresh" class="icon" aria-label="重新整理" title="重新整理"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 6"/></svg></button>
     </div>
   </div>
@@ -83,17 +90,16 @@ main{padding-block-end:44px}.heading{padding-block:28px 20px}.heading .meta{marg
           <div class="zoom"><button id="zoomIn" aria-label="放大">+</button><button id="zoomOut" aria-label="縮小">−</button></div>
           <div class="credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></div>
         </div>
-        <div class="legend meta" id="legend"><span class="track" id="trackKey">路線</span><span id="visitKey">停留</span><button id="fit">顯示全程</button></div>
+        <div class="legend meta" id="legend"><span class="track" id="trackKey">路線</span><span id="visitKey">停留</span><label id="fogLabel"><input id="fogToggle" type="checkbox" checked>顯示迷霧</label><button id="fit">顯示全程</button></div>
         <p id="noMap" class="meta" hidden>這一天的移動沒有座標，無法顯示路線。</p>
         <p id="tileError" class="meta" role="status" hidden></p>
-        <div id="fogPanel" class="fog" hidden>
-          <div><p class="label">Fog of World</p><strong>累計探索 <span id="fogArea"></span></strong></div>
-          <button id="explore" hidden>查看探索地圖</button>
-          <label id="fogLabel"><input id="fogToggle" type="checkbox" checked>顯示迷霧</label>
-          <p id="fogMeta" class="meta"></p>
-        </div>
       </section>
       <section class="panel" id="events"><h2>當天時間軸</h2><p id="message" class="meta"></p><div id="timeline"></div></section>
+    </div>
+    <div id="fogPanel" class="panel fog" hidden>
+      <div><p class="label">Fog of World</p><strong>累計探索 <span id="fogArea"></span></strong></div>
+      <button id="explore" hidden>查看探索地圖</button>
+      <p id="fogMeta" class="meta"></p>
     </div>
     <aside class="archive panel">
       <section><h2>最近一次定位</h2><p id="now"></p><p id="nowMeta" class="meta"></p><a id="nowLink" target="_blank" rel="noopener noreferrer" hidden>在 Google 地圖開啟 ↗</a></section>
@@ -151,7 +157,26 @@ const mapsLink = (lat, lng, placeId) => 'https://www.google.com/maps/search/?api
 const PLACE = {HOME:'住家',INFERRED_HOME:'住家',WORK:'工作地點',INFERRED_WORK:'工作地點',SEARCHED_ADDRESS:'搜尋過的地址',ALIASED_LOCATION:'已命名地點'};
 const MODE = {WALKING:'步行',ON_FOOT:'步行',RUNNING:'跑步',CYCLING:'騎自行車',ON_BICYCLE:'騎自行車',IN_PASSENGER_VEHICLE:'開車',IN_VEHICLE:'搭車',DRIVING:'開車',IN_TAXI:'計程車',IN_BUS:'公車',IN_TRAIN:'火車',IN_SUBWAY:'捷運',IN_TRAM:'電車',IN_FERRY:'渡輪',FLYING:'飛行',MOTORCYCLING:'騎機車',SAILING:'航行',SKIING:'滑雪',STILL:'停留'};
 const modeName = m => { if (!m) return '移動'; const k = m.toUpperCase().replace(/[^A-Z]+/g,'_').replace(/^_|_$/g,''); return MODE[k] || m.toLowerCase().replace(/_/g,' '); };
-const placeName = v => v.name || PLACE[(v.semanticType||'').toUpperCase()] || '停留地點';
+const placeName = v => v.name?.trim() || PLACE[(v.semanticType||'').toUpperCase()] || '停留地點';
+
+// Only compare the fix to stops already loaded for the selected day. A nearby
+// stop is a landmark, never evidence that the user is still at that place.
+function nearbyStop(point, visits) {
+  if (point.accuracy > 100) return '';
+  const rad = Math.PI/180;
+  let best = 1000, description = '';
+  visits.forEach((v,i) => {
+    const h = Math.sin((v.lat-point.lat)*rad/2)**2 +
+      Math.cos(v.lat*rad)*Math.cos(point.lat*rad)*Math.sin((v.lng-point.lng)*rad/2)**2;
+    const meters = 12742000*Math.asin(Math.sqrt(Math.min(1,h)));
+    if (meters >= best) return;
+    best = meters;
+    const place = placeName(v);
+    const name = place === '停留地點' ? '第 '+(i+1)+' 個停留點' : place;
+    description = meters < 100 ? name+'附近' : '距離'+name+'約 '+km(Math.round(meters/50)*50);
+  });
+  return description;
+}
 
 // Web Mercator tile maths (256 px tiles).
 const project = (lat, lng, z) => { const s = 256 * 2 ** z, r = Math.PI / 180, y = Math.log(Math.tan(Math.PI/4 + Math.max(-85.05, Math.min(85.05, lat)) * r / 2)); return [(lng + 180) / 360 * s, (1 - y / Math.PI) / 2 * s]; };
@@ -163,26 +188,35 @@ function fit(points) {
     west = Math.min(west,x); east = Math.max(east,x);
     north = Math.min(north,y); south = Math.max(south,y);
   }
-  // Leave extra room on the right for the zoom buttons.
-  const scale = Math.min((box.width-96)/(east-west),(box.height-76)/(south-north));
-  const z = Math.max(2,Math.min(17,Math.floor(Math.log2(scale))));
-  return {z,center:[(west+east)*2**(z-1)+(points.length > 1 ? 20 : 0),(north+south)*2**(z-1)]};
+  // Fit the usable rectangle. Reserve space for numbered markers, the
+  // right-hand zoom controls and the attribution along the bottom.
+  const left = Math.min(72,box.width*.13), right = Math.max(88,left+28);
+  const top = 38, bottom = 58;
+  const scale = Math.min(Math.max(1,box.width-left-right)/(east-west),Math.max(1,box.height-top-bottom)/(south-north));
+  const z = Math.max(2,Math.min(17,Math.log2(scale)));
+  return {z,center:[(west+east)*2**(z-1)+(right-left)/2,(north+south)*2**(z-1)+(bottom-top)/2]};
 }
 function draw() {
   if (!view) return;
   const {z, center} = view, box = $('map').getBoundingClientRect(); view.w = box.width; view.h = box.height;
-  // Align both tile layers and the route on the same integer grid. Fractional
-  // boundaries can leave a hairline seam between translucent fog tiles.
-  const left = Math.round(center[0] - view.w / 2), top = Math.round(center[1] - view.h / 2);
-  const n = 2 ** z, tiles = [];
-  for (let ty = Math.floor(top / 256); ty <= Math.floor((top + view.h) / 256); ty++) {
+  // Scale the two tile layers together from the next integral zoom. This
+  // keeps the route legible when a whole zoom step would halve its width.
+  const tileZoom = Math.ceil(z), scale = 2 ** (z-tileZoom);
+  // Snap adjacent edges to the same pixel to avoid bright seams in the fog.
+  const edge = (tile,origin) => Math.round((tile*256-origin)*scale);
+  const left = Math.round((center[0] - view.w/2)/scale), top = Math.round((center[1] - view.h/2)/scale);
+  const n = 2 ** tileZoom, tiles = [];
+  for (let ty = Math.floor(top / 256); ty <= Math.floor((top + view.h/scale) / 256); ty++) {
     if (ty < 0 || ty >= n) continue;
-    for (let tx = Math.floor(left / 256); tx <= Math.floor((left + view.w) / 256); tx++) {
+    for (let tx = Math.floor(left / 256); tx <= Math.floor((left + view.w/scale) / 256); tx++) {
       const img = document.createElement('img'); img.alt = ''; img.decoding = 'async'; img.loading = 'lazy';
-      img.dataset.key = z+'/'+(((tx % n) + n) % n)+'/'+ty;
+      img.dataset.key = tileZoom+'/'+(((tx % n) + n) % n)+'/'+ty;
       img.onerror = () => tileError(img);
       img.src = 'https://tile.openstreetmap.org/'+img.dataset.key+'.png';
-      img.style.left = (tx * 256 - left)+'px'; img.style.top = (ty * 256 - top)+'px'; tiles.push(img);
+      const x = edge(tx,left), y = edge(ty,top);
+      img.style.left = x+'px'; img.style.top = y+'px';
+      img.style.width = (edge(tx+1,left)-x)+'px'; img.style.height = (edge(ty+1,top)-y)+'px';
+      tiles.push(img);
     }
   }
   $('tiles').replaceChildren(...tiles);
@@ -190,14 +224,14 @@ function draw() {
   if (fogReady && $('fogToggle').checked && token) {
     for (const tile of tiles) {
       const key = tile.dataset.key;
-      const img = document.createElement('img'); img.alt = ''; img.style.left = tile.style.left; img.style.top = tile.style.top;
+      const img = document.createElement('img'); img.alt = ''; img.style.cssText = tile.style.cssText;
       fogTile(key).then(url => { if (url) img.src = url; else tileError(img); });
       fog.push(img);
     }
   }
   $('fog').replaceChildren(...fog);
   const svg = $('overlay'), NS = 'http://www.w3.org/2000/svg', parts = [];
-  const at = (lat, lng) => { const p = project(lat, lng, z); return [p[0] - left, p[1] - top]; };
+  const at = (lat, lng) => { const p = project(lat, lng, tileZoom); return [(p[0] - left)*scale, (p[1] - top)*scale]; };
   const el = (name, attrs) => { const e = document.createElementNS(NS, name); for (const k in attrs) { const v = String(attrs[k]); if (v.startsWith('var(')) e.style.setProperty(k, v); else e.setAttribute(k, v); } return e; };
   if (data) {
     const track = data.points.map(p => at(p.lat, p.lng).map(v => v.toFixed(1)).join(',')).join(' ');
@@ -367,7 +401,8 @@ function timeline() {
     $('message').textContent = '這一天只有定位點，沒有停留或移動的詳細紀錄。';
     for (const point of new Set([data.points[0],data.points.at(-1)])) {
       const row = node('div',null,'entry');
-      row.append(node('strong',time(point.time)),node('p',coords(point.lat,point.lng),'meta'));
+      const what = data.points.length === 1 ? '唯一定位' : point === data.points[0] ? '首次定位' : '最後定位';
+      row.append(node('strong',what+' · '+time(point.time)),node('p',coords(point.lat,point.lng),'meta'));
       list.append(row);
     }
   }
@@ -390,6 +425,7 @@ function lock() {
   token = '';
   clear();
   dayInput.value = dayInput.max = today();
+  $('dateText').textContent = '';
   $('token').value = $('error').textContent = '';
   $('token').removeAttribute('aria-invalid');
   $('workspace').hidden = $('logout').hidden = true;
@@ -427,7 +463,7 @@ function display(day,status,fog) {
   // Exploration totals are global and still useful on a day without a track.
   const hasMap = focus.length > 0;
   fogReady = Boolean(fog?.configured && fog.tiles > 0);
-  $('dayLayout').hidden = !count && !fog?.configured;
+  $('dayLayout').hidden = !count;
   $('dayLayout').classList.toggle('no-day',!count);
   $('summary').hidden = $('events').hidden = !count;
   map.hidden = $('legend').hidden = !hasMap;
@@ -444,8 +480,10 @@ function display(day,status,fog) {
   }
   if (hasMap) fitDay();
   if (latest) {
-    $('now').textContent = coords(latest.lat,latest.lng);
-    $('nowMeta').textContent = stamp(latest.time)+'（'+ago(latest.time)+'）'+(latest.accuracy ? ' · 誤差約 '+Math.round(latest.accuracy)+' 公尺' : '')+(latest.source === 'timeline' ? ' · 來自時間軸匯入' : '');
+    const near = nearbyStop(latest,day.visits);
+    $('now').textContent = (near ? near+' · ' : '')+ago(latest.time);
+    $('nowMeta').textContent = stamp(latest.time)+(latest.source === 'timeline' ? ' · 來自時間軸匯入' : '')+
+      '\n'+coords(latest.lat,latest.lng)+(latest.accuracy ? ' · 誤差約 '+Math.round(latest.accuracy)+' 公尺' : '');
     $('nowLink').href = mapsLink(latest.lat,latest.lng);
     $('nowLink').hidden = false;
   } else {
@@ -477,7 +515,9 @@ async function load() {
   $('refresh').disabled = true;
   dayInput.max = today();
   $('next').disabled = day >= today();
-  const label = new Date(day+'T00:00:00+08:00').toLocaleDateString('zh-TW',{timeZone:TZ,month:'long',day:'numeric',weekday:'long'})+' · 台北時間';
+  const date = new Date(day+'T00:00:00+08:00');
+  $('dateText').textContent = date.toLocaleDateString('zh-TW',{timeZone:TZ,year:'numeric',month:'long',day:'numeric'});
+  const label = date.toLocaleDateString('zh-TW',{timeZone:TZ,weekday:'long'})+' · 台北時間';
   if (unlocking) {
     $('token').readOnly = $('submit').disabled = true;
     $('cancel').hidden = false;
@@ -506,7 +546,7 @@ async function load() {
       lock();
       if (e.unauthorized) {
         $('token').setAttribute('aria-invalid','true');
-        $('error').textContent = '金鑰無效。請確認伺服器設定，重新貼上完整金鑰。';
+        $('error').textContent = '金鑰無效。請核對設定並貼上完整金鑰。';
       } else {
         $('token').value = draft;
         $('error').textContent = '無法連線。請確認網路後再按「解鎖」。';
@@ -534,6 +574,7 @@ $('unlock').addEventListener('submit', e => {
   load();
 });
 $('explore').onclick = () => {
+  $('dayLayout').hidden = false;
   $('explore').hidden = $('noMap').hidden = true;
   map.hidden = $('legend').hidden = $('fogLabel').hidden = false;
   $('fogToggle').checked = true;
@@ -554,6 +595,11 @@ function selectDay(value) {
 }
 dayInput.onfocus = () => { dayInput.max = today(); };
 dayInput.onchange = () => selectDay(dayInput.value);
+dayInput.onclick = () => {
+  // A tap anywhere on the displayed date opens the native picker. Keep
+  // direct keyboard editing available in browsers without showPicker.
+  try { dayInput.showPicker?.(); } catch { dayInput.focus(); }
+};
 $('today').onclick = () => selectDay(today());
 function move(n) {
   const d = new Date(dayInput.value+'T12:00:00Z');

@@ -123,6 +123,12 @@ test('the location client parses as served and keeps credentials and map request
   assert.equal(field.attr('autocomplete'), 'off');
   assert.equal(field.attr('value') ?? '', '');
   assert.equal($('#workspace[hidden]').length, 1);
+  assert.equal($('#day[type="date"][required][aria-label="日期"]').length, 1);
+  assert.equal($('#dateText').text(), '', 'the date label is filled after unlocking');
+  assert.equal($('#map[tabindex="0"][aria-label]').length, 1);
+  assert.equal($('#legend label #fogToggle[type="checkbox"]').length, 1);
+  assert.equal($('#dayLayout #events #timeline').length, 1);
+  assert.equal($('#dayLayout + #fogPanel').length, 1, 'the day and timeline come before exploration totals');
   assert.equal($('#map img, script:not([src])').length, 0);
   assert.equal($('img[src^="http"], img[src^="//"]').length, 0);
   assert.ok(!html.includes(TOKEN));

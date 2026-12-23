@@ -103,7 +103,11 @@ class SetupController(
             row.caption.visibility = if (step.state == StepState.CURRENT) View.VISIBLE else View.GONE
             row.root.contentDescription = step.accessibilityText
             styleMarker(row.marker, step.state, step.number)
-            row.title.setTextColor(kit.color(if (step.state == StepState.PENDING) R.color.text_secondary else R.color.text_primary))
+            row.title.setTextColor(kit.color(when (step.state) {
+                StepState.PENDING -> R.color.text_secondary
+                StepState.CURRENT -> R.color.brand_primary
+                StepState.DONE -> R.color.text_primary
+            }))
         }
         // The connection form is the card right below: no button needed to reach it.
         nextButton.visibility = if (next == SetupStep.CONNECTION || host.model.sync.value.busy) View.GONE else View.VISIBLE

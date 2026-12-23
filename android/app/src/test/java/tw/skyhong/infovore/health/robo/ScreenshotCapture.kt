@@ -137,11 +137,11 @@ class ScreenshotCapture {
         settings.lastSuccessfulSyncMs = now.minusSeconds(42 * 60).toEpochMilli()
     }
 
-    private fun recording() {
+    private fun recording(fixAgeSeconds: Long = 50) {
         shadowOf(Robo.app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         LocationSettings(Robo.app).apply {
             trackingEnabled = true
-            lastFix = LocationFix(now.minusSeconds(50).toEpochMilli(), 25.0330, 121.5654, accuracy = 18.0)
+            lastFix = LocationFix(now.minusSeconds(fixAgeSeconds).toEpochMilli(), 25.0330, 121.5654, accuracy = 18.0)
             lastUploadStatus = "${now.minusSeconds(9 * 60)}：已上傳 214 個定位點"
         }
     }
@@ -318,7 +318,7 @@ class ScreenshotCapture {
         ))
         val activity = launch()
         capture(activity, "17-unverified")
-        Robo.button(activity.window.decorView, "我確認來源端已刪除，刪除這 32 筆").performClick()
+        Robo.button(activity.window.decorView, "檢視並確認刪除 32 筆").performClick()
         captureDialog(activity, "17-delete-review")
         (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         Robo.idle()
@@ -341,7 +341,7 @@ class ScreenshotCapture {
     @Test
     fun a20Paused() {
         healthy()
-        recording()
+        recording(fixAgeSeconds = 25 * 60)
         LocationSettings(Robo.app).serviceProblem = "無法取得位置，請確認手機已開啟定位。"
         capture(openLocation(), "20-location-paused")
     }

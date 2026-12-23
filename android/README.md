@@ -49,7 +49,9 @@ Settings has a **位置紀錄** section:
   If precise access is denied or withdrawn, **開啟應用程式權限設定** opens
   Infovore’s Android settings. If the recorder stops with an error,
   **繼續記錄位置** tries starting it again. The optional background permission
-  is offered while recording.
+  is offered while recording. The header shows the age of the last fix,
+  distinguishes a fix saved before a pause from active recording, and flags
+  a failed upload even when the section is closed.
 - **匯入 Google 地圖時間軸** → **選擇時間軸檔案** opens the system file picker. The file is parsed as a
   stream (`TimelineParser`: the on-device export's `semanticSegments` and
   `rawSignals`, the iOS array export, Takeout `Records.json` and
@@ -310,11 +312,12 @@ times only). Since 0.4.3 the server's 409 also carries
 `byOrigin: [{origin, count}]`, how many of the rows it would delete came from
 each source app (`data_origin`, a package name; at most 10 apps, largest first,
 the rest merged as `other`; never record ids or values), and the app keeps it
-with the gap. The box then says **伺服器偵測到要刪除 N 筆（窗內共 M 筆），因超過自動上限而保留資料**
-(plus **來自：X 筆 com.example.app、…** when the server reported origins)
-and offers two choices:
+with the gap. The reminder leads with the count the server kept and recommends
+keeping the records if unsure. **查看詳情與重新核實** expands the ranges,
+attempts, automatic limits, source apps (when reported), and **重新核實**.
+For each refused window the choices are as follows.
 
-- **我確認來源端已刪除，刪除這 N 筆**: two dialogs, the first naming the data
+- **檢視並確認刪除 N 筆** opens two dialogs with red confirmation buttons, the first naming the data
   type, the time range, the count and (when reported) the source apps, the second stating that it cannot be
   undone. Only then does the app re-read that window completely. If the
   re-read lists a different set of records than the refused request did (the
@@ -341,7 +344,7 @@ and offers two choices:
   gap is re-verified under the normal limits. Above 2,000 rows the app offers
   no confirmation at all. A server older than 0.4.1 rejects the unknown field
   (HTTP 400) and deletes nothing.
-- **保留伺服器資料並忽略此提醒**: deletes nothing and persists the gap as
+- **保留在伺服器並忽略提醒** deletes nothing and persists the gap as
   dismissed; **重新核實** skips it and the box hides it (a quiet note lists
   dismissed types, with **重新顯示已忽略的提醒**). It shows again only when a
   later pass reports something different (other counts, a wider window or

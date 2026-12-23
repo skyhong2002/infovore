@@ -14,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import tw.skyhong.infovore.health.MainActivity
 import tw.skyhong.infovore.health.location.LocationBootReceiver
+import tw.skyhong.infovore.health.location.LocationFix
 import tw.skyhong.infovore.health.location.LocationSettings
 import tw.skyhong.infovore.health.location.LocationTrackingService
 
@@ -82,10 +83,12 @@ class LocationScreenTest {
         LocationSettings(Robo.app).apply {
             trackingEnabled = true
             serviceProblem = "定位已暫停"
+            lastFix = LocationFix(System.currentTimeMillis() - 25 * 60_000L, 25.033, 121.5654)
         }
         val activity = launch(Intent(Robo.app, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_LOCATION, true))
         val root = activity.window.decorView
         assertTrue(trackSwitch(activity).isChecked)
+        assertTrue(Robo.hasVisibleText(root, "暫停前最後定位 25 分鐘前"))
         assertFalse(Robo.hasVisibleText(root, "允許背景位置"))
         assertEquals(LocationTrackingService::class.java.name, shadowOf(Robo.app).nextStartedService.component?.className)
         Robo.button(root, "繼續記錄位置").performClick()

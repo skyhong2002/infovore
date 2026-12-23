@@ -262,7 +262,7 @@ class LocationController(
         statusBox.text = when (ui.state) {
             LocationState.OFF -> host.string(if (permissionDenied) R.string.location_status_denied else R.string.location_status_off)
             // The header and the box below already say what is missing: here only how recording works.
-            LocationState.RECORDING -> host.string(if (ui.offerBackground) R.string.location_status_on_short else R.string.location_status_on)
+            LocationState.RECORDING -> host.string(R.string.location_status_on)
             LocationState.PAUSED -> problem ?: host.string(R.string.location_status_paused)
             LocationState.NO_PERMISSION -> host.string(R.string.location_status_no_permission)
         }
@@ -275,18 +275,26 @@ class LocationController(
         val fix = location.lastFix
         recent.visibility = if (ui.checked || fix != null || queued > 0 || location.lastUploadStatus != null) View.VISIBLE else View.GONE
         val recordingWithoutBackground = ui.offerBackground && ui.state == LocationState.RECORDING
+        val fixAge = fix?.let { TimeText.relative(Instant.ofEpochMilli(it.timeMs), now) }
+        val uploadFailed = location.lastUploadFailed && location.lastUploadStatus != null
         section.setSummary(
             // A paused recorder says so first; "won't resume after a reboot" is only about one that runs.
             when {
-                recordingWithoutBackground -> host.string(R.string.location_summary_no_restart)
-                ui.state == LocationState.RECORDING && fix != null ->
-                    host.string(R.string.location_summary_recording, TimeText.relative(Instant.ofEpochMilli(fix.timeMs), now))
+                ui.state == LocationState.PAUSED && fixAge != null -> host.string(R.string.location_summary_paused, fixAge)
+                ui.state == LocationState.RECORDING -> listOfNotNull(
+                    fixAge?.let { host.string(R.string.location_summary_recording, it) } ?: ui.state.summary,
+                    when {
+                        uploadFailed -> host.string(R.string.location_summary_upload_failed)
+                        recordingWithoutBackground -> host.string(R.string.location_summary_no_restart)
+                        else -> null
+                    },
+                ).joinToString(" · ")
                 needsPermission -> LocationState.NO_PERMISSION.summary
                 ui.state == LocationState.OFF && importState.running -> host.string(R.string.location_import_active)
                 ui.state == LocationState.OFF && connectionReady() -> host.string(R.string.location_summary_off)
                 else -> ui.state.summary
             },
-            if (recordingWithoutBackground) Tone.WARNING else statusTone,
+            if (recordingWithoutBackground || (ui.state == LocationState.RECORDING && uploadFailed)) Tone.WARNING else statusTone,
             idle = ui.state == LocationState.OFF,
         )
         backgroundButton.visibility = if (recordingWithoutBackground) View.VISIBLE else View.GONE

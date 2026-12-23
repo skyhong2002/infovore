@@ -416,7 +416,6 @@ class HealthController(
         // One filled button per screen: while a fix is offered, syncing steps back to tonal and the
         // sleep-only shortcut steps aside.
         val fixOffered = actionButton.visibility == View.VISIBLE
-        kit.setFilled(syncButton, !fixOffered && !fixOfferedElsewhere())
         if (fixOffered != this.fixOffered) {
             this.fixOffered = fixOffered
             onFixChanged(fixOffered)
@@ -480,6 +479,9 @@ class HealthController(
         )
 
         val gaps = reconcile.render(syncReady = ui.syncEnabled, syncHint = ui.syncHint, resultNotice = panel.notice)
+
+        // Keep the history decision visually separate from ordinary syncing.
+        kit.setFilled(syncButton, !fixOffered && !fixOfferedElsewhere() && gaps?.refusals.isNullOrEmpty())
 
         // One NotificationManager query per render (renders follow every sync progress line).
         val delivery = SyncFailureNotifier.delivery(activity)
