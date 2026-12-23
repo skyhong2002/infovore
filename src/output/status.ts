@@ -1,3 +1,4 @@
+import { SYNC_LABEL, syncProblems, syncState, type SyncFacts, type SyncState } from './sync-state.js';
 import { html, platformLogo, platformPath, shell, sourceLabel } from './pages.js';
 import { syncAge } from './home.js';
 import { dateFormat } from '../data/time.js';
@@ -45,17 +46,21 @@ export function statusPage(view: StatusView): string {
     const age = source.lastFetched ? now.getTime() - Date.parse(source.lastFetched) : null;
     return age === null || age > limit(source) * 3_600_000;
   };
+  const facts = view.sources.map((source): SyncFacts => ({ source: source.source, at: source.lastFetched, delayed: isStale(source), error: source.error }));
+  const stateOf = (source: StatusSource) => syncState({ at: source.lastFetched, delayed: isStale(source), error: source.error });
   // What needs attention first; the rest keeps its order.
-  const rank = (source: StatusSource) => source.lastFetched === null || isStale(source) ? 0 : source.error ? 1 : 2;
-  const rows = [...view.sources].sort((a, b) => rank(a) - rank(b)).map((source) => {
-    const stale = isStale(source);
-    const state = source.lastFetched === null ? 'Not synced yet' : stale ? 'Delayed' : source.error ? 'Retrying' : 'Fresh';
-    const tone = state === 'Fresh' ? 'ok' : state === 'Retrying' ? 'warn' : 'bad';
-    const icon = state === 'Fresh' ? '✓' : state === 'Retrying' ? '↻' : '!';
+  const RANK: Record<SyncState, number> = { auth: 0, delayed: 1, never: 2, retrying: 3, fresh: 4 };
+  const rows = [...view.sources].sort((a, b) => RANK[stateOf(a)] - RANK[stateOf(b)]).map((source) => {
+    const kind = stateOf(source);
+    const state = SYNC_LABEL[kind];
+    const tone = kind === 'fresh' ? 'ok' : kind === 'retrying' ? 'warn' : 'bad';
+    const icon = kind === 'fresh' ? '✓' : kind === 'retrying' ? '↻' : kind === 'never' ? '–' : '!';
     const running = view.running.includes(source.source) ? '<span class="status-running">syncing now</span>' : '';
     const pushed = PUSHED_SOURCES.has(source.source);
-    const detail = source.error ? errorSummary(source.error)
-      : stale && source.lastFetched ? `Older than ${limit(source)} h, showing the last good data${pushed ? '. Pushed from a device: check that the device app is running and syncing' : ''}`
+    const detail = kind === 'auth' ? `${errorSummary(source.error!)}. Waiting will not fix it: the saved key has to be replaced on the server`
+      : kind === 'delayed' ? `${source.error ? `${errorSummary(source.error)}. ` : ''}Older than ${limit(source)} h, showing the last good data${pushed ? '. Pushed from a device: check that the device app is running and syncing' : ''}`
+      : kind === 'never' ? pushed ? 'Waiting for the first push from the device' : source.error ? errorSummary(source.error) : 'Waiting for the first refresh'
+      : source.error ? `${errorSummary(source.error)}. Tried again on the next run`
       : pushed ? 'Pushed from a device' : '';
     // On phones the column headers are hidden and each row is a card, so every cell carries its
     // column's name: visible for the time, note and data, read-only for the state chip.
@@ -66,21 +71,20 @@ export function statusPage(view: StatusView): string {
       <td>${label('Note')}${detail ? html(detail) : '<span class="status-quiet">—</span>'}</td>
       <td>${label('Data')}<a href="${html(source.json)}">JSON</a></td></tr>`;
   }).join('');
-  const fresh = view.sources.filter((source) => !isStale(source)).length;
   // Sources with their own delay threshold (device-pushed ones), named in the note.
   const shorter = view.sources.filter((source) => limit(source) !== view.maxSourceAgeHours)
     .map((source) => `${sourceLabel(source.source)} after ${limit(source)} hours`);
-  const behind = view.sources.length - fresh;
-  const retrying = view.sources.filter((source) => !isStale(source) && source.error).length;
+  const problems = syncProblems(facts);
+  const retrying = view.sources.filter((source) => stateOf(source) === 'retrying').length;
   const summary = !view.sources.length ? 'No platform is configured.'
-    : behind ? `${behind} of ${view.sources.length} platforms are behind. Their pages keep showing the last good data.`
-    : retrying ? `All platforms synced recently. ${retrying === 1 ? 'One is' : `${retrying} are`} retrying after a failed attempt.` : 'All platforms synced recently.';
-  const intro = `<section class="page-intro"><div><h1>Sync status</h1><p class="status-summary ${behind ? 'bad' : retrying ? 'warn' : 'ok'}">${html(summary)}</p>
-    <p>Fetched platforms refresh every ${view.intervalMinutes} minutes${view.running.length ? '. A refresh is running now' : view.nextScheduledAt ? `, next ${html(syncAgeFuture(view.nextScheduledAt, now))}` : ''}. Health, Dayflow and AI agents arrive when their devices sync.</p></div></section>`;
+    : problems.length ? problems.join(' ')
+    : retrying ? `Everything is up to date. ${retrying === 1 ? 'One platform is' : `${retrying} platforms are`} retrying after a failed attempt.` : 'All platforms synced recently.';
+  const intro = `<section class="page-intro"><div><h1>Sync status</h1><p class="status-summary ${problems.length ? 'bad' : retrying ? 'warn' : 'ok'}">${html(summary)}</p>
+    <p>Fetched platforms refresh every ${view.intervalMinutes} minutes${view.running.length ? '. A refresh is running now' : view.nextScheduledAt ? `, next ${html(syncAgeFuture(view.nextScheduledAt, now))}` : ''}. Health, Dayflow and AI agents arrive when their devices sync. Places and hand-logged events have no sync of their own, so they are not listed.</p></div></section>`;
   const table = `<div class="time-table-wrap" tabindex="0" role="region" aria-label="Sync status by platform"><table class="time-table status-table"><thead><tr><th scope="col">Platform</th><th scope="col">State</th><th scope="col">Last successful sync</th><th scope="col">Note</th><th scope="col">Data</th></tr></thead><tbody>${rows}</tbody></table></div>
     <p class="feed-note">“Delayed” means the platform has not synced for over ${view.maxSourceAgeHours} hours${shorter.length ? html(` (device-pushed: ${shorter.join(', ')})`) : ''}. A platform with no new activity can still be fresh. Error details stay on the server. Health, Dayflow and AI agents are pushed by devices, so their failures are reported on the device and appear here only as a delay.</p>
     <p class="feed-note"><a href="/status.json">Machine-readable status</a> · <a href="/healthz">Health check</a></p>`;
-  const styles = '.status-table th,.status-table td{text-align:left!important;vertical-align:top;white-space:normal}.status-table th[scope=row] a,.status-table td a{display:inline-block;padding:4px 0}.status-table th[scope=row] a{color:var(--text);font-weight:700;text-decoration:none}.status-summary{font-weight:700}.page-intro .status-summary{color:var(--text);margin-bottom:6px}.status-table th[scope=row] a{align-items:center;display:inline-flex;gap:10px}.status-table th img{border-radius:7px;object-fit:contain}.status-running{color:var(--quiet);display:block;font-size:13px;margin-top:3px}.status-chip{align-items:center;border-radius:999px;display:inline-flex;font-size:13.5px;font-weight:700;gap:6px;padding:3px 11px;white-space:nowrap}.status-chip i{font-style:normal}.status-chip.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}.status-chip.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}.status-chip.bad{background:color-mix(in srgb,var(--warn) 28%,transparent);color:var(--text)}.status-abs{color:var(--quiet);display:block;font-size:12.5px}.status-quiet{color:var(--quiet)}.status-table tbody th{background:none;color:var(--text);font-size:14px;letter-spacing:0;text-transform:none}.status-label{display:none}@media(max-width:640px){.status-label{color:var(--quiet);display:block;font-size:13px;font-weight:700;letter-spacing:.04em}.status-table td:nth-child(2) .status-label{clip:rect(0 0 0 0);clip-path:inset(50%);height:1px;overflow:hidden;position:absolute;white-space:nowrap;width:1px}.status-table thead{display:none}.status-table tr{border-top:1px solid var(--line);display:grid;gap:4px 12px;grid-template-columns:minmax(0,1fr) auto;padding:12px 16px}.status-table tbody tr:first-child{border-top:0}.status-table tbody th,.status-table td{border:0;padding:0!important}.status-table td:nth-child(2){text-align:right!important}.status-table td:nth-child(4){grid-column:1/-1;order:5}.status-table td:nth-child(4):has(.status-quiet){display:none}.status-table td:last-child{align-self:end;text-align:right!important}.status-table td:last-child .status-label{clip:rect(0 0 0 0);clip-path:inset(50%);height:1px;overflow:hidden;position:absolute;width:1px}.status-abs{display:inline;margin-left:6px}}';
+  const styles = '.status-table th,.status-table td{text-align:left!important;vertical-align:top;white-space:normal}.status-table th[scope=row] a,.status-table td a{display:inline-block;padding:4px 0}.status-table th[scope=row] a{color:var(--text);font-weight:700;text-decoration:none}.status-table th:nth-child(1){width:150px}.status-table th:nth-child(2){width:170px}.status-table th:nth-child(3){width:190px}.status-table th:last-child{width:70px}.status-table td:nth-child(3){white-space:nowrap}.status-summary{font-weight:700}.page-intro .status-summary{color:var(--text);margin-bottom:6px}.status-table th[scope=row] a{align-items:center;display:inline-flex;gap:10px}.status-table th img{border-radius:7px;object-fit:contain}.status-running{color:var(--quiet);display:block;font-size:13px;margin-top:3px}.status-chip{align-items:center;border-radius:999px;display:inline-flex;font-size:13.5px;font-weight:700;gap:6px;padding:3px 11px;white-space:nowrap}.status-chip i{font-style:normal}.status-chip.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}.status-chip.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}.status-chip.bad{background:color-mix(in srgb,var(--warn) 28%,transparent);color:var(--text)}.status-abs{color:var(--quiet);display:block;font-size:12.5px}.status-quiet{color:var(--quiet)}.status-table tbody th{background:none;color:var(--text);font-size:14px;letter-spacing:0;text-transform:none}.status-label{display:none}@media(max-width:640px){.status-label{color:var(--quiet);display:block;font-size:13px;font-weight:700;letter-spacing:.04em}.status-table td:nth-child(2) .status-label{clip:rect(0 0 0 0);clip-path:inset(50%);height:1px;overflow:hidden;position:absolute;white-space:nowrap;width:1px}.status-table thead{display:none}.status-table tr{border-top:1px solid var(--line);display:grid;gap:4px 12px;grid-template-columns:minmax(0,1fr) auto;padding:12px 16px}.status-table tbody tr:first-child{border-top:0}.status-table tbody th,.status-table td{border:0;padding:0!important}.status-table td:nth-child(2){text-align:right!important}.status-table td:nth-child(4){grid-column:1/-1;order:5}.status-table td:nth-child(4):has(.status-quiet){display:none}.status-table td:last-child{align-self:end;text-align:right!important}.status-table td:last-child .status-label{clip:rect(0 0 0 0);clip-path:inset(50%);height:1px;overflow:hidden;position:absolute;width:1px}.status-abs{display:inline;margin-left:6px}}';
   return shell(`${view.ownerName} · sync status`, intro + table, 'api', styles, { path: '/status' });
 }
 

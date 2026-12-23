@@ -44,7 +44,7 @@ const KIND_ICONS: Record<string, string> = {
 KIND_ICONS.manga = KIND_ICONS.book!;
 export const kindIcon = (kind: string) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${KIND_ICONS[kind] ?? KIND_ICONS.screen}</svg>`;
 
-function highlight(title: string, query: string): string {
+export function highlight(title: string, query: string): string {
   const needle = query.trim();
   const at = needle ? title.toLocaleLowerCase('en-US').indexOf(needle.toLocaleLowerCase('en-US')) : -1;
   if (at < 0) return html(title);
@@ -80,6 +80,8 @@ export interface LogOptions {
   /** Dates in the rows instead of day headings. */
   flat?: boolean;
   now?: Date;
+  /** How many entries each row stands for, in the same order (grouped search results). */
+  counts?: number[];
   /** Search text to mark in titles. */
   query?: string;
   /** Rows shown before the rest folds away. */
@@ -90,10 +92,11 @@ export interface LogOptions {
   hideSource?: boolean;
 }
 
-export function activityRow(activity: Activity, options: LogOptions = {}): string {
+export function activityRow(activity: Activity, options: LogOptions = {}, count = 0): string {
   const date = parsed(activity);
   const time = date && activity.occurredAtPrecision === 'exact' ? clockFormat.format(date) : '';
-  const href = rowHref(activity);
+  // A grouped row opens every entry behind it.
+  const href = count > 1 ? `/search?q=${encodeURIComponent(activity.title)}&source=${encodeURIComponent(activity.source)}&view=entries` : rowHref(activity);
   const query = options.query?.trim() ?? '';
   const title = highlight(activity.title, query);
   const art = activity.image
@@ -112,12 +115,12 @@ export function activityRow(activity: Activity, options: LogOptions = {}): strin
   return `<li class="log-row${activity.source === 'health' ? ' health-activity' : ''}" id="activity-${html(activity.id)}" data-source="${html(activity.source)}">
     <span class="log-art" aria-hidden="true">${art}</span>
     <div class="log-copy"><${options.flat ? 'h3' : 'h4'}>${href ? `<a href="${href}">${title}</a>` : title}</${options.flat ? 'h3' : 'h4'}><div class="entry-meta"><span class="entry-meta-main">${detail}</span></div>${options.tags?.(activity) ?? ''}</div>
-    <span class="log-when">${when}</span></li>`;
+    <span class="log-when">${count > 1 ? `<strong>${count.toLocaleString('en')} ${activity.mediaKind === 'music' ? 'plays' : 'entries'}</strong><br>last ` : ''}${count > 1 ? when.replace(/>(Today|Yesterday)</, (word) => word.toLowerCase()) : when}</span></li>`;
 }
 
 function groups(activities: Activity[], options: LogOptions): string {
   const now = options.now ?? new Date();
-  if (options.flat) return `<ul class="log-list">${activities.map((item) => activityRow(item, options)).join('')}</ul>`;
+  if (options.flat) return `<ul class="log-list">${activities.map((item, index) => activityRow(item, options, options.counts?.[index])).join('')}</ul>`;
   const days = new Map<string, Activity[]>();
   for (const activity of activities) {
     const date = parsed(activity);

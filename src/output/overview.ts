@@ -9,7 +9,7 @@ const eventDay = dateFormat('en', { timeZone: 'Asia/Taipei', weekday: 'short', m
 
 // `sync` is the source's own last successful sync, so a quiet platform (no new
 // activity) is not confused with a stalled one.
-export interface PlatformSync { state: 'fresh' | 'stale' | 'never'; at: string | null }
+export interface PlatformSync { state: 'fresh' | 'stale' | 'never'; at: string | null; error?: string | null }
 export interface PlatformOverview { source: string; image: string; title: string; detail: string; sync?: PlatformSync }
 export function platformSync(fetchedAt: number | string | null | undefined, maxAgeHours: number, now = new Date()): PlatformSync {
   const ms = typeof fetchedAt === 'string' ? Date.parse(fetchedAt) : fetchedAt ?? NaN;
@@ -26,11 +26,13 @@ export function platformOverview(source: string, image: string, snapshot: Source
   const current = snapshot.entries.filter(entry => entry.visibility !== 'private' && entry.visibility !== 'summary'
     && ['current', 'reading', 'watching', 'playing'].includes(entry.status ?? ''));
   if (source === 'dayflow') {
+    if (!stats.recordedDays && !(extra.daily as unknown[] | undefined)?.length) return result('Waiting for the first sync', 'Computer time appears once the Mac has sent a day.');
     const pools = (snapshot as DayflowSnapshot).extra.keywordPools;
     const topics = pools?.distinctive.slice(0, 3).map(k => k.name).join(' · ');
     return result(`${count('weeklyActiveHours')}h active this week`, topics ? `Distinctive lately: ${topics}` : `${count('recordedDays')} recorded days`);
   }
   if (source === 'pocketlog') {
+    if (!stats.recordedDays && !(extra.daily as unknown[] | undefined)?.length) return result('Waiting for the first sync', 'Phone time appears once PocketLog has been read.');
     const pools = (snapshot as DayflowSnapshot).extra.keywordPools;
     const topics = pools?.distinctive.slice(0, 3).map(k => k.name).join(' · ');
     return result(`${count('weeklyHours')}h on the phone this week`, topics ? `Distinctive lately: ${topics}` : `${count('recordedDays')} recorded days`);
@@ -67,6 +69,7 @@ export function platformOverview(source: string, image: string, snapshot: Source
     `${count('gamesPlayed')} played · ${count('backlog')} in backlog`);
   if (source === 'places') {
     const regions = (extra.regions as Array<{ region: string; country: string }> | undefined) ?? [];
+    if (!regions.length && !stats.exploredKm2) return result('Nowhere yet', 'Regions and distances appear a few days after recording.');
     const latest = regions[0];
     // The delayed fog has nothing public for its first few days; lead with regions then.
     return result(stats.exploredKm2 ? `${count('exploredKm2')} km² explored` : `${count('regions')} regions visited`, latest

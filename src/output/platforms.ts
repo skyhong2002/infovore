@@ -11,6 +11,7 @@ import type { HealthConnectExtra, HealthDailySummary } from '../health/types.js'
 import type { KitsuExtra } from '../sources/kitsu.js';
 import { html, info, platformLogo, platformPath, shell, timeAmount } from './pages.js';
 import { activityLog, ticketList } from './log.js';
+import { syncNotice, type SyncFacts } from './sync-state.js';
 import { dayRow, foldedDays } from './days.js';
 import { platformOverview } from './overview.js';
 import { syncAge } from './home.js';
@@ -76,6 +77,7 @@ const statLabels: Record<string, string> = {
   readCount: 'Books read', currentlyReadingCount: 'Reading now', toReadCount: 'To read',
   watchEvents: 'Watches in 28 days', uniqueVideos: 'Different videos', uniqueChannels: 'Different channels', estimatedHours: 'Hours in 28 days', lifetimeWatches: 'Watches in total', lifetimeHours: 'Hours in total',
   recordedDays: 'Recorded days', weeklyHours: 'Hours this week', weeklyActiveHours: 'Active hours this week',
+  tokens: 'Tokens in 30 days', sessionsAtOnce: 'Most sessions at once', promptCachePercent: 'Read from prompt cache',
   trackedDays: 'Tracked days', totalSteps: 'Steps in total', averageDailySteps: 'Steps on an average day', totalDistanceKm: 'Kilometres in total',
   exploredKm2: 'km² explored', kmLast30Days: 'km in 30 days', events: 'Events',
   agentHours: 'Agent-hours, parallel sessions added up',
@@ -287,6 +289,7 @@ export function platformProblemPage(ownerName: string, definition: PlatformDefin
   return shell(`${ownerName} · ${definition?.title ?? 'platform not found'}`, `${platformNav(definition?.source)}${body}${inlineScript(CHIP_STRIP_SCRIPT)}`, 'platforms', '', { noindex: true });
 }
 
+const noticeTime = dateFormat('en', { timeZone: 'Asia/Taipei', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const clock = dateFormat('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const watchDay = dateFormat('en', {
   timeZone: 'Asia/Taipei', year: 'numeric', month: 'short', day: 'numeric',
@@ -321,6 +324,7 @@ export function platformPage(
   timeSpent: SourceTimeSpent | null = null,
   libraryHtml = '',
   leadHtml = '',
+  freshness: SyncFacts | null = null,
 ): string {
   const now = new Date();
   const source = definition.source;
@@ -331,7 +335,7 @@ export function platformPage(
     : `${number(snapshot.entries.length)} synced entries`;
   const waiting = source === 'places' ? 'Updated with every sync, shown days behind' : source === 'pocketlog' ? 'Waiting for the first sync' : 'Kept by hand';
   const stats = Object.entries(snapshot.stats).filter(([key]) => !hiddenStats.has(key)).map(([key, value]) =>
-    `<div class="platform-stat"><strong>${statValue(value)}</strong><span>${html(statLabel(key))}</span></div>`).join('');
+    `<div class="platform-stat"><strong>${statValue(value)}${key === 'promptCachePercent' ? '%' : ''}</strong><span>${html(statLabel(key))}</span></div>`).join('');
   const recent = kitsuLibrary ? snapshot.entries.filter((entry) => entry.status !== 'planned')
     // Steps, sleep and agent totals already have day-by-day sections of their own.
     : ['health', 'dayflow'].includes(source) ? [] : snapshot.entries;
@@ -369,7 +373,7 @@ export function platformPage(
     ['Synced', fetchedAt ? `<time datetime="${html(fetchedAt)}">${html(date(fetchedAt))}</time>` : waiting],
     ...(source === 'places' ? [] : [['Holds', coverage] as [string, string]]),
     ['Data', `<a href="${jsonUrl}">JSON</a>${searchable ? ` · <a href="/search?source=${html(source)}">Search entries</a>` : ''}`],
-    ...(typeof extra.yearExtras === 'string' && extra.yearExtras ? [['Extras', html(extra.yearExtras)] as [string, string]] : []),
+    ...(typeof extra.yearExtras === 'string' && extra.yearExtras ? [['Also this year', html(extra.yearExtras)] as [string, string]] : []),
   ];
   const aside = `<aside class="platform-aside">
     ${timeSpent ? timeSection(timeSpent) : ''}
@@ -380,6 +384,7 @@ export function platformPage(
       <div><h1>${html(definition.title)}</h1><p>${html(definition.description)}</p></div>
       <div class="platform-actions">${profileUrl ? `<a class="button" href="${html(profileUrl)}">${source === 'youtube' ? 'Open on urtube' : 'View original'} ↗</a>` : ''}<span class="platform-freshness">${fetchedAt ? `Synced <time datetime="${html(fetchedAt)}">${html(syncAge(fetchedAt, now))}</time>` : waiting}</span></div>
     </section>
+    ${freshness ? syncNotice(freshness, (iso) => `${noticeTime.format(new Date(iso))}, ${syncAge(iso, now)}`) : ''}
     ${stats ? `<section class="platform-stats platform-totals" aria-label="Totals">${stats}</section>` : ''}
     <div class="platform-layout"><div class="platform-main">${source === 'health' ? `${sleepSection(extra as unknown as HealthConnectExtra)}${healthDetails(extra as unknown as HealthConnectExtra, snapshot.entries)}` : ''}${leadHtml}${extras}${platformEntries}${libraryHtml}${cards}</div>${aside}</div>${inlineScript(CHIP_STRIP_SCRIPT)}`;
   // Health keeps Health Connect's own blue.

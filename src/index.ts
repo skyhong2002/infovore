@@ -41,6 +41,7 @@ import { RasterCache } from './output/raster-cache.js';
 import { activityRss } from './output/feed.js';
 import { apiPage, html, nowPage, platformPath, profilePage, searchPage, shell, stylesVersion } from './output/pages.js';
 import { wrappedPage } from './output/wrapped.js';
+import type { SyncFacts } from './output/sync-state.js';
 import { baseStyles } from './output/styles.js';
 import { COPY_SCRIPT, inlineScript } from './output/scripts.js';
 import { homePage } from './output/home.js';
@@ -733,6 +734,19 @@ function sourceSyncedAt(source: string): number | string | null {
   return getCache(`data:${source}`)?.fetchedAt ?? null;
 }
 
+// Why the last attempt failed, category only; device-pushed sources report on the device.
+function sourceError(source: string): string | null {
+  if (source === 'pocketlog') return pocketlogEnabled ? publicError(repository.pocketlog.status().lastError) : null;
+  return publicError(getCache(`data:${source}`)?.error);
+}
+
+// What a platform's own page says about the age of its data.
+function platformFreshness(source: string, now = Date.now()): SyncFacts {
+  const at = sourceSyncedAt(source);
+  const iso = at === null ? null : new Date(at).toISOString();
+  return { source, at: iso, delayed: iso === null || now - Date.parse(iso) > config.delayAfterHours(source) * 3_600_000, error: sourceError(source) };
+}
+
 // The most recent successful fetch across active sources.
 function lastUpdatedLabel(): string | null {
   const timestamps = activeSources
@@ -779,9 +793,9 @@ app.get('/', (c) => measureRead('homepage', () => {
     platformOverviews: [
       ...sections.map(section => ({ ...platformOverview(section.source, section.logo ?? `/logos/${section.source}.png`,
         section.source === 'health' ? healthSnapshot : getCache<SourceSnapshot<unknown>>(`data:${section.source}`)?.data, now),
-        sync: platformSync(sourceSyncedAt(section.source), config.delayAfterHours(section.source), now) })),
+        sync: { ...platformSync(sourceSyncedAt(section.source), config.delayAfterHours(section.source), now), error: sourceError(section.source) } })),
       ...(pocketlogEnabled ? [{ ...platformOverview('pocketlog', pocketlogPlatform.logo!, currentPocketlog(now) as SourceSnapshot<unknown>, now),
-        sync: platformSync(sourceSyncedAt('pocketlog'), config.delayAfterHours('pocketlog'), now) }] : []),
+        sync: { ...platformSync(sourceSyncedAt('pocketlog'), config.delayAfterHours('pocketlog'), now), error: sourceError('pocketlog') } }] : []),
       ...(placesEnabled ? [platformOverview('places', placesPlatform.logo!, currentPlaces(now) as SourceSnapshot<unknown>, now)] : []),
       ...(sourceCounts.events ? [platformOverview('events', '', manualEventsSnapshot(), now)] : []),
     ],
@@ -867,7 +881,7 @@ app.get('/platforms/:source', (c) => {
   if (!definition) return readable ? c.html(platformProblemPage(config.ownerName, null, slug), 404) : c.text('Platform not found', 404);
   if (source === 'pocketlog') {
     c.header('Cache-Control', 'no-cache');
-    return c.html(platformPage(config.ownerName, definition, currentPocketlog() as SourceSnapshot<unknown>, repository.pocketlog.status().lastSuccessAt));
+    return c.html(platformPage(config.ownerName, definition, currentPocketlog() as SourceSnapshot<unknown>, repository.pocketlog.status().lastSuccessAt, {}, null, '', '', platformFreshness('pocketlog')));
   }
   if (source === 'places') {
     c.header('Cache-Control', 'no-cache');
@@ -888,7 +902,7 @@ app.get('/platforms/:source', (c) => {
       repository.healthConnectSnapshot(config.ownerName),
       status.lastSyncedAt,
       Object.fromEntries((definition.cards ?? []).map((name) => [name, version(name)])),
-      timeSpent,
+      timeSpent, '', '', platformFreshness('health'),
     ));
   }
   const cached = getCache<SourceSnapshot<unknown>>(`data:${source}`);
@@ -902,7 +916,7 @@ app.get('/platforms/:source', (c) => {
   const lead = source === 'youtube' && config.urtube.publicRecent
     ? youtubeRecentSection((cached.data.extra as YoutubeExtra).recentVideos)
     : '';
-  return c.html(platformPage(config.ownerName, definition, cached.data, new Date(cached.fetchedAt).toISOString(), cardVersions, timeSpent, library, lead));
+  return c.html(platformPage(config.ownerName, definition, cached.data, new Date(cached.fetchedAt).toISOString(), cardVersions, timeSpent, library, lead, platformFreshness(source)));
 });
 
 app.get('/cards', (c) => {
@@ -1159,14 +1173,19 @@ app.get('/search', (c) => {
   const matching = filters.query || filters.kind
     ? repository.countMatchingBySource({ query: filters.query || undefined, kind: filters.kind || undefined })
     : undefined;
+  // A search finds things first (a song once, with its count); every single
+  // play or session is one step away.
+  const grouped = filters.query && c.req.query('view') !== 'entries'
+    ? { titles: repository.searchTitles({ query: filters.query, source: filters.source || undefined, kind: filters.kind || undefined }),
+      people: filters.kind || filters.source ? [] : repository.searchPeople(filters.query) } : null;
   c.header('Cache-Control', 'no-cache');
-  return c.html(searchPage(config.ownerName, filters, page, repository.countBySource(), kinds, matching));
+  return c.html(searchPage(config.ownerName, filters, page, repository.countBySource(), kinds, matching, grouped));
 });
 
 app.get('/api', (c) => c.html(apiPage(config.ownerName, {
   baseUrl: config.publicBaseUrl,
   sources: [...activeSources, ...(config.healthConnect.token ? ['health'] : []), ...(dayflowEnabled ? ['dayflow'] : []), ...(computaiEnabled ? ['computai'] : [])],
-  cards: sections.flatMap((s) => s.cards ?? []),
+  cards: sections.filter((s) => s.cards?.length).map((s) => ({ title: s.title, cards: s.cards!.map((name) => ({ name, title: cardTitle(name) })) })),
 })));
 
 // The per-platform time ledger plus ComputAI agent time, which lives in its

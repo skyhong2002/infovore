@@ -32,7 +32,7 @@ test('the status page calls Health delayed after its own threshold, and fetched 
   const [health, kitsu] = page('tbody tr').toArray().map((row) => page(row).text());
   assert.match(health!, /Delayed[\s\S]*[Oo]lder than 24 h[\s\S]*check that the device app is running/);
   assert.match(kitsu!, /Fresh/);
-  assert.match(page('.page-intro p').first().text(), /1 of 2 platforms are behind/);
+  assert.equal(page('.page-intro p').first().text(), '1 platform is showing older data: Health.');
   assert.match(page('.feed-note').text(), /over 36 hours \(device-pushed: Health after 24 hours\)/);
   // Without per-source thresholds (an older view), the general one applies as before.
   const legacy = load(statusPage({ ownerName: 'Sample', maxSourceAgeHours: 36, intervalMinutes: 60, nextScheduledAt: null, running: [], now,

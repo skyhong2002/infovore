@@ -2,7 +2,7 @@ import type { DailyTimeSeries, SourceTimeSpent, TimeSpentSummary, TimeWindows } 
 import { platformColors } from './rhythm.js';
 import { delta, html, info, platformLogo, platformPath, shell, sourceLabel, sparkline, sum, timeAmount } from './pages.js';
 import { timeNotes } from './platforms.js';
-import { inlineScript, TIME_TABLE_SCRIPT } from './scripts.js';
+import { CHIP_STRIP_SCRIPT, inlineScript, TIME_TABLE_SCRIPT } from './scripts.js';
 
 const WINDOW_COLUMNS: Array<{ key: keyof TimeWindows; title: string }> = [
   { key: 'last24h', title: 'Last 24 h' },
@@ -107,7 +107,7 @@ function windowView(summary: TimeSpentSummary, daily: DailyTimeSeries, window: T
     return `<li><a class="time-row" href="${platformPath(entry.source)}"><img src="${platformLogo(entry.source)}" alt="" width="32" height="32"><span class="time-row-name">${html(sourceLabel(entry.source))}</span>
       <span class="bar" aria-hidden="true"><span style="width:${Math.max(1, Math.round(entry.windows[window] / max * 100))}%;background:${platformColors[entry.source] ?? 'var(--accent)'}"></span></span><strong>${cell(entry.windows[window], approx)}</strong>${trend ? `<span class="time-row-change">${weekDelta(series, approx)}</span>` : ''}</a></li>`;
   }).join('');
-  const total = `<div class="time-total"><p><strong>${cell(summary.total[window], totalApprox(summary, window))}</strong> <span>${WINDOW_NAMES[window]}${note ? info(note) : ''}</span></p>${trend
+  const total = `<div class="time-total"><p><strong>${cell(summary.total[window], totalApprox(summary, window))}</strong> <span>${WINDOW_NAMES[window]}${note ? info(note) : ''}</span><small>Computer, phone and sleep time not included</small></p>${trend
     ? `<div class="metric-trend">${sparkline(totalSeries, { width: 320, height: 56, label: 'All platforms · daily time over the last 28 days' })}<span>${weekDelta(totalSeries, totalApprox(summary, 'last28d'))} in the last 7 days against the 7 before</span></div>` : ''}</div>`;
   return `<section>${picker}${total}${rows ? `${trend ? '<p class="time-rows-head" aria-hidden="true">vs prior 7 days</p>' : ''}<ol class="time-rows">${rows}</ol>` : `<div class="empty-state"><strong>Nothing recorded ${WINDOW_NAMES[window]}</strong><p>Pick a longer period above.</p></div>`}</section>`;
 }
@@ -121,7 +121,7 @@ export function statsPage(ownerName: string, summary: TimeSpentSummary, daily: D
   const allTimeSorted = summary.sources.every((entry, index, all) => index === 0 || all[index - 1].windows.allTime >= entry.windows.allTime);
   const table = summary.sources.length
     ? `<section class="content-section"><div class="section-heading"><div><h2>Every period side by side</h2>${info('Select a column heading to sort. Trend covers the last 28 days; the change compares the last 7 days with the 7 before. ~ marks estimates.')}</div><a href="/api/time-spent.json">JSON</a></div>
-      <p class="time-table-hint" aria-hidden="true">Scroll the table sideways for more windows →</p><label class="time-window-pick" hidden>Window <select id="time-window">${WINDOW_COLUMNS.map(({ title }, index) => `<option value="${index}"${title === 'Last 28 days' ? ' selected' : ''}>${html(title)}</option>`).join('')}<option value="delta">Change vs prior 7 days</option></select></label><p id="sort-status" class="visually-hidden" role="status" aria-live="polite"></p><div class="time-table-wrap" tabindex="0" role="region" aria-label="Time by platform, scrollable"><table class="time-table">
+      <p class="time-table-hint" aria-hidden="true">Scroll the table sideways for more windows →</p><label class="time-window-pick" hidden>Window <select id="time-window">${WINDOW_COLUMNS.map(({ title }, index) => `<option value="${index}"${WINDOW_COLUMNS[index]!.key === window ? ' selected' : ''}>${html(title)}</option>`).join('')}<option value="delta">Change vs prior 7 days</option></select></label><p id="sort-status" class="visually-hidden" role="status" aria-live="polite"></p><div class="time-table-wrap" tabindex="0" role="region" aria-label="Time by platform, scrollable"><table class="time-table">
       <thead><tr><th data-sort="text">Platform</th><th data-sort="text">Method</th><th data-sort="number">Trend · 28 d</th><th data-sort="number">vs prior 7 d</th>${WINDOW_COLUMNS.map(({ key, title }) => `<th data-sort="number"${key === 'allTime' && allTimeSorted ? ' aria-sort="descending"' : ''}>${title}</th>`).join('')}</tr></thead>
       <tbody>${summary.sources.map((entry) => sourceRow(entry, daily.sources[entry.source] ?? EMPTY_SERIES)).join('')}</tbody>
       <tfoot><tr><td>All platforms</td><td></td><td class="time-trend">${sparkline(totalSeries, { label: 'All platforms · daily time over the last 28 days' })}</td><td>${weekDelta(totalSeries, totalApprox(summary, 'last28d'))}</td>${WINDOW_COLUMNS.map(({ key }) =>
@@ -135,5 +135,5 @@ export function statsPage(ownerName: string, summary: TimeSpentSummary, daily: D
     <div><dt>Estimated ~</dt><dd>YouTube time is mirrored per day from urtube, which blends extension-measured seconds, saved progress and video length; every sync replaces the whole series. Simkl and Kitsu report only lifetime totals, so their time is the growth of those totals between syncs. It accumulates from the day this tracking was deployed and is day-granular, so "last 24 h" means today in Taipei.</dd></div>
     <div><dt>Scheduled or derived ~</dt><dd>Attended events count their scheduled start–end span (2 h when no end time was recorded). Books count pages at a ~30 pages/hour pace on the day they were finished. Both are estimates of engagement, not measurements.</dd></div>
     </dl></section>`;
-  return shell(`${ownerName} · time`, intro + headline + table + method, 'stats', '', { path: '/stats' });
+  return shell(`${ownerName} · time`, `${intro}${headline}${table}${method}${inlineScript(CHIP_STRIP_SCRIPT)}`, 'stats', '', { path: '/stats' });
 }

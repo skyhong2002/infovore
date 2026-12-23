@@ -1175,6 +1175,30 @@ export class Repository {
     return Object.fromEntries(rows.map((row) => [row.source, Number(row.count)]));
   }
 
+  /** Distinct titles a search matches, titles containing the text first, then the most repeated. */
+  searchTitles(query: Omit<ActivityQuery, 'limit' | 'offset'>, limit = 40): { data: Array<{ activity: Activity; count: number }>; total: number } {
+    const { clause, params } = activityWhere(query);
+    const key = "source || '|' || media_kind || '|' || lower(title)";
+    const total = this.db.prepare(`SELECT COUNT(DISTINCT ${key}) count FROM activities WHERE ${clause}`).get(...params) as { count: number };
+    // SQLite takes the bare columns from the row that holds MAX(occurred_at): the newest entry.
+    const rows = this.db.prepare(`SELECT *, COUNT(*) entry_count, MAX(COALESCE(occurred_at, first_seen_at)) newest FROM activities WHERE ${clause}
+      GROUP BY ${key} ORDER BY CASE WHEN instr(lower(title), ?) > 0 THEN 0 ELSE 1 END, entry_count DESC, newest DESC LIMIT ?`)
+      .all(...params, (query.query ?? '').toLowerCase(), limit) as Record<string, unknown>[];
+    return { data: rows.map((row) => ({ activity: this.rowToActivity(row), count: Number(row.entry_count) })), total: Number(total.count) };
+  }
+
+  /** Artists, authors and venues whose own name contains the text, with how many public entries carry them. */
+  searchPeople(text: string, limit = 6): Array<{ role: 'artist' | 'author' | 'venue'; name: string; count: number }> {
+    const needle = text.trim().toLowerCase();
+    if (!needle) return [];
+    return (['artist', 'author', 'venue'] as const).flatMap((role) => (this.db.prepare(`
+      SELECT json_extract(extra_json, '$.${role}') name, COUNT(*) count FROM activities
+      WHERE visibility='public' AND instr(lower(json_extract(extra_json, '$.${role}')), ?) > 0
+      GROUP BY name ORDER BY count DESC LIMIT ?`).all(needle, limit) as Array<{ name: string; count: number }>)
+      .map((row) => ({ role, name: String(row.name), count: Number(row.count) })))
+      .sort((a, b) => b.count - a.count).slice(0, limit);
+  }
+
   countBySource(): Record<string, number> {
     return this.cached('countBySource', () => {
       const rows = this.db.prepare("SELECT source, COUNT(*) count FROM activities WHERE visibility='public' GROUP BY source ORDER BY count DESC")

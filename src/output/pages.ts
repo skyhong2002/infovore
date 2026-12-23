@@ -2,7 +2,7 @@ import type { Activity } from '../data/types.js';
 import type { ActivityPage, WrappedSummary } from '../data/database.js';
 import { config } from '../config.js';
 import { PLAYING_WINDOW_DAYS, STALE_AFTER_DAYS } from '../data/status.js';
-import { activityLog, kindLabel, posterShelf, ticketList } from './log.js';
+import { activityLog, highlight, kindLabel, posterShelf, ticketList } from './log.js';
 import { platformColors } from './rhythm.js';
 import { baseStyles } from './styles.js';
 import { createHash } from 'node:crypto';
@@ -104,7 +104,8 @@ export function shell(title: string, body: string, active: PageKey, extraStyles 
   const nav = navigation.map((item) =>
     `<a href="${item.href}"${item.key === active ? ' aria-current="page"' : item.also?.includes(active) ? ' aria-current="true"' : ''}>${item.icon}<span>${item.label}</span></a>`
   ).join('');
-  const description = "Sky's personal infoboard for everything watched, read, played, heard, attended, and moved.";
+  const owner = config.ownerName;
+  const description = html(`${owner}'s personal infoboard for everything watched, read, played, heard, attended, and moved.`);
   const canonical = meta.path ? `${config.publicBaseUrl}${meta.path}` : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="${description}">
   ${canonical ? `<link rel="canonical" href="${html(canonical)}"><meta property="og:url" content="${html(canonical)}">` : ''}${meta.noindex ? '<meta name="robots" content="noindex, follow">' : ''}
@@ -115,7 +116,7 @@ export function shell(title: string, body: string, active: PageKey, extraStyles 
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header"><div class="site-header-inner"><a class="site-brand" href="/"><img class="brand-mark" src="/logos/infovore.png?v=muted" alt="" width="34" height="34"><strong>infovore</strong></a><nav class="site-nav" aria-label="Primary">${nav}</nav><div class="site-tools">${active === 'search' || active === 'profile' ? '' : `<form class="site-search" action="/search" role="search"><input type="search" name="q" placeholder="Search the archive" aria-label="Search the archive" autocomplete="off"><button type="submit" aria-label="Search">${SEARCH_ICON}</button></form><a class="site-search-link" href="/search" aria-label="Search the archive">${SEARCH_ICON}</a>`}${themeToggle}</div></div></header>
   <main class="site-main" id="main" tabindex="-1">${body}</main>
-  <footer class="site-footer"><div class="footer-about"><a class="site-brand" href="/"><img class="brand-mark" src="/logos/infovore.png?v=muted" alt="" width="34" height="34"><strong>infovore</strong></a><p>Sky's media, activities, and plans gathered into one personal home.</p></div>
+  <footer class="site-footer"><div class="footer-about"><a class="site-brand" href="/"><img class="brand-mark" src="/logos/infovore.png?v=muted" alt="" width="34" height="34"><strong>infovore</strong></a><p>${html(owner)}'s media, activities and plans gathered into one personal home.</p></div>
   <div class="footer-group"><span>Look back</span><a href="/wrapped">Year in review</a><a href="/profile">Archive</a><a href="/search">Search</a></div>
   <div class="footer-group"><span>Take it with you</span><a href="/cards">Share cards</a><a href="/feed.xml">RSS</a><a href="/api">API</a></div>
   <div class="footer-group"><span>Behind it</span><a href="/status">Sync status</a><a href="https://github.com/skyhong2002/infovore">Source code</a></div></footer>
@@ -161,14 +162,20 @@ export interface SearchFilters {
  * kind filter is active: the entries per platform that match it (the other filters applied, not
  * the platform), which the platform filters then show instead of the totals.
  */
+export interface SearchGroups {
+  titles: { data: Array<{ activity: Activity; count: number }>; total: number };
+  people: Array<{ role: 'artist' | 'author' | 'venue'; name: string; count: number }>;
+}
+
 export function searchPage(ownerName: string, filters: SearchFilters, page: ActivityPage, bySource: Record<string, number>, kinds: string[],
-  matchingBySource?: Record<string, number>): string {
-  const params = (overrides: Partial<SearchFilters> & { offset?: number }) => {
+  matchingBySource?: Record<string, number>, groups: SearchGroups | null = null): string {
+  const params = (overrides: Partial<SearchFilters> & { offset?: number; entries?: boolean }) => {
     const next = { ...filters, ...overrides };
     const query = new URLSearchParams();
     if (next.query) query.set('q', next.query);
     if (next.source) query.set('source', next.source);
     if (next.kind) query.set('kind', next.kind);
+    if (overrides.entries ?? (Boolean(next.query) && !groups)) query.set('view', 'entries');
     if (overrides.offset) query.set('offset', String(overrides.offset));
     const text = query.toString();
     return `/search${text ? `?${text}` : ''}`;
@@ -190,11 +197,16 @@ export function searchPage(ownerName: string, filters: SearchFilters, page: Acti
   const chosen = [filters.source ? sourceLabel(filters.source) : '', filters.kind ? kindLabel(filters.kind) : ''].filter(Boolean).join(', ');
   const clear = filters.source || filters.kind
     ? `<a class="button" href="${params({ source: '', kind: '', offset: 0 })}">Clear filters</a>` : '';
-  const results = page.data.length
+  const people = groups?.people.length ? `<section class="search-people"><h2>People and places</h2><ul>${groups.people.map((item) => `<li><a href="/search?q=${encodeURIComponent(item.name)}">${highlight(item.name, filters.query)}</a><span>${item.role === 'artist' ? 'Artist' : item.role === 'author' ? 'Author' : 'Venue'} · ${item.count.toLocaleString('en')} ${item.count === 1 ? 'entry' : 'entries'}</span></li>`).join('')}</ul></section>` : '';
+  const views = filters.query && page.total ? `<nav class="segmented search-views" aria-label="View"><a href="${params({ entries: false })}"${groups ? ' aria-current="true"' : ''}>Titles${groups ? ` · ${groups.titles.total.toLocaleString('en')}` : ''}</a><a href="${params({ entries: true })}"${groups ? '' : ' aria-current="true"'}>Every entry · ${page.total.toLocaleString('en')}</a></nav>` : '';
+  const results = groups && page.data.length
+    ? `${people}<section><h2 class="search-heading">Titles</h2>${activityLog(groups.titles.data.map((item) => item.activity), { query: filters.query, flat: true, counts: groups.titles.data.map((item) => item.count) })}
+      ${groups.titles.total > groups.titles.data.length ? `<p class="muted">The ${groups.titles.data.length} closest of ${groups.titles.total.toLocaleString('en')} titles. Add a word to narrow it down, or <a href="${params({ entries: true })}">read every entry</a>.</p>` : ''}</section>`
+    : page.data.length
     ? `<h2 class="visually-hidden">Results</h2>${activityLog(page.data, { query: filters.query })}`
     : `<div class="empty-state"><strong>${active ? `Nothing matched${filters.query ? ` “${html(filters.query)}”` : ''}${chosen ? ` in ${html(chosen)}` : ''}` : 'The archive is empty'}</strong>
       <p>${active ? 'Try a shorter word, or one name instead of a whole title.' : 'Entries appear here after the first platform sync.'}</p>${clear}${active && !clear ? '<a class="button" href="/search">Start over</a>' : ''}</div>`;
-  const range = page.total > page.data.length ? `, showing ${page.offset + 1}–${Math.min(page.total, page.offset + page.limit)}` : '';
+  const range = !groups && page.total > page.data.length ? `, showing ${page.offset + 1}–${Math.min(page.total, page.offset + page.limit)}` : '';
   // The scope note stays in one place, after the count it explains.
   const summary = `<div class="search-summary"><p role="status">${active
     ? `<strong>${page.total.toLocaleString('en')} matching ${page.total === 1 ? 'entry' : 'entries'}</strong> of ${searchable.toLocaleString('en')} searchable entries${range}.`
@@ -202,8 +214,8 @@ export function searchPage(ownerName: string, filters: SearchFilters, page: Acti
   const scope = `<p class="search-scope">Individual YouTube watches, health, Dayflow and AI agent records are not in this index. Browse them on <a href="/platforms/urtube">urtube</a>, <a href="/platforms/health">Health</a>, <a href="/platforms/dayflow">Dayflow</a> and <a href="/platforms/computai">ComputAI</a>.</p>`;
   const previous = page.offset > 0 ? `<a class="button" href="${params({ offset: Math.max(0, page.offset - page.limit) })}">← Newer</a>` : '<span></span>';
   const next = page.offset + page.limit < page.total ? `<a class="button" href="${params({ offset: page.offset + page.limit })}">Older →</a>` : '<span></span>';
-  const pager = page.total > page.limit ? `<nav class="pager" aria-label="Pagination">${previous}<span class="muted">${page.offset + 1}–${Math.min(page.total, page.offset + page.limit)} of ${page.total.toLocaleString('en')}</span>${next}</nav>` : '';
-  return shell(`${ownerName} · search${filters.query ? ` · ${filters.query}` : ''}`, `${intro}${form}${sourceChips}${kindChips}${summary}${results}${pager}${scope}${inlineScript(CHIP_STRIP_SCRIPT)}`, 'search', '', { noindex: true });
+  const pager = !groups && page.total > page.limit ? `<nav class="pager" aria-label="Pagination">${previous}<span class="muted">${page.offset + 1}–${Math.min(page.total, page.offset + page.limit)} of ${page.total.toLocaleString('en')}</span>${next}</nav>` : '';
+  return shell(`${ownerName} · search${filters.query ? ` · ${filters.query}` : ''}`, `${intro}${form}${sourceChips}${kindChips}${summary}${views}${results}${pager}${scope}${inlineScript(CHIP_STRIP_SCRIPT)}`, 'search', '', { noindex: true });
 }
 
 function searchForm(filters: SearchFilters, autofocus = false): string {
@@ -213,7 +225,7 @@ function searchForm(filters: SearchFilters, autofocus = false): string {
 export interface ApiDocs {
   baseUrl: string;
   sources: string[];
-  cards: string[];
+  cards: Array<{ title: string; cards: Array<{ name: string; title: string }> }>;
 }
 
 export function apiPage(ownerName: string, docs: ApiDocs): string {
@@ -226,7 +238,7 @@ export function apiPage(ownerName: string, docs: ApiDocs): string {
     <thead><tr><th scope="col">Endpoint</th><th scope="col">Returns</th></tr></thead><tbody>
     ${rows}
     </tbody></table></div>`;
-  const intro = `<section class="page-intro"><div><div class="eyebrow">Data access</div><h1>API</h1><p>Everything on this site is also available as JSON, RSS and image cards. Read-only, no key, no rate limit beyond good manners.</p></div><div class="page-intro-aside">Base URL <code>${html(docs.baseUrl)}</code></div></section>`;
+  const intro = `<section class="page-intro"><div><h1>API</h1><p>Everything on this site is also available as JSON, RSS and image cards. Read-only, no key, no rate limit beyond good manners.</p></div><div class="page-intro-aside">Base URL <code>${html(docs.baseUrl)}</code></div></section>`;
   const rules = `<section class="card"><p class="muted">All endpoints are <code>GET</code> and return UTF-8 JSON unless noted. Times are ISO 8601 in UTC; "a day" means a Taipei (UTC+8) calendar day. Only <em>public</em> activities are exposed: raw health samples, private events and Dayflow screen text never leave the server. Responses are not cached by the server, but the data behind them refreshes hourly, so please do not poll faster than that. Content belongs to the original platforms; credit "${html(ownerName)} · infovore" when you reuse it.</p></section>`;
   const activities = table('api-activities', 'Activities', '', `${row('/api/activities.json', 'A page of public activities, newest first, as <code>{ data, total, limit, offset }</code>.', 'Query: <code>q</code> text match on title and metadata · <code>source</code> platform id · <code>kind</code> media kind · <code>status</code> · <code>since</code>/<code>until</code> ISO instants · <code>limit</code> (1–500, default 100) · <code>offset</code> (0–9,007,199,254,740,991, default 0). Finite values are rounded down and clamped; non-numeric or infinite values use the defaults.')}
     ${row('/feed.json', 'The latest 100 activities in the same shape.', 'Query: <code>limit</code>, with the same normalization as activities')}
@@ -236,7 +248,8 @@ export function apiPage(ownerName: string, docs: ApiDocs): string {
   const mirrors = table('api-mirrors', 'Platform mirrors', '<p class="muted">The last snapshot pulled from each connected platform, as <code>{ fetchedAt, data }</code> where <code>data</code> carries <code>profile</code>, <code>stats</code>, <code>entries</code> and a platform-specific <code>extra</code>.</p>',
     docs.sources.map((source) => row(`/api/${source}.json`, `${html(sourceLabel(source))} snapshot.`)).join(''));
   const cards = table('api-cards', 'Cards', '<p class="muted">Rendered share cards, in <code>.svg</code> (vector), <code>.png</code> and <code>.webp</code>. Pass <code>?scale=2</code> for retina rasters where supported.</p>',
-    ['now', 'word-cloud', 'word-cloud-plain', 'activity-rhythm', ...docs.cards].map((card) => row(`/card/${card}.svg`, `${html(card)} card`)).join(''));
+    [{ title: 'Across platforms', cards: [{ name: 'now', title: 'Right now' }, { name: 'word-cloud', title: 'Word cloud' }, { name: 'word-cloud-plain', title: 'Word cloud without a frame' }, { name: 'activity-rhythm', title: 'Seven days of recording' }] }, ...docs.cards]
+      .map((group) => `<tr><td><strong>${html(group.title)}</strong></td><td><ul class="api-cards">${group.cards.map((card) => `<li><code>/card/${html(card.name)}.svg</code> ${html(card.title)}</li>`).join('')}</ul></td></tr>`).join(''));
   const service = table('api-service', 'Service', '', `${row('/status.json', 'Collector status as JSON: refresh schedule, public activity count, latest run per source with its error category only (no upstream details), card list, and each source\'s last fetch.')}
     ${row('/status', 'The same freshness information as a readable HTML page for browsers; requests without <code>text/html</code> in <code>Accept</code> get the JSON above.')}
     ${row('/healthz', '<code>healthy</code>, <code>degraded</code> or <code>unhealthy</code> (HTTP 503) from source freshness.')}
@@ -254,7 +267,7 @@ curl -s '${html(docs.baseUrl)}/api/time-spent.json' | jq '.sources[] | {source, 
     ['api-cards', 'Cards'], ['api-service', 'Service'], ['api-examples', 'Examples']];
   const toc = `<nav class="api-toc" aria-label="On this page"><ul>${sections.map(([id, label]) => `<li><a href="#${id}">${label}</a></li>`).join('')}</ul></nav>`;
   return shell(`${ownerName} · API`, `<div class="api-doc">${intro}${toc}${rules}${activities}${time}${mirrors}${cards}${service}${examples}</div>${inlineScript(SCROLL_REGION_SCRIPT)}`, 'api',
-    '.api-toc ul{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0 0 18px;padding:0}.api-toc a{border:1px solid var(--line);border-radius:999px;display:inline-flex;align-items:center;min-height:36px;padding:4px 14px}.api-doc h2[id]{scroll-margin-top:84px}', { path: '/api' });
+    '.api-toc ul{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0 0 18px;padding:0}.api-toc a{border:1px solid var(--line);border-radius:999px;display:inline-flex;align-items:center;min-height:36px;padding:4px 14px}.api-doc h2[id]{scroll-margin-top:84px}.api-cards{display:grid;gap:6px 18px;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));list-style:none;margin:0;padding:0}', { path: '/api' });
 }
 
 export interface NowExtras {
@@ -283,7 +296,7 @@ export function nowPage(ownerName: string, current: Activity[], upcoming: Activi
   const intro = `<section class="page-intro"><div><h1>Now</h1><p>What ${html(ownerName)} is in the middle of, what is coming up, and what just happened.</p>${place}</div></section>`;
   return shell(`${ownerName} · now`, intro
     + section('in-progress', 'In progress', current.length ? `${current.length} ${current.length === 1 ? 'title' : 'titles'}, latest first` : '', `Touched within ${STALE_AFTER_DAYS} days. A game counts for ${PLAYING_WINDOW_DAYS} days after a session.`,
-      (current.length ? posterShelf(current, 'current', now) : nothing('Nothing open right now', 'Games, shows, anime, manga and books appear here once there is progress on them.')) + pausedBlock)
+      (current.length ? posterShelf(current, 'current', now, 6) : nothing('Nothing open right now', 'Games, shows, anime, manga and books appear here once there is progress on them.')) + pausedBlock)
     + (upcoming.length ? section('upcoming', 'Upcoming events', '', '', ticketList(upcoming, now)) : '')
     + section('recent', 'Just happened', recent.length ? 'Taipei time' : '', 'Recent media, sleep, exercise and daily steps. Sources that record many times a day are sampled so the rest stays visible.',
       recent.length ? activityLog(recent, { now, limit: 14 }) : nothing('No activity yet', 'Entries appear here after the first platform sync.'))

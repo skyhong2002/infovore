@@ -185,7 +185,7 @@ export const SCROLL_REGION_SCRIPT = `(() => {
 
 // Chip rows scroll sideways on phones: bring the current one into view.
 export const CHIP_STRIP_SCRIPT = `(() => {
-  for (const chip of document.querySelectorAll('.search-filters [aria-current],.platform-nav [aria-current]')) {
+  for (const chip of document.querySelectorAll('.search-filters [aria-current],.platform-nav [aria-current],.segmented [aria-current]')) {
     const strip = chip.parentElement;
     if (strip.scrollWidth > strip.clientWidth) strip.scrollLeft = chip.offsetLeft - (strip.clientWidth - chip.offsetWidth) / 2;
   }

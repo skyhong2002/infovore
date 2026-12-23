@@ -112,7 +112,7 @@ export function placesDetails(extra: PlacesExtra, landVersion = placesMapVersion
   const asOf = longDay.format(new Date(+new Date(extra.asOf) - 1 + 8 * 3_600_000));
   const asOfDay = new Date(+new Date(extra.asOf) - 1 + 8 * 3_600_000).toISOString().slice(0, 10);
   const growth = extra.explored.last30DaysKm2 === null ? '' : ` · ${extra.explored.last30DaysKm2 < 0 ? '−' : '+'}${Math.abs(extra.explored.last30DaysKm2).toLocaleString('en')} km² in 30 days`;
-  const explored = `<section><div class="platform-section-heading"><h2>Explored</h2><span>Fog of World · as of ${html(asOf)}${html(growth)}</span></div>
+  const explored = `<section><div class="platform-section-heading"><h2>Explored</h2>${extra.maps.length ? `<span>Fog of World · as of ${html(asOf)}${html(growth)}</span>` : ''}</div>
     ${extra.maps.length
       ? atlas(extra, landVersion)
       : '<div class="empty-state"><strong>No map yet</strong><p>It appears once the explored ground is a few days old. Everything here is shown with that delay.</p></div>'}</section>`;

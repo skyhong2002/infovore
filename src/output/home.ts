@@ -8,6 +8,7 @@ import { taipeiDay, dateFormat } from '../data/time.js';
 import type { Activity } from '../data/types.js';
 import { html, info, platformLogo, platformPath, shell, sourceLabel, sparkline, timeAmount } from './pages.js';
 import { posterShelf } from './log.js';
+import { syncProblems, syncState } from './sync-state.js';
 import { activityMeta } from './activity-meta.js';
 
 export interface HomepageData {
@@ -69,14 +70,19 @@ const homeStyles = `
 .home-platform-sync{color:var(--quiet);flex:none;font-size:13px;font-weight:400}.home-platform-sync.warn{color:var(--warn);font-weight:600}
 .home-recent-item{color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:14.5px;line-height:1.45;margin-top:2px;overflow:hidden}.home-recent-item time{color:var(--quiet);font-variant-numeric:tabular-nums}.home-recent-title{margin:0 2px 0 4px}.home-recent-title{color:var(--text);font-weight:600}
 .cloud-more{display:contents}
+.today{border-block:1px solid var(--line);padding:18px 0 16px}.today .section-heading{margin-bottom:8px}.today-date{color:var(--muted);font-size:15.5px;margin-left:10px}
+.today-facts{display:grid;gap:10px 28px;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));list-style:none;margin:0;padding:0}.today-facts a{color:inherit;display:block;padding:4px 0;text-decoration:none}.today-facts strong{display:block;font-family:var(--display);font-size:44px;font-variant-numeric:tabular-nums;font-weight:400;letter-spacing:-.02em;line-height:1.05}.today-facts span{color:var(--muted);font-size:15px}.today-facts a:hover span{color:var(--accent);text-decoration:underline}
+.today-latest{color:var(--muted);font-size:15px;margin:10px 0 0}.today-latest strong{color:var(--text)}.today+.content-section{margin-top:40px}
+.start{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);max-width:780px;padding:26px 30px}.start h2{font-size:22px;margin:0 0 4px}.start p{color:var(--muted);margin:0}.start ol{margin:14px 0 0;padding-left:22px}.start li{padding:7px 0 7px 6px}.start li a{white-space:nowrap}.waiting{display:grid;gap:14px 24px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));list-style:none;margin:0;padding:0}.waiting li{align-items:center;color:var(--muted);display:flex;gap:10px}.waiting img{border-radius:8px;object-fit:contain}
 @media(max-width:900px){.home-platform-scroller{grid-template-columns:minmax(0,1fr)}}@media(max-width:620px){.home-time-list{grid-auto-flow:row}}
-@media(max-width:620px){.home-head{align-items:start;gap:4px 14px;grid-template-columns:auto minmax(0,1fr);margin-bottom:22px}.home-avatar,.home-avatar-placeholder{height:56px;width:56px}.home-links{grid-column:1/-1;margin-left:-12px}.home-metric-grid{grid-template-columns:repeat(3,auto);margin-top:36px}.home-metric{padding:14px 12px}.home-metric:last-child{padding-right:0}.home-metric-label{font-size:14px}.home-metric-value{font-size:25px}.home-metric-note{font-size:13px}.home-metric .spark,.home-metric .info{display:none}.home-metric-row{margin-top:2px}
+@media(max-width:620px){.home-head{align-items:start;gap:4px 14px;grid-template-columns:auto minmax(0,1fr);margin-bottom:22px}.home-avatar,.home-avatar-placeholder{height:56px;width:56px}.home-links,.home-head p .wide-only{display:none}.home-head{align-items:center!important}.today{padding:14px 0}.today-facts{gap:8px 14px;grid-template-columns:repeat(3,minmax(0,1fr))}.today-facts strong{font-size:33px}.today-facts span{font-size:14px}#in-progress .shelf>li:nth-child(n+4){display:none}.home-metric-grid{grid-template-columns:repeat(3,auto);margin-top:36px}.home-metric{padding:14px 12px}.home-metric:last-child{padding-right:0}.home-metric-label{font-size:14px}.home-metric-value{font-size:25px}.home-metric-note{font-size:13px}.home-metric .spark,.home-metric .info{display:none}.home-metric-row{margin-top:2px}
 .home-coverage-axis,.home-coverage-day{gap:8px;grid-template-columns:34px minmax(0,1fr) 44px}.home-coverage-label time small{display:none}.home-coverage-label time,.home-coverage-label span{font-size:13.5px}.home-rhythm-legend{padding-left:0}.cloud-more,.home-platform-meta{display:none}}
 `;
 
 const TAIPEI = 'Asia/Taipei';
 const shortWeekday = dateFormat('en', { timeZone: TAIPEI, weekday: 'short' });
 const monthDay = dateFormat('en', { timeZone: TAIPEI, month: 'short', day: 'numeric' });
+const todayFormat = dateFormat('en', { timeZone: TAIPEI, weekday: 'long', month: 'long', day: 'numeric' });
 const clock = dateFormat('en-GB', { timeZone: TAIPEI, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 // "today 19:57", "yesterday 21:30", "Dec 16": when the newest item happened.
@@ -116,6 +122,7 @@ function syncLine(item: PlatformOverview): string {
   const sync = item.sync;
   if (!sync) return '';
   if (sync.state === 'never') return '<span class="home-platform-sync warn">Not synced yet</span>';
+  if (syncState({ at: sync.at, delayed: false, error: sync.error ?? null }) === 'auth') return '<span class="home-platform-sync warn">Needs a new key</span>';
   const when = sync.at ? `<time datetime="${html(sync.at)}">${html(syncAge(sync.at))}</time>` : '';
   return sync.state === 'stale'
     ? `<span class="home-platform-sync warn">Sync delayed · last good data ${when}</span>`
@@ -225,7 +232,7 @@ function timeSection(timeSpent: TimeSpentSummary | null, sleepTime?: TimeWindows
     entries.some((entry) => entry.source === 'computai') ? 'AI agents is wall-clock time with any Claude Code or Codex session producing output; parallel sessions count once.' : '',
     'The Time page leaves out computer, phone and sleep.', '~ marks estimates.',
   ].filter(Boolean).join(' ');
-  return `<section class="content-section">${heading(info(notes), `${html(timeAmount(total))} ${window.label}. Overlaps count for each platform.`)}
+  return `<section class="content-section">${heading(info(notes), `${html(timeAmount(total))} ${window.label}. Includes sleep and computer time; overlaps count for each.`)}
     <div class="share-track" aria-hidden="true">${rows.map((entry) => `<span style="flex:${entry.share.toFixed(4)} 0 0;background:${entry.color}" title="${html(entry.label)} · ${html(timeAmount(entry.seconds))}"></span>`).join('')}</div>
     <div class="home-time-list" style="--rows:${Math.ceil(rows.length / 2)}">${rows.map((entry) => entry.row).join('')}</div></section>`;
 }
@@ -250,6 +257,32 @@ function rhythmSection(coverage: CoverageDay[]): string {
     ${legend ? `<div class="home-rhythm-legend">${legend}</div>` : '<p class="muted">Nothing has been recorded this week.</p>'}</section>`;
 }
 
+// What today adds up to so far, before anything that needs scrolling. Only
+// sources that recorded something today take a place; nothing reads as zero.
+function todaySection(data: HomepageData, latest: Activity | undefined, now = new Date()): string {
+  const today = taipeiDay(now);
+  const on = (activity: Activity) => taipeiDay(activity.occurredAt ?? activity.firstSeenAt) === today;
+  const items = data.allActivities.filter((activity) => activity.occurredAt && activity.occurredAtPrecision !== 'label' && on(activity));
+  const health = (status: string) => items.filter((activity) => activity.source === 'health' && activity.status === status);
+  const active = (snapshot?: DayflowSnapshot | null) => (snapshot?.extra.daily.find((day) => day.day === dayflowDay(now))?.activeMinutes ?? 0) * 60;
+  const sleep = health('sleep').reduce((sum, activity) => sum + Number(activity.extra.asleepSeconds ?? activity.extra.sessionSeconds ?? 0), 0);
+  const steps = Number(health('steps')[0]?.extra.steps ?? 0);
+  const workouts = health('workout').reduce((sum, activity) => sum + Number(activity.extra.durationMinutes ?? 0) * 60, 0);
+  const songs = items.filter((activity) => activity.source === 'statsfm').length;
+  const facts: Array<[string, string, string]> = [
+    [sleep ? timeAmount(sleep) : '', 'asleep', '/platforms/health#sleep'],
+    [steps ? steps.toLocaleString('en') : '', 'steps', '/platforms/health'],
+    [workouts ? timeAmount(workouts) : '', 'exercise', '/platforms/health'],
+    [active(data.dayflow) ? timeAmount(active(data.dayflow)) : '', 'at the computer', '/platforms/dayflow'],
+    [active(data.pocketlog) ? timeAmount(active(data.pocketlog)) : '', 'on the phone', '/platforms/pocketlog'],
+    [songs ? String(songs) : '', songs === 1 ? 'song' : 'songs', '/platforms/statsfm'],
+  ];
+  const shown = facts.filter(([value]) => value);
+  const newest = latest ? `<p class="today-latest">Latest: <strong>${html(latest.title)}</strong>${latest.extra.artist ? ` by ${html(latest.extra.artist)}` : ''}, ${latestWhen(latest, now).replace(/>(Today|Yesterday)/, (_, word: string) => `>${word.toLowerCase()}`)}</p>` : '';
+  return `<section class="today" aria-labelledby="today-title"><div class="section-heading"><div><h2 id="today-title">Today</h2><span class="today-date">${html(todayFormat.format(now))}</span></div><a href="/now#recent">Everything today →</a></div>${shown.length
+    ? `<ul class="today-facts">${shown.map(([value, label, href]) => `<li><a href="${href}"><strong>${value}</strong><span>${label}</span></a></li>`).join('')}</ul>` : '<p class="muted">Nothing recorded yet today.</p>'}${newest}</section>`;
+}
+
 const HOME_SHELF = 6;
 
 export function homePage(data: HomepageData): string {
@@ -257,29 +290,37 @@ export function homePage(data: HomepageData): string {
   // The newest entry per platform; recentActivities arrive newest first.
   const latest = new Map<string, Activity>();
   for (const activity of data.recentActivities) if (!latest.has(activity.source)) latest.set(activity.source, activity);
-  const stale = overviews.filter((item) => item.sync?.state === 'stale');
-  const notice = stale.length
-    ? `<div class="notice home-status-sub"><span><strong>${stale.length} ${stale.length === 1 ? 'platform is' : 'platforms are'} showing older data</strong> (${stale.map((item) => html(sourceLabel(item.source))).join(', ')}).</span><a href="/status">See sync status</a></div>` : '';
+  const problems = syncProblems(overviews.flatMap((item) => item.sync ? [{ source: item.source, at: item.sync.at, delayed: item.sync.state === 'stale', error: item.sync.error ?? null }] : []));
+  const notice = problems.length ? `<div class="notice home-status-sub"><span>${problems.map(html).join(' ')}</span><a href="/status">See sync status</a></div>` : '';
   const inProgress = data.inProgress ?? [];
   const coverageDays = [...(data.coverage ?? [])].sort((a, b) => a.day.localeCompare(b.day));
   const recordedSeries = coverageDays.map((day) => day.recordedSeconds);
   const activitySeries = dailyActivityCounts(data.allActivities, coverageDays.length ? coverageDays.map((day) => day.day) : (data.daily?.days ?? []));
   const added = data.newEntries?.week ?? 0;
-  const body = `<section class="home-head" aria-labelledby="home-title">${profileAvatar(data)}<div><h1 id="home-title">${html(data.ownerName)}</h1><p>Everything watched, read, played, heard and attended, from ${html(data.connectedSources)} platforms. ${data.lastUpdated ? `Updated ${html(data.lastUpdated)}.` : 'Waiting for the first sync.'}</p></div>
-      <nav class="home-links" aria-label="Take it with you"><a href="/feed.xml">RSS</a><a href="/api">API</a><a href="/cards">Share cards</a></nav></section>
-    ${notice}
+  const full = `${notice}
+    ${todaySection(data, data.recentActivities.find((activity) => activity.occurredAtPrecision === 'exact' && !['health', 'computai'].includes(activity.source)))}
     <section class="content-section" id="in-progress"><div class="section-heading"><div><h2>In progress</h2>${info('Games logged in the last 14 days, plus shows, anime, manga and books with progress in the last 60 days. Older ones are listed as paused on the Now page.')}</div><a href="/now">${inProgress.length > HOME_SHELF ? `All ${inProgress.length} on Now →` : 'Open Now →'}</a></div>${inProgress.length
       ? posterShelf(inProgress.slice(0, HOME_SHELF), 'current') : '<div class="empty-state"><strong>Nothing in progress</strong><p>Games, shows and books appear here once there is progress on them.</p></div>'}</section>
+    ${rhythmSection(data.coverage ?? recordedCoverage([]))}
     <section class="home-metric-grid" aria-label="The last 28 days">
       ${metric('Time recorded', shareLabel(data.recordedShare), 'of the last 28 days, overlaps counted once', { tip: 'Share of the last 28 days with any recording. Dayflow idle time, daily totals and events without a duration are excluded.', series: recordedSeries.some(Boolean) ? recordedSeries : undefined })}
       ${metric('Active days', `${activitySeries.filter(Boolean).length}/${activitySeries.length || 28}`, 'with any activity', { tip: 'Taipei days in the last 28 with at least one public activity. The line counts activities per day.', series: activitySeries.some(Boolean) ? activitySeries : undefined })}
       ${metric('Public entries', data.publicActivityCount.toLocaleString('en'), added ? `${added.toLocaleString('en')} media entries added this week` : 'in the archive', { tip: 'Public activities from every source: synced media, lifetime YouTube watches from urtube, each Health sleep, workout and day of steps, each Dayflow day, and each AI agent work block.' })}
     </section>
-    ${rhythmSection(data.coverage ?? recordedCoverage([]))}
     ${timeSection(data.timeSpent, data.healthSleepTime, data.dayflow, data.agentTime, data.pocketlog)}
     <section class="content-section" id="recent"><div class="section-heading"><div><h2>Platforms</h2><p>The running total and the newest entry on each</p></div><a href="/now#recent">Just happened →</a></div>${overviews.length
       ? `<div class="home-platform-scroller">${overviews.map((item) => overviewTile(item, latest.get(item.source))).join('')}</div>`
       : '<div class="empty-state"><strong>No platforms connected yet</strong><p>Each platform appears here once it is configured.</p></div>'}</section>
     ${cloudSection(data.cloudTerms ?? [])}`;
+  // A brand-new site gets one page of what to do, not seven empty sections.
+  const untouched = overviews.length > 0 && !data.allActivities.length && overviews.every((item) => !item.sync || item.sync.state === 'never');
+  const start = `<section class="start"><h2>Nothing has synced yet</h2><p>Each platform fills in by itself once it can be read. Three things to check:</p>
+      <ol><li><strong>Accounts.</strong> Add the keys and user names for the platforms you use. <a href="https://github.com/skyhong2002/infovore#sources">What each platform needs ↗</a></li>
+      <li><strong>Devices.</strong> Health, computer and AI agent time arrive from the phone and the Mac once their companions are set up. <a href="https://github.com/skyhong2002/infovore/tree/main/android">Set up the Android app ↗</a></li>
+      <li><strong>First refresh.</strong> Connected accounts are read every hour. <a href="/status">Watch the sync status</a></li></ol></section>
+    <section class="content-section"><div class="section-heading"><div><h2>Waiting for data</h2></div></div><ul class="waiting">${overviews.filter((item) => item.sync).map((item) => `<li><img src="${platformLogo(item.source)}" alt="" width="32" height="32">${html(sourceLabel(item.source))}</li>`).join('')}</ul></section>`;
+  const body = `<section class="home-head" aria-labelledby="home-title">${profileAvatar(data)}<div><h1 id="home-title">${html(data.ownerName)}</h1><p><span class="wide-only">Everything watched, read, played, heard and attended, from ${html(data.connectedSources)} platforms. </span>${data.lastUpdated ? `Updated ${html(data.lastUpdated)}.` : 'Waiting for the first sync.'}</p></div>
+      <nav class="home-links" aria-label="Take it with you"><a href="/feed.xml">RSS</a><a href="/api">API</a><a href="/cards">Share cards</a></nav></section>
+    ${untouched ? start : full}`;
   return shell(`${data.ownerName} · overview`, body, 'home', homeStyles, { path: '/' });
 }
