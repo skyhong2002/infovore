@@ -183,9 +183,32 @@ export const SCROLL_REGION_SCRIPT = `(() => {
   addEventListener('load', fit);
 })()`;
 
+// Chip rows scroll sideways on phones: bring the current one into view.
+export const CHIP_STRIP_SCRIPT = `(() => {
+  for (const chip of document.querySelectorAll('.search-filters [aria-current],.platform-nav [aria-current]')) {
+    const strip = chip.parentElement;
+    if (strip.scrollWidth > strip.clientWidth) strip.scrollLeft = chip.offsetLeft - (strip.clientWidth - chip.offsetWidth) / 2;
+  }
+})()`;
+
+// Copies a ready-made embed; the button only appears when copying can work.
+export const COPY_SCRIPT = `(() => {
+  if (!navigator.clipboard) return;
+  for (const button of document.querySelectorAll('button[data-copy]')) {
+    const label = button.textContent;
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(button.dataset.copy); button.textContent = 'Copied'; }
+      catch { button.textContent = 'Copy failed'; }
+      setTimeout(() => { button.textContent = label; }, 2000);
+    });
+  }
+})()`;
+
 // Every inline script body, in the order pages may include them.
 export const INLINE_SCRIPTS: readonly string[] = [
   THEME_INIT_SCRIPT, THEME_TOGGLE_SCRIPT, ADAPTIVE_MEDIA_SCRIPT, INFO_SCRIPT, TIME_TABLE_SCRIPT, SCROLL_REGION_SCRIPT,
+  CHIP_STRIP_SCRIPT, COPY_SCRIPT,
 ];
 
 export function inlineScript(body: string): string {

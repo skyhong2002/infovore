@@ -111,7 +111,7 @@ test('sleep stays visible outside the recent activity window and uses Taipei wak
   assert.equal(snapshot.extra.sleep?.days[0]?.intervals[0]?.startTime, '2026-07-01T15:00:00Z');
   assert.equal(snapshot.extra.daily[0].sleepSeconds, 0);
   const page = platformPage('Sky', definition, snapshot, null);
-  assert.match(page, /Sleep · 睡眠/);
+  assert.match(page, /<h2>Sleep<\/h2>/);
   assert.match(page, /9h/);
   assert.doesNotMatch(page, /No sleep records received|private-note|private-sleep/);
   // Public sleep times are intentional; raw metadata and free-text remain private.
@@ -120,7 +120,7 @@ test('sleep stays visible outside the recent activity window and uses Taipei wak
   assert.match(page, /23:00/);
   assert.match(page, /07:00/);
   assert.match(page, /13:00/);
-  assert.match(page, /效率 — · 階段不完整/);
+  assert.match(page, /efficiency — · stages incomplete/);
   await buildHealthCard(snapshot);
   repository.close();
 });

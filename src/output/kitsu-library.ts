@@ -43,7 +43,7 @@ function current(entries: KitsuLibraryEntry[], title: string, kind: keyof KitsuL
   if (!items.length) return '';
   const more = items.slice(CURRENT_PREVIEW);
   return `<section>${heading(title, items.length, kind)}${tiles(items.slice(0, CURRENT_PREVIEW), unit)}
-    ${more.length ? `<details class="library-fold"><summary>Show ${more.length} more ${kind}</summary>${tiles(more, unit)}</details>` : ''}</section>`;
+    ${more.length ? `<details class="fold"><summary>Show ${more.length} more ${kind}</summary>${tiles(more, unit)}</details>` : ''}</section>`;
 }
 
 function archive(entries: KitsuLibraryEntry[], kind: keyof KitsuLibrary, unit: ProgressUnit): string {
@@ -79,9 +79,10 @@ function archive(entries: KitsuLibraryEntry[], kind: keyof KitsuLibrary, unit: P
 
 export function kitsuShowboard(library: KitsuLibrary, recent: string): string {
   if (!library.anime.length && !library.manga.length) {
-    return '<div class="empty">No public anime or manga entries yet.</div>';
+    return '<div class="empty-state"><strong>No public entries yet</strong><p>Anime and manga appear here after the next sync.</p></div>';
   }
   return `${current(library.anime, 'Watching', 'anime', 'episode')}${current(library.manga, 'Reading', 'manga', 'chapter')}
     ${archive(library.anime, 'anime', 'episode')}${archive(library.manga, 'manga', 'chapter')}
-    <div class="platform-note"><a href="/api/kitsu.json">Kitsu library JSON</a></div>${recent}`;
+    <p class="muted"><a href="/api/kitsu.json">Full library as JSON</a></p>
+${recent}`;
 }

@@ -2,6 +2,7 @@ import type { BackloggdLibrary, LibraryGame } from '../backloggd/library.js';
 import { html } from './pages.js';
 
 const REVIEW_PREVIEW = 280;
+const REVIEWS_SHOWN = 3;
 
 const stars = (rating: number | null) => (rating === null ? '' : `★ ${rating}`);
 const gameUrl = (slug: string) => `https://backloggd.com/games/${encodeURIComponent(slug)}/`;
@@ -41,15 +42,16 @@ export function backloggdLibrarySection(library: BackloggdLibrary | null): strin
   if (!library) return '';
   const { games, reviews, lists } = library;
   const covers = new Map([...games.played, ...games.playing, ...games.backlog, ...games.wishlist].map((g) => [g.slug, g.cover]));
+  const block = (r: BackloggdLibrary['reviews'][number]) => reviewBlock(r, covers.get(r.slug) ?? '');
   const played = games.played.map((g) => `<tr>
       <td class="library-title">${g.cover ? `<img class="library-thumb" src="${html(thumb(g.cover))}" alt="" loading="lazy">` : '<span class="library-thumb"></span>'}${link(g.slug, g.title)}</td><td>${html(stars(g.rating))}</td><td>${html(g.status)}</td>
       <td class="num">${html(playtime(g.timeMinutes))}</td><td class="num">${html(g.lastPlayed)}</td><td>${html(g.platforms.join(', '))}</td></tr>`).join('');
   return `${games.playing.length ? `<section>${heading('Playing', `${games.playing.length} games`)}${tiles(games.playing)}</section>` : ''}
-    ${reviews.length ? `<section>${heading('Reviews', `${reviews.length} written`)}<details class="library-fold" open><summary>Show all ${reviews.length}</summary>${reviews.map((r) => reviewBlock(r, covers.get(r.slug) ?? '')).join('')}</details></section>` : ''}
-    ${games.backlog.length ? `<section>${heading('Backlog', `${games.backlog.length} games`)}<details class="library-fold"><summary>Show all ${games.backlog.length}</summary>${tiles(games.backlog)}</details></section>` : ''}
-    ${games.wishlist.length ? `<section>${heading('Wishlist', `${games.wishlist.length} games`)}<details class="library-fold"><summary>Show all ${games.wishlist.length}</summary>${tiles(games.wishlist)}</details></section>` : ''}
+    ${reviews.length ? `<section>${heading('Reviews', `${reviews.length} written`)}${reviews.slice(0, REVIEWS_SHOWN).map(block).join('')}${reviews.length > REVIEWS_SHOWN ? `<details class="fold"><summary>Show ${reviews.length - REVIEWS_SHOWN} more</summary>${reviews.slice(REVIEWS_SHOWN).map(block).join('')}</details>` : ''}</section>` : ''}
+    ${games.backlog.length ? `<section>${heading('Backlog', `${games.backlog.length} games`)}${tiles(games.backlog.slice(0, 7))}${games.backlog.length > 7 ? `<details class="fold"><summary>Show ${games.backlog.length - 7} more</summary>${tiles(games.backlog.slice(7))}</details>` : ''}</section>` : ''}
+    ${games.wishlist.length ? `<section>${heading('Wishlist', `${games.wishlist.length} games`)}${tiles(games.wishlist.slice(0, 7))}${games.wishlist.length > 7 ? `<details class="fold"><summary>Show ${games.wishlist.length - 7} more</summary>${tiles(games.wishlist.slice(7))}</details>` : ''}</section>` : ''}
     ${lists.length ? `<section>${heading('Lists', `${lists.length} lists`)}${lists.map((l) => `<details class="library-fold"><summary>${html(l.name)} · ${l.games.length} games</summary><ol class="bl-list">${l.games.map((g) => `<li>${link(g.slug, g.title)}</li>`).join('')}</ol></details>`).join('')}</section>` : ''}
-    ${games.played.length ? `<section>${heading('Played library', `${games.played.length} games · includes DLC and updates`)}<details class="library-fold"><summary>Show all ${games.played.length}</summary>
+    ${games.played.length ? `<section>${heading('Played library', `${games.played.length} games · includes DLC and updates`)}<details class="fold"><summary>Show all ${games.played.length}</summary>
       <div class="time-table-wrap"><table class="library-table"><thead><tr><th>Game</th><th>Rating</th><th>Status</th><th>Time</th><th>Last played</th><th>Platform</th></tr></thead><tbody>${played}</tbody></table></div></details></section>` : ''}
-    <div class="platform-note">Synced ${html(library.syncedAt?.slice(0, 10) ?? '')} from Backloggd's public profile. The full data is at <a href="/api/backloggd/library.json">/api/backloggd/library.json</a>.</div>`;
+    <p class="muted">Library synced ${html(library.syncedAt?.slice(0, 10) ?? '')} from Backloggd's public profile. <a href="/api/backloggd/library.json">Full library as JSON</a></p>`;
 }
