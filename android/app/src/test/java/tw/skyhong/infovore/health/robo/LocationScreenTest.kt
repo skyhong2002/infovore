@@ -14,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import tw.skyhong.infovore.health.MainActivity
 import tw.skyhong.infovore.health.location.LocationBootReceiver
+import tw.skyhong.infovore.health.location.LocationFix
 import tw.skyhong.infovore.health.location.LocationSettings
 import tw.skyhong.infovore.health.location.LocationTrackingService
 
@@ -41,7 +42,7 @@ class LocationScreenTest {
 
         assertTrue(LocationSettings(Robo.app).trackingEnabled)
         assertEquals(LocationTrackingService::class.java.name, shadowOf(Robo.app).nextStartedService.component?.className)
-        Robo.textView(root, "記錄中 · 需要背景位置")
+        Robo.textView(root, "記錄中 · 重開機後需手動恢復")
         // Without "一律允許" the screen offers it, for restarts after a reboot.
         Robo.button(root, "允許背景位置")
 
@@ -59,6 +60,53 @@ class LocationScreenTest {
         assertTrue(request.requestedPermissions.contains(Manifest.permission.ACCESS_FINE_LOCATION))
         assertFalse(LocationSettings(Robo.app).trackingEnabled)
         assertNull(shadowOf(Robo.app).nextStartedService)
+    }
+
+    @Test
+    fun revokedPermissionLinksToAppSettingsAndDoesNotStartTheService() {
+        LocationSettings(Robo.app).trackingEnabled = true
+        val activity = launch(Intent(Robo.app, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_LOCATION, true))
+        val root = activity.window.decorView
+        Robo.textView(root, "需要位置權限")
+        assertFalse(trackSwitch(activity).isChecked)
+        assertFalse(Robo.hasVisibleText(root, "允許背景位置"))
+        Robo.button(root, "開啟應用程式權限設定").performClick()
+        val intent = shadowOf(activity).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.action)
+        assertEquals("package:${activity.packageName}", intent.dataString)
+        assertNull(shadowOf(Robo.app).nextStartedService)
+    }
+
+    @Test
+    fun aPausedRecorderOffersResumeBeforeOptionalBackgroundAccess() {
+        shadowOf(Robo.app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        LocationSettings(Robo.app).apply {
+            trackingEnabled = true
+            serviceProblem = "定位已暫停"
+            lastFix = LocationFix(System.currentTimeMillis() - 25 * 60_000L, 25.033, 121.5654)
+        }
+        val activity = launch(Intent(Robo.app, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_LOCATION, true))
+        val root = activity.window.decorView
+        assertTrue(trackSwitch(activity).isChecked)
+        assertTrue(Robo.hasVisibleText(root, "暫停前最後定位 25 分鐘前"))
+        assertFalse(Robo.hasVisibleText(root, "允許背景位置"))
+        assertEquals(LocationTrackingService::class.java.name, shadowOf(Robo.app).nextStartedService.component?.className)
+        Robo.button(root, "繼續記錄位置").performClick()
+        assertEquals(LocationTrackingService::class.java.name, shadowOf(Robo.app).nextStartedService.component?.className)
+    }
+
+    @Test
+    fun withThePhonesLocationOffTheRemedyIsTheSystemSetting() {
+        shadowOf(Robo.app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        LocationSettings(Robo.app).trackingEnabled = true
+        val manager = Robo.app.getSystemService(android.location.LocationManager::class.java)
+        shadowOf(manager).setLocationEnabled(false)
+        val activity = launch(Intent(Robo.app, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_LOCATION, true))
+        val root = activity.window.decorView
+        assertTrue(Robo.hasVisibleText(root, "手機定位已關閉"))
+        assertFalse(Robo.hasVisibleText(root, "繼續記錄位置"))
+        Robo.button(root, "開啟手機定位設定").performClick()
+        assertEquals(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS, shadowOf(activity).nextStartedActivity.action)
     }
 
     @Test

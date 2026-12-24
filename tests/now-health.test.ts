@@ -28,9 +28,10 @@ test('Now uses Taipei wake-up dates, shows sleep detail, and excludes future rec
     const card = page('.health-activity');
     assert.equal(card.length, 1);
     assert.match(card.text(), /23:00–07:00/);
-    assert.match(card.text(), /8h 0m 實睡/);
-    assert.match(card.text(), /深睡 3h 0m · REM 5h 0m/);
-    assert.match(card.find('time').text(), /Sep 5, 2026 · 07:00 GMT\+8 · 醒來/);
+    assert.match(card.text(), /8h 0m asleep/);
+    assert.match(card.text(), /deep 3h 0m · REM 5h 0m/);
+    assert.equal(card.find('time').text(), '07:00');
+    assert.match(card.closest('.log-day').find('h3').text(), /Sep 5/);
     assert.equal(card.find('img').attr('src'), '/logos/healthconnect.png');
     assert.equal(page('.content-section').first().find('.health-activity').length, 0);
     assert.doesNotMatch(page.html(), /private-note|private-device|private-origin|future-sleep/);
@@ -51,6 +52,7 @@ test('today’s day-only steps stay visible before 8am without inventing a clock
     assert.equal(activities[0]?.occurredAtPrecision, 'day');
     const card = load(nowPage('Sky', [], [], activities))('.health-activity');
     assert.match(card.text(), /321 steps/);
-    assert.equal(card.find('time').text(), 'Sep 5, 2026 · 每日彙總');
+    assert.equal(card.find('time').text(), 'All day');
+    assert.equal(card.find('time').attr('datetime'), '2026-09-05');
   } finally { repository.close(); }
 });

@@ -174,7 +174,7 @@ class SyncFlowUiTest {
         assertTrue(hasVisibleText(root, "同步完成"))
         // Setup is done: the checklist card is gone; the section headers carry the status.
         assertFalse(hasVisibleText(root, activity.getString(R.string.setup_title)))
-        assertFalse(hasVisibleText(root, "歷史尚未完整核實"))
+        assertFalse(hasVisibleText(root, "還沒核對完"))
         assertFalse(hasVisibleText(root, activity.getString(R.string.action_retry)))
 
         // Every request is a Health Connect batch with the saved token.
@@ -227,7 +227,13 @@ class SyncFlowUiTest {
     // ---- A refused reconcile window, confirmed on screen ----
 
     @Test
-    fun aRefusedDeletionIsShownWithItsSourcesAndDeletedOnlyAfterTwoConfirmations() {
+    fun aRefusedDeletionIsShownWithItsSourcesAndDeletedOnlyAfterTwoConfirmations() = checkRefusedDeletion()
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night-xxhdpi")
+    fun deleteConfirmationsUseNightErrorColors() = checkRefusedDeletion()
+
+    private fun checkRefusedDeletion() {
         healthConnect((1..3).map { i -> steps("refusal-steps-$i", "2026-09-0${i + 5}T01:00:00Z", "2026-09-0${i + 5}T02:00:00Z", 1000L * i) })
         var confirmed = false
         server.responder = { request ->
@@ -260,7 +266,18 @@ class SyncFlowUiTest {
 
         // The sync itself succeeded; the refused window became a reminder with the server's counts and sources.
         assertTrue(Robo.settings().initialImportDone)
-        assertTrue(hasVisibleText(root, "歷史尚未完整核實：步數"))
+        assertTrue(hasVisibleText(root, "伺服器已保留 30 筆步數資料"))
+        Robo.button(root, "保留在伺服器並忽略提醒")
+        assertFalse(hasVisibleText(root, "來自：25 筆 $ORIGIN"))
+        // Deleting is not offered before the details are open.
+        assertFalse(hasVisibleText(root, "檢視並確認刪除"))
+        val details = Robo.button(root, "查看詳情或刪除")
+        assertEquals("已收合", androidx.core.view.ViewCompat.getStateDescription(details))
+        details.performClick()
+        assertEquals("已展開", androidx.core.view.ViewCompat.getStateDescription(details))
+        Robo.idle()
+        Robo.button(root, "重新核實")
+        assertTrue(hasVisibleText(root, "過去資料還沒核對完：步數"))
         assertTrue(hasVisibleText(root, "伺服器偵測到要刪除 30 筆（窗內共 33 筆）"))
         assertTrue(hasVisibleText(root, "來自：25 筆 $ORIGIN、5 筆其他 App"))
         val gap = ReconcileGaps.decode(Robo.settings().reconcileGapsText).single()
@@ -268,18 +285,20 @@ class SyncFlowUiTest {
         val sentBefore = server.requests.size
 
         // First dialog: what will be deleted, including the sources.
-        Robo.button(root, "我確認來源端已刪除，刪除這 30 筆").performClick()
+        Robo.button(root, "檢視並確認刪除 30 筆").performClick()
         Robo.idle()
         val first = ShadowDialog.getLatestDialog() as AlertDialog
         assertTrue(first.isShowing)
         val firstText = Robo.descendants(first.window!!.decorView).filterIsInstance<android.widget.TextView>().joinToString("\n") { it.text.toString() }
         assertTrue(firstText, firstText.contains("刪除伺服器上的 30 筆步數資料？"))
         assertTrue(firstText, firstText.contains("來自：25 筆 $ORIGIN、5 筆其他 App"))
+        assertFalse("only the last step is red", first.getButton(AlertDialog.BUTTON_POSITIVE).backgroundTintList?.defaultColor == activity.getColor(R.color.tone_error))
         first.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         Robo.idle()
         // Second dialog: cannot be undone. Nothing has been sent yet.
         val second = ShadowDialog.getLatestDialog() as AlertDialog
         assertTrue(second !== first && second.isShowing)
+        assertDeleteColors(second)
         assertEquals("刪除 30 筆", second.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
         assertEquals(sentBefore, server.requests.size)
         second.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
@@ -295,10 +314,16 @@ class SyncFlowUiTest {
         assertTrue(server.requests.size > sentBefore + 1)
         // The reminder is gone and the result is shown.
         assertEquals(emptyList<Any>(), ReconcileGaps.decode(Robo.settings().reconcileGapsText))
-        assertFalse(hasVisibleText(root, "歷史尚未完整核實"))
-        assertFalse(hasVisibleText(root, "我確認來源端已刪除"))
+        assertFalse(hasVisibleText(root, "還沒核對完"))
+        assertFalse(hasVisibleText(root, "檢視並確認刪除"))
         assertTrue(hasVisibleText(root, "已刪除 30 筆已確認的步數資料，其餘範圍核實完成"))
         assertNull(SyncRunner.state.value.error)
+    }
+
+    private fun assertDeleteColors(dialog: AlertDialog) {
+        val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        assertEquals(button.context.getColor(R.color.tone_error), button.backgroundTintList?.defaultColor)
+        assertEquals(button.context.getColor(R.color.card_background), button.currentTextColor)
     }
 
     // ---- Synthetic Health Connect records ----

@@ -132,7 +132,7 @@ class InfovoreApiHttpTest {
         server.responder = { FakeIngestServer.Response(401, """{"error":"Unauthorized"}""") }
         val error = assertThrows(InfovoreApi.HttpStatusException::class.java) { api().getJson("/api/ingest/health-connect/status", TOKEN) }
         assertEquals(1, server.requests.size)
-        assertTrue(ErrorText.describe(error).contains("token"))
+        assertTrue(ErrorText.describe(error).contains("存取金鑰"))
     }
 
     /** The server's real 409 refusal from the shared contract fixture, parsed by the app. */

@@ -20,6 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import tw.skyhong.infovore.health.GapRefusal
 import tw.skyhong.infovore.health.MainActivity
 import tw.skyhong.infovore.health.R
 import tw.skyhong.infovore.health.ReconcileGap
@@ -79,6 +80,35 @@ class MainActivityUiTest {
         // Nothing saved: no sync can start yet.
         assertFalse(Robo.button(root, activity.getString(R.string.action_sync_all)).isEnabled)
         assertTrue(health.contentDescription.toString().startsWith(activity.getString(R.string.section_health)))
+    }
+
+    @Test
+    fun firstSaveClosesTheFormAndShowsTheNextPermissionStep() {
+        val activity = launch().get()
+        activity.findViewById<EditText>(R.id.endpoint_input).setText("https://example.com")
+        activity.findViewById<EditText>(R.id.token_input).setText(Robo.HEALTH_TOKEN)
+        Robo.button(activity.root, activity.getString(R.string.action_save_connection)).performClick()
+        Robo.idle()
+        val header = sectionHeader(activity, activity.getString(R.string.section_connection))
+        assertEquals(activity.getString(R.string.state_collapsed), ViewCompat.getStateDescription(header))
+        assertTrue(Robo.button(activity.root, "授權 Health Connect").isEnabled)
+        assertEquals("https://example.com", Robo.settings().endpoint)
+    }
+
+    @Test
+    fun recentTokenFailureShowsTheCauseAndOpensConnectionSettings() {
+        val settings = Robo.settings()
+        Robo.saveConnection(settings)
+        Robo.grantHealthConnect()
+        settings.lastSuccessfulSyncMs = System.currentTimeMillis() - 3_600_000
+        settings.lastStatus = "${java.time.Instant.now()}：同步失敗：伺服器拒絕了 token（HTTP 401）"
+        settings.lastSyncFailed = true
+        val activity = launch().get()
+        assertTrue(hasVisibleText(activity.root, "伺服器拒絕了 token"))
+        Robo.button(activity.root, activity.getString(R.string.action_open_connection)).performClick()
+        Robo.idle()
+        val header = sectionHeader(activity, activity.getString(R.string.section_connection))
+        assertEquals(activity.getString(R.string.state_expanded), ViewCompat.getStateDescription(header))
     }
 
     @Test
@@ -226,6 +256,20 @@ class MainActivityUiTest {
         assertTrue(hasVisibleText(activity.root, "步數"))
         val health = sectionHeader(activity, activity.getString(R.string.section_health))
         assertTrue(health.contentDescription.toString().contains(activity.getString(R.string.health_summary_unverified)))
+    }
+
+    @Test
+    fun tooManyRecordsToDeleteOfferOnlyTheDetails() {
+        Robo.saveConnection()
+        Robo.grantHealthConnect()
+        val now = System.currentTimeMillis()
+        val (start, end) = now - 7 * 86_400_000L to now - 86_400_000L
+        val refusal = GapRefusal(start, end, 2_001, 3_000, 999, confirmToken = "a".repeat(64), idsDigest = "b".repeat(64))
+        Robo.settings().reconcileGapsText = ReconcileGaps.encode(listOf(ReconcileGap("steps", start, end, "refused", end, refusal)))
+        val activity = launch().get()
+        Robo.button(activity.root, "查看詳情").performClick()
+        Robo.idle()
+        assertFalse(hasVisibleText(activity.root, "檢視並確認刪除"))
     }
 
     @Test

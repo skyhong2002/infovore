@@ -99,7 +99,15 @@ class ConnectionController(
             }
         }
         section.add(kit.primaryButton(host.string(R.string.action_save_connection)).apply {
-            setOnClickListener { save(showSuccess = true) }
+            setOnClickListener {
+                val firstSetup = !savedReady() && !settings.initialImportDone
+                if (save(showSuccess = true) == SaveResult.SAVED && firstSetup) {
+                    androidx.core.view.WindowCompat.getInsetsController(host.activity.window, this)
+                        .hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+                    section.setExpanded(false)
+                    host.scroll.smoothScrollTo(0, 0)
+                }
+            }
         }, 16)
         saveState = kit.liveText(Style.CAPTION).apply { setPadding(0, kit.dp(8), 0, 0) }
         section.add(saveState)

@@ -32,12 +32,13 @@ test('Dayflow joins platform highlights, time rows and recent activity without a
     assert.equal(page('#dayflow, .home-dayflow-panel').length, 0);
     const tile = page('.home-platform-tile[href="/platforms/dayflow"]');
     assert.match(tile.text(), /Distinctive lately: <Garmin>/);
-    assert.doesNotMatch(tile.text(), /Computer activity/);
+    // The headline stays the weekly total; the newest day is named below it.
+    assert.doesNotMatch(tile.find('.home-platform-title, .home-platform-meta').text(), /Computer activity/);
+    assert.match(tile.find('.home-recent-item').text(), /Sep 5\s+Computer activity\s+1h active · 30m idle/);
     assert.equal(page('garmin').length, 0);
     assert.match(page('[data-source="dayflow"]').text(), /Dayflow · active.*1h/);
-    assert.equal(page('#recent a').first().attr('href'), '/now');
-    assert.equal(page('#recent .home-recent-title').attr('href'), '/platforms/dayflow');
-    assert.match(page('#recent .home-keywords').text(), /<Garmin>/);
+    assert.equal(page('#recent a').first().attr('href'), '/now#recent');
+    assert.equal(page('#recent .home-recent-title').closest('a').attr('href'), '/platforms/dayflow');
     assert.equal(page('[data-hour]').length, 0, 'daily summaries must not invent hourly events');
     assert.equal(page('.home-metric-value').first().text(), '—', 'the recorded share comes from coverage, not from summing platforms');
   } finally { repository.close(); }

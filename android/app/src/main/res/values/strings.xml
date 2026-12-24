@@ -5,8 +5,12 @@
     <string name="header_version">版本 %1$s</string>
     <string name="setup_title">開始使用</string>
     <string name="setup_next_connection">填寫連線設定</string>
-    <string name="setup_next_permissions">授權 Health Connect</string>
-    <string name="footer_privacy">token 加密存在本機，不會備份。\n健康資料與位置只會傳到你的伺服器，不會公開。</string>
+    <string name="setup_show_health">查看健康資料同步</string>
+    <string name="footer_privacy">資料只傳到你的伺服器，存取金鑰加密存在本機。</string>
+    <string name="privacy_public_label">會公開</string>
+    <string name="privacy_public">每日步數、距離、熱量、睡眠時段、運動、心率範圍、體重、體脂，以及延後數日的城市、探索範圍、移動距離與交通方式</string>
+    <string name="privacy_private_label">不會公開</string>
+    <string name="privacy_private">原始心率、精確座標、停留地點與移動路線</string>
 
     <!-- Collapsible sections -->
     <string name="section_connection">連線設定</string>
@@ -18,9 +22,9 @@
 
     <!-- Connection settings -->
     <string name="label_endpoint">伺服器網址</string>
-    <string name="help_endpoint">請用 https:// 開頭；只有 Tailscale 私網可用 http://</string>
-    <string name="label_health_token">存取 token</string>
-    <string name="help_health_token">與伺服器的 HEALTH_CONNECT_TOKEN 相同</string>
+    <string name="help_endpoint">請用 https:// 開頭，指定的 Tailscale 位址除外</string>
+    <string name="label_health_token">存取金鑰</string>
+    <string name="help_health_token">HEALTH_CONNECT_TOKEN，至少 32 字元</string>
     <string name="label_history_days">首次同步天數</string>
     <string name="help_history_days">1–%2$d 天，預設 %1$d 天；睡眠同步也讀取這段期間</string>
     <string name="action_save_connection">儲存連線設定</string>
@@ -48,11 +52,14 @@
     <string name="sync_failed_confirm_delete">確認刪除未完成（未刪除的資料會保留，提醒也會保留）：%1$s</string>
     <string name="reconcile_busy">同步進行中，請稍後再試</string>
     <string name="reconcile_restore">重新顯示已忽略的提醒</string>
+    <string name="reconcile_show_details">查看詳情或刪除</string>
+    <string name="reconcile_show_details_only">查看詳情</string>
+    <string name="reconcile_hide_details">收合核實詳情</string>
     <string name="action_reverify">重新核實</string>
-    <string name="health_summary_unverified">歷史尚未完整核實</string>
+    <string name="health_summary_unverified">部分過去資料還沒核對完</string>
     <string name="label_notify_switch">同步失敗時通知我</string>
     <string name="notify_paused_state">已開啟，但未允許背景讀取</string>
-    <string name="notify_on_needs_background">允許後才會有失敗通知。</string>
+    <string name="notify_on_needs_background">允許背景讀取後，才能在同步失敗時收到通知。</string>
     <string name="notify_off">背景同步連續失敗 %1$d 次時通知你（通知不含健康數值）。</string>
     <string name="notify_on">背景同步連續失敗 %1$d 次就通知；同步成功後自動清除。</string>
     <string name="notify_denied">未取得通知權限。請到系統設定 → 應用程式 → Infovore → 通知 允許後再開啟。</string>
@@ -63,10 +70,10 @@
     <string name="notification_channel_sync">同步問題</string>
     <string name="notification_channel_sync_description">背景健康資料同步連續失敗時提醒</string>
     <string name="sync_blocked_invalid_inputs">連線設定有未修正的錯誤，請先修正後再同步</string>
-    <string name="sync_blocked_no_connection">請先在「連線設定」儲存網址與 token</string>
+    <string name="sync_blocked_no_connection">請先在「連線設定」儲存網址與存取金鑰</string>
     <string name="action_retry">重試</string>
     <string name="health_last_heading">最近結果</string>
-    <string name="health_summary_last">上次同步 %1$s</string>
+    <string name="health_summary_last">同步成功 · %1$s</string>
     <string name="health_summary_failed">同步失敗 · %1$s</string>
     <string name="health_background_note">背景約每 6 小時同步一次。</string>
 
@@ -85,11 +92,11 @@
     <string name="location_accuracy_switch">高精確度 GPS（較耗電）</string>
     <string name="location_accuracy_note">關閉時改用 Wi-Fi、基\u2060地\u2060台定位，誤差約 20–100 公尺。</string>
     <string name="location_background_action">允許背景位置</string>
-    <string name="location_status_off">未開啟。開啟後通知列會顯示「正在記錄位置」，隨時可以關閉。</string>
-    <string name="location_status_denied">需要「精確位置」權限才能記錄軌跡。若沒有出現權限視窗，請到系統設定 → 應用程式 → Infovore → 權限 開啟位置。</string>
-    <string name="location_status_on">記錄中。每分鐘記一筆，靜止不重複；約每 15 分鐘上傳。</string>
+    <string name="location_status_off">未開啟。開啟後會要求精確位置權限，並在通知列顯示記錄狀態。</string>
+    <string name="location_status_denied">尚未開始記錄。請在「權限」中允許使用精確位置，再開啟記錄。</string>
+    <string name="location_status_on">每分鐘記一筆，靜止時不重複記錄。約每 15 分鐘上傳。</string>
     <string name="location_status_paused">記錄已暫停；打開 Infovore 即可繼續。</string>
-    <string name="location_status_no_permission">位置權限已被關閉，記錄已暫停。請關閉再開啟上方開關以重新授權。</string>
+    <string name="location_status_no_permission">記錄已暫停。請重新允許「精確位置」，回到這裡就會繼續記錄。</string>
     <string name="location_last_heading">最近紀錄</string>
     <string name="location_no_fix">尚無定位</string>
     <string name="location_fix_value">%2$s\n%1$s%3$s</string>
@@ -135,13 +142,12 @@
     <string name="action_open_connection">開啟連線設定</string>
     <string name="connection_summary_invalid">%1$d 個欄位需要修正</string>
     <string name="health_summary_needs_connection">完成連線設定後即可授權</string>
-    <string name="location_summary_no_restart">記錄中 · 需要背景位置</string>
+    <string name="location_summary_no_restart">重開機後需手動恢復</string>
     <string name="health_manage_permissions">管理權限</string>
     <string name="health_granted">Health Connect 已授權</string>
-    <string name="location_background_note">未允許背景位置：重新開機後會停止。</string>
+    <string name="location_background_note">選「一律允許」，重開機或更新後就能自動恢復記錄。</string>
     <string name="update_notes_heading">更新內容</string>
     <string name="button_disabled_reason">%1$s（無法使用：%2$s）</string>
-    <string name="location_status_on_short">每分鐘記一筆，靜止不重複；約每 15 分鐘上傳。</string>
     <string name="location_import_path">設定 › 位置 › 時間軸 › 匯出</string>
     <string name="location_queue_empty">0 個定位點</string>
     <string name="location_import_needs_connection">完成「連線設定」後才能匯入</string>
@@ -151,5 +157,23 @@
     <string name="location_label_queue">等待上傳</string>
     <string name="location_label_upload">上次上傳</string>
     <string name="location_upload_value">%1$s\n%2$s</string>
+    <string name="location_summary_paused">已暫停 · 暫停前最後定位 %1$s</string>
+    <string name="location_summary_upload_failed">上次上傳失敗</string>
     <string name="location_summary_recording">記錄中 · 最後定位 %1$s</string>
+    <string name="sync_automatic">背景同步已開啟 · 約每 6 小時一次</string>
+    <string name="sync_manual">需手動同步新資料</string>
+    <string name="location_permission_settings">開啟應用程式權限設定</string>
+    <string name="footer_privacy_link">查看公開頁面</string>
+    <string name="location_status_phone_off">手機的定位功能已關閉，收不到新位置。開啟後就會繼續記錄。</string>
+    <string name="location_summary_phone_off">手機定位已關閉</string>
+    <string name="location_summary_import_failed">時間軸匯入失敗</string>
+    <string name="location_open_settings">開啟手機定位設定</string>
+    <string name="update_retry">重試下載</string>
+    <string name="location_resume">繼續記錄位置</string>
+    <string name="location_summary_off">未開啟 · 可開始記錄或匯入時間軸</string>
+    <string name="location_import_active">未開啟 · 正在匯入時間軸</string>
+    <string name="location_import_running">離開畫面仍會繼續匯入。取消後會保留已上傳的資料。</string>
+    <string name="location_import_progress">時間軸匯入進度</string>
+    <string name="location_import_again">重新選擇時間軸檔案</string>
+    <string name="update_recheck">重新檢查更新</string>
 </resources>

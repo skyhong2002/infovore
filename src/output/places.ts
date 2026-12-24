@@ -3,6 +3,7 @@ import { BAND_COLORS, BAND_DAYS, RECENT_MAX_ZOOM, type RecentBand } from '../loc
 import { EXPLORED_COLOR } from '../fog/tiles.js';
 import { dateFormat } from '../data/time.js';
 import { html } from './pages.js';
+import { dayRow, foldedDays } from './days.js';
 import { flagOf } from '../location/regions.js';
 import { countryMapBounds, placesMapVersion, type MapBounds } from './places-map.js';
 
@@ -22,12 +23,12 @@ const STYLE = `<style>
 .places-atlas canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 .places-atlas canvas.dragging{cursor:grabbing}
 .atlas-zoom{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}
-.atlas-zoom button{width:36px;height:36px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);color:var(--text);font-size:18px;cursor:pointer}
-.atlas-credit{position:absolute;left:10px;bottom:8px;color:var(--quiet);font-size:11px;pointer-events:none}
+.atlas-zoom button{width:44px;height:44px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);color:var(--text);font-size:18px;cursor:pointer}
+.atlas-credit{position:absolute;left:10px;bottom:8px;color:var(--quiet);font-size:12.5px;pointer-events:none}
 .atlas-noscript{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted)}
 .atlas-views{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .atlas-legend{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
-.atlas-legend button{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);padding:5px 11px;font:inherit;font-size:12px;cursor:pointer}
+.atlas-legend button{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);padding:5px 14px;font:inherit;font-size:14px;min-height:40px;cursor:pointer}
 .atlas-legend button i{width:10px;height:10px;border-radius:50%;box-shadow:0 0 8px currentColor}
 .atlas-legend button[aria-pressed=false]{opacity:.45}
 .atlas-legend button[aria-pressed=false] i{box-shadow:none;filter:grayscale(1)}
@@ -37,17 +38,17 @@ const STYLE = `<style>
 .recent-year .places-dot{background:rgb(${BAND_COLORS.year.join(',')})}
 .places-regions article.recent-week{border-color:rgba(${BAND_COLORS.week.join(',')},.55);box-shadow:0 0 0 1px rgba(${BAND_COLORS.week.join(',')},.25),0 0 18px -6px rgba(${BAND_COLORS.week.join(',')},.6)}
 .places-regions article.recent-month{border-color:rgba(${BAND_COLORS.month.join(',')},.45)}
-.atlas-views button{display:inline-flex;align-items:baseline;gap:6px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.atlas-views button{display:inline-flex;align-items:baseline;gap:6px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);padding:6px 14px;font:inherit;font-size:14px;min-height:40px;align-items:center;cursor:pointer}
 .atlas-views button span{color:var(--muted);font-size:12px}
 .atlas-views button[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}
 .places-regions{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
 .places-regions article{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 12px}
-.places-regions strong{display:block;font-size:14px}
+.places-regions strong{display:block;font-size:15.5px}
 .places-regions strong>.places-local{display:inline;color:var(--muted);font-weight:400;font-size:13px}
-.places-regions article>span{color:var(--muted);font-size:12px}
+.places-regions article>span{color:var(--muted);font-size:14px}
 .places-country{margin-bottom:16px}
-.places-country h3{align-items:baseline;display:flex;flex-wrap:wrap;font-size:15px;gap:8px;margin:0 0 8px}
-.places-country h3 span{color:var(--muted);font-size:12px;font-weight:400}
+.places-country h3{align-items:baseline;display:flex;flex-wrap:wrap;font-size:17px;gap:8px;margin:0 0 8px}
+.places-country h3 span{color:var(--muted);font-size:14px;font-weight:400}
 </style>`;
 
 // One interactive map (src/output/places-map.ts); without script, a note.
@@ -110,19 +111,18 @@ function regionCard(region: PlacesRegion, asOfDay: string): string {
 export function placesDetails(extra: PlacesExtra, landVersion = placesMapVersion): string {
   const asOf = longDay.format(new Date(+new Date(extra.asOf) - 1 + 8 * 3_600_000));
   const asOfDay = new Date(+new Date(extra.asOf) - 1 + 8 * 3_600_000).toISOString().slice(0, 10);
-  const growth = extra.explored.last30DaysKm2 === null ? '' : ` · +${extra.explored.last30DaysKm2.toLocaleString('en')} km² in 30 days`;
-  const explored = `<section><div class="platform-section-heading"><h2>Explored</h2><span>Fog of World · as of ${html(asOf)}${html(growth)}</span></div>
+  const growth = extra.explored.last30DaysKm2 === null ? '' : ` · ${extra.explored.last30DaysKm2 < 0 ? '−' : '+'}${Math.abs(extra.explored.last30DaysKm2).toLocaleString('en')} km² in 30 days`;
+  const explored = `<section><div class="platform-section-heading"><h2>Explored</h2>${extra.maps.length ? `<span>Fog of World · as of ${html(asOf)}${html(growth)}</span>` : ''}</div>
     ${extra.maps.length
       ? atlas(extra, landVersion)
-      : '<div class="empty">The map appears once the fog is a few days old (it is shown with the same delay as everything here).</div>'}</section>`;
+      : '<div class="empty-state"><strong>No map yet</strong><p>It appears once the explored ground is a few days old. Everything here is shown with that delay.</p></div>'}</section>`;
   const peak = Math.max(1, ...extra.travel.days.map((day) => day.km));
   const travel = `<section><div class="platform-section-heading"><h2>Distance per day</h2><span>Last 30 days · ${kmText(extra.travel.last30Km)}</span></div>
-    <div class="health-days">${[...extra.travel.days].reverse().filter((day) => day.km > 0).map((day) =>
-      `<article class="health-day"><time datetime="${day.day}">${html(show(day.day))}</time><div class="health-step-track"><span style="width:${Math.max(2, day.km / peak * 100)}%"></span></div><strong>${kmText(day.km)}</strong><p>travelled</p></article>`).join('')
-      || '<div class="empty">No movement recorded in these 30 days.</div>'}</div></section>`;
+    ${foldedDays([...extra.travel.days].reverse().filter((day) => day.km > 0).map((day) =>
+      dayRow(day.day, `<span style="width:${Math.max(1, day.km / peak * 100)}%"></span>`, kmText(day.km)))) || ''}${extra.travel.days.some((day) => day.km > 0) ? '' : '<p class="muted">No movement recorded in these 30 days.</p>'}</section>`;
   const modes = extra.travel.modes.length
-    ? `<section><div class="platform-section-heading"><h2>How</h2><span>Trips as Google Maps Timeline classified them · all time</span></div>
-      <div class="platform-tags">${extra.travel.modes.map((mode) => `<span>${html(mode.label)} · ${kmText(mode.km)} · ${mode.trips} ${mode.trips === 1 ? 'trip' : 'trips'}</span>`).join('')}</div></section>`
+    ? `<section><div class="platform-section-heading"><h2>Ways of getting around</h2><span>As Google Maps Timeline classified them, all time</span></div>
+      <div class="platform-tags">${extra.travel.modes.map((mode) => `<span>${html(mode.label)} <b>${kmText(mode.km)}</b> ${mode.trips} ${mode.trips === 1 ? 'trip' : 'trips'}</span>`).join('')}</div></section>`
     : '';
   const total = extra.regions.length;
   const regions = `<section><div class="platform-section-heading"><h2>Regions</h2><span>${total} in ${extra.countries.length} ${extra.countries.length === 1 ? 'country' : 'countries'}</span></div>
@@ -130,7 +130,7 @@ export function placesDetails(extra: PlacesExtra, landVersion = placesMapVersion
       const list = extra.regions.filter((region) => region.country === country.country);
       return `<div class="places-country"><h3>${flagOf(country.code)} ${html(country.country)}<span>${list.length} ${list.length === 1 ? 'region' : 'regions'}${country.days ? ` · ${country.days} ${country.days === 1 ? 'day' : 'days'} recorded` : ''}</span></h3>
         <div class="places-regions">${list.map((region) => regionCard(region, asOfDay)).join('')}</div></div>`;
-    }).join('') || '<div class="empty">No regions yet.</div>'}
+    }).join('') || '<p class="muted">No regions yet.</p>'}
     </section>`;
   return STYLE + explored + regions + travel + modes;
 }

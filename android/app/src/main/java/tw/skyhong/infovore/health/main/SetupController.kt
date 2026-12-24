@@ -39,10 +39,14 @@ class SetupController(
 
     fun build(): View {
         val card = kit.card().apply { setPadding(kit.dp(20), kit.dp(16), kit.dp(20), kit.dp(16)) }
-        card.addView(kit.heading(Style.SECTION, host.string(R.string.setup_title)))
-        summary = kit.liveText(Style.CAPTION)
-        card.addView(summary, ViewKit.matchWrap(kit.dp(2)))
-        rows = SetupStep.entries.map { _ -> stepRow().also { card.addView(it.root, ViewKit.matchWrap(kit.dp(14))) } }
+        summary = kit.liveText(Style.CAPTION).apply { setTextColor(kit.color(R.color.brand_primary)) }
+        val heading = kit.heading(Style.SECTION, host.string(R.string.setup_title))
+        val stacked = host.activity.resources.configuration.fontScale > 1.3f
+        val header = if (stacked) kit.column() else kit.row()
+        header.addView(heading, if (stacked) ViewKit.matchWrap() else LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(summary)
+        card.addView(header)
+        rows = SetupStep.entries.map { _ -> stepRow().also { card.addView(it.root, ViewKit.matchWrap(kit.dp(10))) } }
         nextButton = kit.primaryButton("").apply { setOnClickListener { goToNextStep() } }
         card.addView(nextButton, ViewKit.matchWrap(kit.dp(16)))
         this.card = card
@@ -65,7 +69,8 @@ class SetupController(
         }
         val root = LinearLayout(host.activity).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(marker, LinearLayout.LayoutParams(kit.dp(24), kit.dp(24)).apply { marginEnd = kit.dp(14) })
+            val diameter = maxOf(kit.dp(24), marker.lineHeight + kit.dp(4))
+            addView(marker, LinearLayout.LayoutParams(diameter, diameter).apply { marginEnd = kit.dp(12) })
             addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             // One TalkBack stop per step (its full description), not a keyboard-focusable control.
             androidx.core.view.ViewCompat.setScreenReaderFocusable(this, true)
@@ -83,26 +88,32 @@ class SetupController(
             partialImport = host.settings.initialImportPartial,
         )
         val next = SetupProgress.nextStep(steps)
-        complete = next == null
+        // Once set up, a revoked permission belongs in the health card with its fix.
+        complete = next == null || (host.settings.initialImportDone && connection.savedReady())
         card.visibility = if (complete) View.GONE else View.VISIBLE
         // The section that holds the step to do now gets the accent dot.
         connection.section.currentStep = next == SetupStep.CONNECTION
-        health.section.currentStep = next == SetupStep.PERMISSIONS || next == SetupStep.FIRST_SYNC
+        health.section.currentStep = !complete && (next == SetupStep.PERMISSIONS || next == SetupStep.FIRST_SYNC)
         if (complete) return
         summary.text = SetupProgress.summary(steps)
         steps.forEachIndexed { index, step ->
             val row = rows[index]
             row.title.text = step.step.title
             row.caption.text = step.text
+            row.caption.visibility = if (step.state == StepState.CURRENT) View.VISIBLE else View.GONE
             row.root.contentDescription = step.accessibilityText
             styleMarker(row.marker, step.state, step.number)
-            row.title.setTextColor(kit.color(if (step.state == StepState.PENDING) R.color.text_secondary else R.color.text_primary))
+            row.title.setTextColor(kit.color(when (step.state) {
+                StepState.PENDING -> R.color.text_secondary
+                StepState.CURRENT -> R.color.brand_primary
+                StepState.DONE -> R.color.text_primary
+            }))
         }
         // The connection form is the card right below: no button needed to reach it.
-        nextButton.visibility = if (next == SetupStep.CONNECTION) View.GONE else View.VISIBLE
+        nextButton.visibility = if (next == SetupStep.CONNECTION || host.model.sync.value.busy) View.GONE else View.VISIBLE
         nextButton.text = when (next) {
             SetupStep.CONNECTION -> host.string(R.string.setup_next_connection)
-            SetupStep.PERMISSIONS -> health.ui?.actionLabel ?: host.string(R.string.setup_next_permissions)
+            SetupStep.PERMISSIONS -> health.ui?.actionLabel ?: host.string(R.string.setup_show_health)
             SetupStep.FIRST_SYNC -> host.string(R.string.action_sync_all)
             null -> ""
         }

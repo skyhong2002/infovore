@@ -42,8 +42,8 @@ test('public entries use thousands separators and the share bar legend covers ev
   assert.match($('.home-metric').text(), /48,845/);
   assert.equal($('.share-track a').length, 0);
   assert.equal($('.share-track').attr('aria-hidden'), 'true');
-  assert.deepEqual($('.share-legend a').map((_, a) => $(a).attr('href')).get(), ['/platforms/kitsu', '/platforms/simkl', '/platforms/urtube']);
-  assert.match($('.share-legend').text(), /<1%/);
+  assert.deepEqual($('.home-time-row').map((_, a) => $(a).attr('href')).get(), ['/platforms/kitsu', '/platforms/simkl', '/platforms/urtube']);
+  assert.match($('.home-time-list').text(), /<1%/);
   assert.match($('.home-metric').text(), /overlaps counted once/);
 });
 
@@ -59,7 +59,7 @@ test('platform tiles show their own sync state, separate from the newest sync', 
   ] }));
   assert.match($('a[href="/platforms/kitsu"] .home-platform-sync').text(), /^Synced /);
   assert.match($('a[href="/platforms/simkl"] .home-platform-sync').text(), /Sync delayed · last good data/);
-  assert.match($('.home-status-sub').text(), /1 platform is showing older data/);
+  assert.match($('.home-status-sub').text(), /Some numbers are not up to date\. Simkl is from Jan 1\./);
 });
 
 test('past upcoming events read as date passed without claiming attendance', () => {
@@ -105,8 +105,8 @@ test('device-pushed sources explain where their errors are reported', () => {
   const page = load(statusPage({ ownerName: 'Sample', maxSourceAgeHours: 36, intervalMinutes: 60, nextScheduledAt: null, running: [], now: new Date('2026-11-12T08:00:00Z'),
     sources: [{ source: 'health', lastFetched: '2026-11-12T07:00:00Z', error: null, json: '/api/health.json' },
       { source: 'dayflow', lastFetched: '2026-11-08T07:00:00Z', error: null, json: '/api/dayflow.json' }] }));
-  assert.match(page('tbody tr').first().text(), /pushed from a device/);
-  assert.match(page('tbody tr').last().text(), /Delayed[\s\S]*check that the device app is running/);
+  assert.match(page('tbody tr').last().text(), /Pushed from a device/);
+  assert.match(page('tbody tr').first().text(), /Delayed[\s\S]*check that the device app is running/);
   assert.doesNotMatch(page('.feed-note').text(), /Phone screen activity/);
 });
 
@@ -116,7 +116,7 @@ test('responses carry baseline security headers and search states its coverage',
   assert.equal(response.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
   assert.equal(response.headers.get('x-frame-options'), 'SAMEORIGIN');
   const $ = load(await response.text());
-  assert.match($('.page-intro-aside').text(), /searchable entries[\s\S]*YouTube watches, health, Dayflow and AI agent records/);
+  assert.match($('main').text(), /YouTube watches, health, Dayflow and AI agent records are not searchable here[\s\S]*searchable entries/);
 });
 
 test('the Time page scope text names what the table includes and excludes', async () => {
@@ -233,14 +233,16 @@ test('search cards mark their dates up as <time> in GMT+8', () => {
   const $ = load(searchPage('Sample', { query: 'synthetic', source: '', kind: '' },
     { data: [activity('a', '2026-11-12T15:30:00.000Z', 'exact'), activity('b', '2026-11-10T00:00:00.000Z', 'day')], total: 2, limit: 48, offset: 0 },
     { kitsu: 2 }, []));
-  const times = $('.entry-meta time');
+  const times = $('.log-when time');
   assert.equal(times.length, 2);
   assert.equal(times.eq(0).attr('datetime'), '2026-11-12T15:30:00.000Z');
   // 15:30 UTC is 23:30 in Taipei.
-  assert.equal(times.eq(0).text(), 'Nov 12, 2026 · 23:30 GMT+8');
-  assert.equal(times.eq(1).text(), 'Nov 10, 2026 GMT+8');
-  // The tooltip keeps plain text.
-  assert.doesNotMatch($('.entry-meta').first().attr('title') ?? '', /</);
+  assert.equal(times.eq(0).text(), '23:30');
+  assert.equal(times.eq(1).attr('datetime'), '2026-11-10');
+  // The day is the heading each row sits under, and the page names the time zone.
+  assert.match(times.eq(0).closest('.log-day').find('h3').text(), /Nov 12/);
+  assert.match(times.eq(1).closest('.log-day').find('h3').text(), /Nov 10/);
+  assert.match($('.search-summary').text(), /GMT\+8/);
 });
 
 test('API scroll regions keep a tab stop only while they actually overflow', async () => {
@@ -295,13 +297,12 @@ test('a search card clamps its description, never its date', async () => {
   };
   const $ = load(searchPage('Sample', { query: 'synthetic', source: '', kind: '' }, { data: [activity], total: 1, limit: 48, offset: 0 }, { kitsu: 1 }, []));
   const meta = $('.entry-meta');
-  assert.ok(meta.hasClass('entry-meta-split'));
   assert.match(meta.find('.entry-meta-main').text(), /^Kitsu/);
-  assert.equal(meta.find('.entry-date time').text(), 'Nov 12, 2026 · 23:30 GMT+8');
+  assert.equal($('.log-row > .log-when time').text(), '23:30');
   assert.equal(meta.find('.entry-meta-main time').length, 0);
   const css = await (await app.request('/styles.css')).text();
-  assert.match(css, /\.entry-meta\.entry-meta-split\{display:block\}\.entry-meta-main\{display:-webkit-box;-webkit-line-clamp:2/);
-  assert.match(css, /\.entry-date\{display:block\}/);
+  assert.match(css, /\.entry-meta-main\{display:-webkit-box;-webkit-line-clamp:2/);
+  assert.match(css, /\.log-when\{[^}]*white-space:nowrap/);
 });
 
 test('while searching, platform filters count the matches, not the whole platform', async () => {
@@ -329,7 +330,7 @@ test('while searching, platform filters count the matches, not the whole platfor
 
   const searched = await page('/search?q=zephyrine');
   assert.deepEqual(chipsOf(searched).slice(0, 2), ['Kitsu, 2 matching entries', 'Simkl, 1 matching entry']);
-  assert.match(searched('.page-intro-aside').text(), /^3 matching entries of/);
+  assert.match(searched('.search-summary').text(), /^3 matching entries of/);
   // Choosing a platform keeps the other platforms' counts (they say what switching would show).
   const onKitsu = await page('/search?q=zephyrine&source=kitsu');
   assert.deepEqual(chipsOf(onKitsu).slice(0, 2), ['Kitsu, 2 matching entries', 'Simkl, 1 matching entry']);

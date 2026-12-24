@@ -89,7 +89,7 @@ test('Health Connect ingestion is authenticated, bounded, private, and idempoten
     assert.notEqual(await variant.text(), before, `${name} refreshes after sync`);
   }
   const gallery = load(await (await app.request('/cards')).text());
-  assert.equal(gallery('.card-gallery-section').filter((_, section) => gallery(section).find('h2').text() === 'Health Connect').find('img').length, 5);
+  assert.equal(gallery('.content-section').filter((_, section) => gallery(section).find('h2').text() === 'Health Connect').find('img').length, 5);
   for (const [name] of beforeVariants) {
     assert.equal(gallery(`img[src^="/card/${name}.webp?v="]`).length, 1);
     const raster = await app.request(`/card/${name}.webp?scale=1`);
@@ -122,25 +122,28 @@ test('Health Connect ingestion is authenticated, bounded, private, and idempoten
   assert.notEqual(await healthCard.text(), beforeSleepCard, 'card refreshes after ingestion without waiting for the hourly job');
   assert.match(healthHtml, /id="sleep"/);
   assert.match(healthHtml, /class="health-platform"/);
-  assert.match(healthHtml, /src="\/logos\/healthconnect\.png" alt="Health Connect logo"/);
+  // The mark is decoration beside the name, which is the heading.
+  assert.equal(load(healthHtml)(".platform-hero img[src=\"/logos/healthconnect.png\"]").attr("alt"), "");
+  assert.equal(load(healthHtml)("h1").text(), "Health Connect");
   const healthLogo = await app.request('/logos/healthconnect.png');
   assert.equal(healthLogo.status, 200);
   assert.equal(healthLogo.headers.get('content-type'), 'image/png');
   assert.deepEqual([...new Uint8Array(await healthLogo.arrayBuffer()).slice(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
-  assert.ok(healthHtml.indexOf('id="sleep"') < healthHtml.indexOf('<h2>Exercise time</h2>'));
+  assert.equal(load(healthHtml)('.platform-main > section').first().attr('id'), 'sleep', 'sleep leads the content');
+  assert.match(load(healthHtml)('.time-strip').text(), /Exercise time/);
   const healthCardWebp = await app.request('/card/health.webp?scale=1');
   assert.equal(healthCardWebp.status, 200);
   assert.equal(healthCardWebp.headers.get('content-type'), 'image/webp');
   const homeHtml = await (await app.request('/')).text();
   assert.match(homeHtml, /Health/);
   const homePage = load(homeHtml);
-  const recentRows = homePage('#recent .home-recent-item');
-  const sources = recentRows.find('.home-recent-source').map((_, el) => homePage(el).text()).get();
+  const recentRows = homePage('#recent .home-platform-tile');
+  const sources = recentRows.map((_, el) => homePage(el).attr('href')).get();
   assert.equal(sources.length, new Set(sources).size, 'homepage shows each source only once');
-  const healthRow = recentRows.filter((_, el) => homePage(el).find('.home-recent-source').text() === 'Health');
+  const healthRow = recentRows.filter((_, el) => homePage(el).attr('href') === '/platforms/health');
   assert.equal(healthRow.length, 1);
-  assert.match(healthRow.text(), /30 min exercise/);
-  assert.doesNotMatch(healthRow.text(), /4,321 steps|Sleep · 睡眠/);
+  assert.match(healthRow.find('.home-recent-item').text(), /30 min/);
+  assert.doesNotMatch(healthRow.text(), /4,321 steps/);
   assert.doesNotMatch(homeHtml, /id="health"|home-health-head/);
   assert.match(homeHtml, /href="\/platforms\/health"/);
   assert.equal(homePage('.home-coverage-day').length, 7);
@@ -156,9 +159,9 @@ test('Health Connect ingestion is authenticated, bounded, private, and idempoten
   const nowPage = load(nowHtml);
   const recentHealth = nowPage('.content-section').filter((_, section) => nowPage(section).find('h2').text() === 'Just happened');
   assert.equal(recentHealth.find('.health-activity').length, 3);
-  assert.match(recentHealth.text(), /Sleep · 睡眠/);
+  assert.match(recentHealth.text(), /Sleep/);
   assert.match(recentHealth.text(), /00:00–08:00/);
-  assert.match(recentHealth.text(), /30 min exercise/);
+  assert.match(recentHealth.text(), /30 min/);
   assert.match(recentHealth.text(), /4,321 steps/);
   assert.equal(nowPage('.content-section').first().find('.health-activity').length, 0);
   assert.equal(recentHealth.find('a[href="/platforms/health#sleep"]').length, 1);
@@ -236,7 +239,8 @@ test('event ingestion requires auth and never exposes private events', async () 
   const search = await app.request('/search?q=Concert&offset=Infinity');
   assert.equal(search.status, 200);
   const searchHtml = await search.text();
-  assert.match(searchHtml, /Future Concert/);
+  assert.match(load(searchHtml)('.log-row').text(), /Future Concert/);
+  assert.equal(load(searchHtml)('.log-row mark').first().text(), 'Concert', 'the match is marked in the title');
   assert.doesNotMatch(searchHtml, /Private Ticket/);
   const feed = await (await app.request('/feed.xml')).text();
   assert.match(feed, /Future Concert/);
@@ -252,7 +256,7 @@ test('profile, now and Wrapped pages render from durable activities', async () =
   const home = await app.request('/');
   assert.equal(home.status, 200);
   const homeHtml = await home.text();
-  assert.match(homeHtml, /Latest from each platform/);
+  assert.match(homeHtml, /the newest entry on each/);
   assert.match(homeHtml, /Homepage Anime/);
   assert.match(homeHtml, /Kitsu/);
   assert.match(homeHtml, /href="\/platforms\/kitsu"/);
@@ -267,7 +271,7 @@ test('profile, now and Wrapped pages render from durable activities', async () =
   assert.doesNotMatch(homeHtml, /Music streams/);
   assert.doesNotMatch(homeHtml, /stats\.fm profile/);
   assert.doesNotMatch(homeHtml, /Up next/);
-  assert.match(homeHtml, /<a class="home-metric-label home-metric-stretch" href="\/now">In progress<\/a><button type="button" class="info"/);
+  assert.match(homeHtml, /<h2>In progress<\/h2><button type="button" class="info"/);
   assert.doesNotMatch(homeHtml, />coming up</);
   assert.doesNotMatch(homeHtml, />in progress</);
   assert.doesNotMatch(homeHtml, />archive entries</);
@@ -278,7 +282,7 @@ test('profile, now and Wrapped pages render from durable activities', async () =
   assert.doesNotMatch(homeHtml, /Balanced timeline/);
   assert.doesNotMatch(homeHtml, /Personal infoboard/);
   assert.doesNotMatch(homeHtml, /One timeline for everything worth remembering/);
-  assert.match(homeHtml, /href="\/" aria-current="page">Home/);
+  assert.equal(load(homeHtml)('.site-nav a[aria-current="page"]').attr('href'), '/');
   assert.match(homeHtml, /property="og:image" content="http:\/\/localhost:3000\/og\.png\?v=life-rings-muted"/);
   assert.doesNotMatch(homeHtml, /src="\/card\//);
   assert.match(homeHtml, /<link rel="stylesheet" href="\/styles\.css\?v=[0-9a-f]{8}">/);
@@ -289,17 +293,16 @@ test('profile, now and Wrapped pages render from durable activities', async () =
   assert.equal(styles.headers.get('cache-control'), 'public, max-age=31536000, immutable');
   const css = await styles.text();
   assert.match(css, /img\[data-adaptive-media\]\{aspect-ratio:var\(--media-ratio,.75\)/);
-  assert.match(css, /\.card-gallery-row a\{border-radius:12px;display:block;flex:0 1 520px/);
-  assert.match(css, /\.card-gallery-row img\{display:block;height:auto;max-width:100%;width:520px\}/);
-  assert.match(css, /\.platform-card-grid\{align-items:start;display:grid;/);
-  assert.match(css, /\.card-gallery-row\{align-items:flex-start;display:flex;flex-wrap:wrap;gap:16px\}/);
+  // Card previews keep the whole card in view, whatever its proportions.
+  assert.match(css, /\.card-preview img\{[^}]*object-fit:contain/);
+  assert.match(css, /\.platform-card-grid img\{[^}]*object-fit:contain/);
   for (const font of ['Figtree-Regular', 'Figtree-Bold', 'InstrumentSerif-Regular']) {
     const response = await app.request(`/fonts/${font}.ttf`);
     assert.equal(response.status, 200, `${font} is served`);
     assert.equal(response.headers.get('content-type'), 'font/ttf');
   }
   assert.match(homeHtml, /Math\.min\(2, Math\.max\(0\.5, naturalRatio\)\)/);
-  assert.match(homeHtml, /class="home-recent-art" data-adaptive-media/);
+  assert.equal(load(homeHtml)('#in-progress .poster').length > 0 || /Nothing in progress/.test(homeHtml), true);
   const og = await app.request('/og.png');
   assert.equal(og.status, 200);
   assert.equal(og.headers.get('content-type'), 'image/png');
@@ -315,7 +318,7 @@ test('profile, now and Wrapped pages render from durable activities', async () =
   const cards = await app.request('/cards');
   assert.equal(cards.status, 200);
   const cardsHtml = await cards.text();
-  assert.match(cardsHtml, /Shareable view/);
+  assert.match(cardsHtml, /<h1>Share cards<\/h1>/);
   assert.match(cardsHtml, /id="word-cloud"/);
   assert.match(cardsHtml, /src="\/card\/word-cloud\.webp\?v=/);
   const cloudCard = await app.request('/card/word-cloud.svg');
@@ -326,22 +329,22 @@ test('profile, now and Wrapped pages render from durable activities', async () =
   const plainCard = await app.request('/card/word-cloud-plain.png');
   assert.equal(plainCard.status, 200);
   assert.match(plainCard.headers.get('content-type') ?? '', /image\/png/);
-  assert.match(cardsHtml, /href="\/cards" aria-current="page">Cards/);
+  assert.equal(load(cardsHtml)('.site-nav a[aria-current="true"]').attr('href'), '/platforms');
+  assert.ok(load(cardsHtml)('.site-footer a[href="/cards"]').length, 'cards stay reachable from every page');
   assert.match(cardsHtml, /<link rel="stylesheet" href="\/styles\.css\?v=/);
   const profile = await app.request('/profile');
   assert.equal(profile.status, 200);
-  assert.match(await profile.text(), /The archive/);
+  assert.match(await profile.text(), /<h1>Archive<\/h1>/);
   const now = await app.request('/now');
   const nowHtml = await now.text();
   assert.match(nowHtml, /Future Concert/);
-  assert.match(nowHtml, /href="\/now" aria-current="page">Now/);
+  assert.equal(load(nowHtml)('.site-nav a[aria-current="page"]').attr('href'), '/now');
   const wrappedJson = await (await app.request('/api/wrapped/2099.json')).json() as { totalActivities: number };
   assert.equal(wrappedJson.totalActivities, 1);
   const wrapped = await app.request('/wrapped/2099');
   const wrappedHtml = await wrapped.text();
   assert.match(wrappedHtml, /2099 Wrapped/);
-  assert.match(wrappedHtml, /Archive · annual view/);
-  assert.match(wrappedHtml, /href="\/profile" aria-current="page">Archive/);
+  assert.equal(load(wrappedHtml)('.site-nav a[aria-current="page"]').attr('href'), '/profile');
   const status = await (await app.request('/status')).json() as { refresh: { intervalMinutes: number; nextScheduledAt: string | null; running: unknown[] } };
   assert.equal(status.refresh.intervalMinutes, 60);
   // Tests never start the scheduler, so no timer is armed.
@@ -360,9 +363,9 @@ test('urtube platform page leads with opted-in watches and uses its own branding
   setCache('data:youtube', mirror);
   const platformIndex = await (await app.request('/platforms')).text();
   assert.match(platformIndex, /href="\/platforms\/urtube"/);
-  assert.match(platformIndex, /watch events 403/);
+  assert.match(platformIndex, /403 watches/);
   assert.doesNotMatch(platformIndex, /Platform mirror/i);
-  assert.match(platformIndex, /src="\/logos\/urtube\.svg\?v=brand"/);
+  assert.match(platformIndex, /src="\/logos\/urtube\.svg"/);
   const logoResponse = await app.request('/logos/urtube.svg');
   assert.equal(logoResponse.status, 200);
   assert.equal(logoResponse.headers.get('content-type'), 'image/svg+xml');
@@ -377,19 +380,19 @@ test('urtube platform page leads with opted-in watches and uses its own branding
   assert.equal(dashboardPage.status, 200);
   const dashboardHtml = await dashboardPage.text();
   assert.match(dashboardHtml, /href="https:\/\/urtube\.test\/sky">Open on urtube/);
-  assert.match(dashboardHtml, /class="platform-avatar" src="\/logos\/urtube\.svg\?v=brand"/);
+  assert.match(dashboardHtml, /class="platform-avatar" src="\/logos\/urtube\.svg"/);
   const $ = load(dashboardHtml);
   assert.equal($('.platform-main > section').first().attr('id'), 'recent-watches');
   assert.deepEqual($('#recent-watches h3').map((_, title) => $(title).text()).get(), ['Latest watch', 'Date-only watch']);
   assert.deepEqual($('#recent-watches time').map((_, time) => $(time).attr('datetime')).get(), ['2026-09-02T17:30:00.000Z', '2026-09-02']);
   assert.match($('#recent-watches time').first().text(), /Sep 3, 2026.*01:30/);
   assert.equal($('#recent-watches time').last().text(), 'Sep 2, 2026');
-  assert.match(dashboardHtml, /Videos by watch time · last 28 days/);
+  assert.match(dashboardHtml, /Most watched videos · last 28 days/);
   assert.match(dashboardHtml, /Top channels · last 28 days/);
   assert.match(dashboardHtml, /Theo - t3\.gg/);
-  assert.match(dashboardHtml, /Music Performance · 79/);
+  assert.match(load(dashboardHtml)('.platform-tags').text(), /Music Performance 79/);
   assert.match(dashboardHtml, /Mirrored Top Video/);
-  assert.match(dashboardHtml, /1 plays · 1\.6h/);
+  assert.match(load(dashboardHtml)('.rank-value').text(), /1\.6h1 play/);
   const mirrorJson = await (await app.request('/api/youtube.json')).text();
   assert.match(mirrorJson, /"lifetimeWatches":40652/);
   assert.doesNotMatch(mirrorJson, /Latest watch|recentVideos/);
@@ -441,8 +444,8 @@ test('platform index and dedicated mirrors render source-native content', async 
   assert.doesNotMatch(indexHtml, /Platform mirror/i);
   assert.match(indexHtml, /href="\/platforms\/statsfm"/);
   assert.match(indexHtml, /Manual events/);
-  assert.match(indexHtml, /href="\/platforms" aria-current="page">Platforms/);
-  assert.match(indexHtml, /href="\/">Home/);
+  assert.equal(load(indexHtml)('.site-nav a[aria-current="page"]').attr('href'), '/platforms');
+  assert.ok(load(indexHtml)('.site-nav a[href="/"]').length);
   const indexPage = load(indexHtml);
   for (const [source, logo] of Object.entries({
     backloggd: 'backloggd.png', kitsu: 'kitsu.png', statsfm: 'statsfm.png',
@@ -457,24 +460,38 @@ test('platform index and dedicated mirrors render source-native content', async 
   const mirror = await app.request('/platforms/statsfm');
   const mirrorHtml = await mirror.text();
   assert.equal(mirror.status, 200);
-  assert.match(mirrorHtml, /class="platform-avatar" src="https:\/\/example\.test\/avatar\.jpg"/);
+  // The page is about the platform: its mark and name lead, with one h1.
+  assert.match(mirrorHtml, /class="platform-avatar" src="\/logos\/statsfm\.png"/);
+  assert.equal(load(mirrorHtml)('h1').text(), 'stats.fm');
   assert.match(mirrorHtml, /Mirror Song/);
   assert.match(mirrorHtml, /Mirror Album/);
   assert.match(mirrorHtml, /Top albums this week/);
   assert.match(mirrorHtml, /Top artists this week/);
-  assert.match(mirrorHtml, /weekly streams/);
+  assert.match(mirrorHtml, /Streams this week/);
   assert.match(mirrorHtml, /<h2>Share cards<\/h2>/);
   assert.match(mirrorHtml, /src="\/card\/statsfm\.webp\?v=/);
   assert.match(mirrorHtml, /src="\/card\/statsfm-albums\.webp\?v=/);
   assert.match(mirrorHtml, /src="\/card\/statsfm-artists\.webp\?v=/);
   assert.match(mirrorHtml, /<img data-adaptive-media src="https:\/\/example\.test\/song\.jpg"/);
-  assert.match(mirrorHtml, /<img data-adaptive-media src="https:\/\/example\.test\/album\.jpg"/);
+  assert.match(mirrorHtml, /<img[^>]* src="https:\/\/example\.test\/album\.jpg"/);
   assert.match(mirrorHtml, /<link rel="stylesheet" href="\/styles\.css\?v=/);
 
   const manual = await app.request('/platforms/events');
   assert.equal(manual.status, 200);
   assert.match(await manual.text(), /Future Concert/);
   assert.equal((await app.request('/platforms/unknown')).status, 404);
+  // Browsers get a page with a way on; scripts keep the plain text.
+  const browser = { headers: { accept: 'text/html' } };
+  const unknown = await app.request('/platforms/unknown', browser);
+  assert.equal(unknown.status, 404);
+  assert.match(await unknown.text(), /<h1>No such platform<\/h1>/);
+  const unsynced = await app.request('/platforms/hardcover', browser);
+  assert.equal(unsynced.status, 503);
+  assert.match(await unsynced.text(), /Waiting for the first sync[\s\S]*href="\/status"/);
+  const badYear = await app.request('/wrapped/1899', browser);
+  assert.equal(badYear.status, 400);
+  assert.match(await badYear.text(), /<h1>No such year<\/h1>/);
+  assert.match(await (await app.request('/wrapped/1899')).text(), /^year must be between/);
 });
 
 test('MCP Streamable HTTP exposes the managed lifelog tools', async () => {
@@ -516,12 +533,14 @@ test('time spent surfaces on the homepage, platform pages, /stats, and the JSON 
   repository.recordTimeLedger(simkl(130));
 
   const homeHtml = await (await app.request('/')).text();
-  assert.match(homeHtml, /class="home-metric-label">Time recorded<\/span>(?:<button type="button" class="info"[^>]*><\/button><span class="info-tip"[^>]*>[^<]*<\/span>)?<\/span><strong class="home-metric-value">\d+%</);
+  const recorded = load(homeHtml)('.home-metric').first();
+  assert.equal(recorded.find('.home-metric-label').text(), 'Time recorded');
+  assert.match(recorded.find('.home-metric-value').text(), /^\d+%$/);
   assert.match(homeHtml, /of the last 28 days/);
   assert.match(homeHtml, /class="home-metric-label">Active days</);
   assert.match(homeHtml, /Time by platform/);
   assert.doesNotMatch(homeHtml, /class="home-metric-label">Music streams/);
-  assert.match(homeHtml, /href="\/stats">Time</);
+  assert.ok(load(homeHtml)('.site-nav a[href="/stats"]').length);
   assert.doesNotMatch(homeHtml, /In the last 24 hours this system recorded/);
 
   const mirrorHtml = await (await app.request('/platforms/statsfm')).text();
@@ -531,11 +550,16 @@ test('time spent surfaces on the homepage, platform pages, /stats, and the JSON 
   const stats = await app.request('/stats');
   assert.equal(stats.status, 200);
   const statsHtml = await stats.text();
-  assert.match(statsHtml, /Time by platform/);
+  assert.match(statsHtml, /Every period side by side/);
+  // One window at a time, as links; an unknown window falls back to 28 days.
+  const windowOf = async (path: string) => load(await (await app.request(path)).text())('.segmented a[aria-current]').attr('aria-label');
+  assert.equal(await windowOf('/stats'), 'Last 28 days');
+  assert.equal(await windowOf('/stats?window=week'), 'This week');
+  assert.equal(await windowOf('/stats?window=nonsense'), 'Last 28 days');
   assert.match(statsHtml, /class="time-method">measured</);
   assert.match(statsHtml, /class="time-method">estimated</);
   assert.match(statsHtml, /How these numbers are made/);
-  assert.match(statsHtml, /href="\/stats">Time</);
+  assert.equal(load(statsHtml)('.site-nav a[aria-current="page"]').attr('href'), '/stats');
 
   const json = await (await app.request('/api/time-spent.json')).json() as {
     generatedAt: string;
@@ -593,6 +617,6 @@ test('the Kitsu platform shows library shelves after sync and supports older sna
   assert.equal($('#manga-library details').attr('open'), undefined);
   assert.equal($('#manga-library tbody td').first().text(), 'A & B');
   assert.match($('.platform-main').text(), /Recent anime/);
-  assert.match($('.platform-aside').text(), /2 library entries/);
+  assert.match($('.about-copy').text(), /2 library entries/);
   assert.equal($('a[href="/api/kitsu.json"]').length, 1);
 });

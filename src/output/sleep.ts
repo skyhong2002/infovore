@@ -4,22 +4,22 @@ import { html, timeAmount } from './pages.js';
 import { dateFormat } from '../data/time.js';
 
 const stages: Array<{ key: SleepStage; label: string }> = [
-  { key: 'deep', label: '深睡' }, { key: 'light', label: '淺睡' },
-  { key: 'rem', label: 'REM' }, { key: 'awake', label: '清醒' },
-  { key: 'asleep', label: '睡眠（未分期）' }, { key: 'unknown', label: '未提供階段' },
+  { key: 'deep', label: 'Deep' }, { key: 'light', label: 'Light' },
+  { key: 'rem', label: 'REM' }, { key: 'awake', label: 'Awake' },
+  { key: 'asleep', label: 'Asleep, no stage' }, { key: 'unknown', label: 'Not provided' },
 ];
 const clock = (timestamp: string) => dateFormat('en-GB', {
   timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 }).format(new Date(timestamp));
-const calendar = (timestamp: string) => dateFormat('zh-TW', {
-  timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric',
+const calendar = (timestamp: string) => dateFormat('en', {
+  timeZone: 'Asia/Taipei', month: 'short', day: 'numeric',
 }).format(new Date(timestamp));
 const duration = (seconds: number) => {
   const minutes = Math.round(seconds / 60);
   return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
 };
 const asleep = (session: SleepSession) => session.stageSeconds.unknown === session.sessionSeconds
-  ? '未提供' : `${session.stageSeconds.unknown > 0 ? '≥ ' : ''}${duration(session.asleepSeconds)}`;
+  ? 'Unknown' : `${session.stageSeconds.unknown > 0 ? '≥ ' : ''}${duration(session.asleepSeconds)}`;
 
 export function sleepSection(extra: HealthConnectExtra): string {
   const days = extra.sleep?.days ?? [];
@@ -27,24 +27,23 @@ export function sleepSection(extra: HealthConnectExtra): string {
   const latest = days[0];
   const main = latest?.intervals.reduce<SleepSession | undefined>((longest, session) =>
     !longest || session.sessionSeconds > longest.sessionSeconds ? session : longest, undefined);
-  if (!latest || !main) return `<section id="sleep"><div class="platform-section-heading"><h2>Sleep · 睡眠</h2></div>
-    <div class="empty"><strong>尚未收到睡眠紀錄 · No sleep records received</strong>
-    <p>已收到步數或運動，不代表睡眠已同步。請在 Infovore Health App 按「只同步睡眠」，查看睡眠筆數或錯誤。</p>
-    <p>若顯示 0 筆，請到 Health Connect 的睡眠資料確認是否有紀錄，並檢查 Garmin Connect 的睡眠寫入權限與 Infovore 的睡眠讀取權限。</p></div></section>`;
+  if (!latest || !main) return `<section id="sleep"><div class="platform-section-heading"><h2>Sleep</h2></div>
+    <div class="empty-state"><strong>No sleep records received</strong>
+    <p>Steps or workouts arriving does not mean sleep has synced. In the Infovore app, tap 「只同步睡眠」 and check the count or the error it reports.</p>
+    <p>If it reports 0, check that Health Connect has sleep records, that Garmin Connect may write sleep there, and that Infovore may read it.</p></div></section>`;
 
   const axis = sleepAxis(visible);
   const position = (hour: number) => (hour - axis.start) / (axis.end - axis.start) * 100;
   const grid = axis.ticks.map((hour) => `<i class="sleep-gridline${hour % 4 === 0 ? ' major' : ''}${hour === 24 ? ' midnight' : ''}" style="left:${position(hour)}%"></i>`).join('');
   const ticks = axis.ticks.filter((hour) => hour % 4 === 0).map((hour) => {
     const h = ((hour % 24) + 24) % 24;
-    const suffix = hour < 24 ? '前一天' : hour >= 48 ? '後一天' : '';
-    return `<span class="sleep-tick${hour === axis.start ? ' first' : hour === axis.end ? ' last' : ''}" style="left:${position(hour)}%">${h % 12 || 12}${h < 12 ? 'am' : 'pm'}${suffix ? `<small>${suffix}</small>` : ''}</span>`;
+    const suffix = hour < 24 ? 'day before' : hour >= 48 ? 'day after' : '';
+    return `<span class="sleep-tick${hour === axis.start ? ' first' : hour === axis.end ? ' last' : ''}${hour % 8 === 0 ? '' : ' minor'}" style="left:${position(hour)}%">${h % 12 || 12}${h < 12 ? 'am' : 'pm'}${suffix ? `<small>${suffix}</small>` : ''}</span>`;
   }).join('');
   const sleeping = main.segments.filter((segment) => !['awake', 'unknown'].includes(segment.stage));
   const onset = sleeping[0]?.startTime;
   const wake = sleeping.at(-1)?.endTime;
-  const stageLegend = stages.map(({ key, label }) => `<span><i class="sleep-color ${key}"></i>${label}</span>`).join('');
-  const rows = visible.map((day) => day.intervals.map((session, index) => {
+  const rows = visible.map((day) => day.intervals.map((session) => {
     const range = `${calendar(session.startTime)} ${clock(session.startTime)} → ${calendar(session.endTime)} ${clock(session.endTime)}`;
     const segments = session.segments.map((segment) => {
       const left = position(sleepHour(day.day, segment.startTime));
@@ -52,32 +51,34 @@ export function sleepSection(extra: HealthConnectExtra): string {
       const label = stages.find((stage) => stage.key === segment.stage)!.label;
       return `<span class="sleep-segment ${segment.stage}" style="left:${left}%;width:${width}%" title="${html(`${label} · ${clock(segment.startTime)}–${clock(segment.endTime)}`)}"></span>`;
     }).join('');
-    const breakdown = stages.map(({ key, label }) => `<span><i class="sleep-color ${key}"></i>${label}<strong>${duration(session.stageSeconds[key])}</strong></span>`).join('');
+    const breakdown = stages.filter(({ key }) => session.stageSeconds[key] > 0).map(({ key, label }) => `<span><i class="sleep-color ${key}"></i>${label}<strong>${duration(session.stageSeconds[key])}</strong></span>`).join('');
     return `<details class="sleep-row">
-      <summary class="sleep-row-summary" aria-label="${html(`${range}，實睡 ${asleep(session)}，展開階段明細`)}">
-        <span class="sleep-date" title="${html(range)}"><time datetime="${html(day.day)}">${html(calendar(`${day.day}T12:00:00+08:00`))}</time><span>${clock(session.startTime)}–${clock(session.endTime)}</span>${day.sessions > 1 ? `<small>${index + 1}/${day.sessions}</small>` : ''}</span>
+      <summary class="sleep-row-summary" aria-label="${html(`${range}, asleep ${asleep(session)}, show stages`)}">
+        <span class="sleep-date" title="${html(range)}"><time datetime="${html(day.day)}">${html(calendar(`${day.day}T12:00:00+08:00`))}</time><span class="sleep-hours">${clock(session.startTime)}–${clock(session.endTime)}</span>${day.sessions > 1 && session.sessionSeconds < Math.max(...day.intervals.map((other) => other.sessionSeconds)) ? '<small>nap</small>' : ''}</span>
         <span class="sleep-track" role="img" aria-label="${html(range)}">${grid}${segments}</span>
-        <span class="sleep-quality"><strong>${asleep(session)}</strong><span title="睡眠效率 · 非睡眠評分">${session.efficiency === null ? '—' : `${session.efficiency}%`}</span><span class="sleep-expand" aria-hidden="true">▸</span></span>
+        <span class="sleep-quality"><strong>${asleep(session)}</strong><span title="Sleep efficiency, not a sleep score">${session.efficiency === null ? '—' : `${session.efficiency}%`}</span><span class="sleep-expand" aria-hidden="true">▸</span></span>
       </summary>
-      <div class="sleep-expanded"><p>${html(range)} · 紀錄 ${duration(session.sessionSeconds)} · ${session.efficiency === null ? '效率 — · 階段不完整' : `效率 ${session.efficiency}% · 清醒 ${duration(session.stageSeconds.awake)}`}</p><div class="sleep-breakdown">${breakdown}</div><ol class="sleep-segment-list">${session.segments.map((segment) => `<li>${clock(segment.startTime)}–${clock(segment.endTime)} · ${stages.find((stage) => stage.key === segment.stage)!.label}</li>`).join('')}</ol></div>
+      <div class="sleep-expanded"><p>${html(range)} · recorded ${duration(session.sessionSeconds)} · ${session.efficiency === null ? 'efficiency — · stages incomplete' : `efficiency ${session.efficiency}% · awake ${duration(session.stageSeconds.awake)}`}</p><div class="sleep-breakdown">${breakdown}</div><ol class="sleep-segment-list">${session.segments.map((segment) => `<li>${clock(segment.startTime)}–${clock(segment.endTime)} · ${stages.find((stage) => stage.key === segment.stage)!.label}</li>`).join('')}</ol></div>
     </details>`;
   }).join('')).join('');
 
+  const shownStages = stages.filter(({ key }) => visible.some((day) => day.intervals.some((session) => session.stageSeconds[key] > 0)));
+  const legend = shownStages.map(({ key, label }) => `<span><i class="sleep-color ${key}"></i>${label}</span>`).join('');
+  const average = days.reduce((sum, day) => sum + day.sessionSeconds, 0) / days.length;
   return `<section id="sleep">
-    <div class="platform-section-heading"><h2>Sleep · 睡眠</h2><span>Asia/Taipei · 依醒來日期</span></div>
-    <div class="sleep-latest-label">最近一次主要睡眠 · ${html(latest.day)} 醒來</div>
+    <div class="platform-section-heading"><h2>Sleep</h2><span>Taipei time, by the day of waking</span></div>
+    <p class="sleep-latest-label">Last main sleep, woke ${html(calendar(`${latest.day}T12:00:00+08:00`))}</p>
     <div class="platform-stats sleep-stats">
-      <div class="platform-stat"><span>入睡 · 首段睡眠</span><strong>${onset ? clock(onset) : '—'}</strong><small>紀錄開始 ${calendar(main.startTime)} ${clock(main.startTime)}</small></div>
-      <div class="platform-stat"><span>醒來 · 末段睡眠結束</span><strong>${wake ? clock(wake) : '—'}</strong><small>紀錄結束 ${calendar(main.endTime)} ${clock(main.endTime)}</small></div>
-      <div class="platform-stat"><span>實際睡眠 · 依階段加總</span><strong>${asleep(main)}</strong><small>整段紀錄 ${duration(main.sessionSeconds)} · 含清醒</small></div>
-      <div class="platform-stat"><span>睡眠效率 · 非睡眠評分</span><strong>${main.efficiency === null ? '—' : `${main.efficiency}%`}</strong><small>${main.efficiency === null ? '階段資料不完整，無法計算' : `實睡 ÷ 整段紀錄 · 清醒 ${duration(main.stageSeconds.awake)}`}</small></div>
+      <div class="platform-stat"><strong>${asleep(main)}</strong><span>Asleep</span><small>of ${duration(main.sessionSeconds)} recorded</small></div>
+      <div class="platform-stat"><strong>${onset ? clock(onset) : '—'}</strong><span>Fell asleep</span><small>recording began ${clock(main.startTime)}</small></div>
+      <div class="platform-stat"><strong>${wake ? clock(wake) : '—'}</strong><span>Woke up</span><small>recording ended ${clock(main.endTime)}</small></div>
+      <div class="platform-stat"><strong>${main.efficiency === null ? '—' : `${main.efficiency}%`}</strong><span>Efficiency</span><small>${main.efficiency === null ? 'stages incomplete' : `awake ${duration(main.stageSeconds.awake)}`}</small></div>
     </div>
-    <div class="sleep-chart-heading"><div><h3>睡眠作息與品質</h3><p>點選任一列展開明細 · 手機可左右滑動</p></div><span>最近 ${visible.length} 個有紀錄的日子</span></div>
-    <div class="sleep-legend">${stageLegend}</div>
-    <div class="sleep-scroll" tabindex="0" role="region" aria-label="橫向睡眠時間軸，可左右捲動"><div class="sleep-timeline">
-      <div class="sleep-axis"><span>日期 · 開始–結束</span><div>${ticks}</div><span>實睡 · 效率</span></div>${rows}
-    </div></div>
-    <p class="platform-note">時間皆為台北時間；橫軸預設為前一天 8pm 至當天 12pm，有午睡或較晚起床時會自動延伸。入睡／醒來取首段／末段已記錄睡眠，不等同紀錄起迄。實睡包含深睡、淺睡、REM 與未分期睡眠，排除清醒；階段缺漏或衝突時顯示「未提供階段」，不推算效率。效率只依已同步階段計算，100% 不代表滿分睡眠品質。Health Connect 未提供 Garmin 睡眠評分，這裡呈現階段與效率，不另造分數。</p>
-    <p class="sleep-history">已收到 ${extra.sleep?.totalSessions ?? 0} 段睡眠 · 最近 ${days.length} 個有紀錄日的平均紀錄時長 ${timeAmount(days.reduce((sum, day) => sum + day.sessionSeconds, 0) / days.length)}／日（含清醒${days.some((day) => day.sessions > 1) ? '與多段睡眠' : ''}）</p>
+    <div class="sleep-chart-heading"><h3>Last ${visible.length} recorded days</h3><div class="sleep-legend">${legend}</div></div>
+    <div class="sleep-timeline">
+      <div class="sleep-axis" aria-hidden="true"><span>Woke</span><div>${ticks}</div><span>Asleep</span></div>${rows}
+    </div>
+    <p class="sleep-history">Select a day for its stages. ${extra.sleep?.totalSessions ?? 0} sleeps received; over the last ${days.length} recorded days the average recording is ${timeAmount(average)} a day, time awake${days.some((day) => day.sessions > 1) ? ' and naps' : ''} included.</p>
+    <details class="how"><summary>How sleep is measured</summary><p>The axis runs from 8pm the day before to noon, and extends for naps or late mornings. Falling asleep and waking are the first and last recorded sleep, which can differ from when the recording began and ended.</p><p>Asleep adds up deep, light, REM and unstaged sleep, and leaves out time awake. Where stages are missing or conflict they show as not provided and no efficiency is worked out.</p><p>Efficiency is time asleep divided by the whole recording, from the synced stages only. It is not a sleep score, and 100% does not mean perfect sleep. Health Connect does not provide Garmin's sleep score, so none is shown.</p></details>
   </section>`;
 }

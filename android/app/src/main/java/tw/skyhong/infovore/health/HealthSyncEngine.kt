@@ -68,7 +68,7 @@ class HealthSyncEngine(
         store.lastSleepStatus = "正在讀取睡眠…"
         onProgress(store.lastSleepStatus)
         try {
-            require(credentialsReady) { "請先儲存 endpoint 與 token" }
+            require(credentialsReady) { "請先儲存伺服器網址與存取金鑰" }
             val granted = reader.grantedPermissions()
             require(HealthCatalog.SLEEP.readPermission in granted) {
                 "尚未授權讀取睡眠，請按「授權 Health Connect」"

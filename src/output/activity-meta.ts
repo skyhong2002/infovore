@@ -13,7 +13,7 @@ function computaiMeta(activity: Activity): string {
   const e = activity.extra as Partial<WorkBlock>;
   if (!e.start || !e.end) return 'Claude Code and Codex · every machine';
   const clock = (iso: string) => dateFormat('en', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
-  return [`${clock(e.start)}–${clock(e.end)}`, `${e.sessions} session${e.sessions === 1 ? '' : 's'}`,
+  return [`${clock(e.start)}–${clock(e.end)}`, `${e.sessions} ${e.sessions === 1 ? 'session' : 'sessions'}`,
     (e.sources ?? []).map(agentName).join(', '), (e.projects ?? []).slice(0, 3).join(', ')].filter(Boolean).join(' · ');
 }
 
@@ -33,22 +33,49 @@ export function eventStatusLabel(activity: Activity, now = new Date()): string |
   return day(when) < day(now.getTime()) ? `date passed · was ${status.replaceAll('_', ' ')}` : null;
 }
 
+// Upstream status codes as a reader would say them.
+const STATUS_TEXT: Record<string, string> = {
+  plantowatch: 'plan to watch', planned: 'planned', on_hold: 'on hold', hold: 'on hold', 'to-read': 'to read', attended: 'went',
+};
+function statusText(activity: Activity): string {
+  const status = activity.status ?? '';
+  if (status === 'current') return activity.mediaKind === 'manga' ? 'reading' : 'watching';
+  return STATUS_TEXT[status] ?? status.replaceAll('_', ' ');
+}
+
+// How far along something is: words for the line, a share when the length is known.
+export function mediaProgress(activity: Pick<Activity, 'mediaKind' | 'extra' | 'status'>): { text: string; share: number | null } {
+  const { watchedEpisodes, totalEpisodes, progress } = activity.extra;
+  if (watchedEpisodes != null && Number(totalEpisodes) > 0) {
+    return { text: `${watchedEpisodes} of ${totalEpisodes} episodes`, share: Math.min(1, Number(watchedEpisodes) / Number(totalEpisodes)) };
+  }
+  if (progress == null || progress === '' || progress === 0) return { text: '', share: null };
+  if (activity.status === 'completed' && ['anime', 'manga'].includes(activity.mediaKind)) {
+    return { text: `${progress} ${activity.mediaKind === 'manga' ? 'chapter' : 'episode'}${Number(progress) === 1 ? '' : 's'}`, share: null };
+  }
+  const unit = activity.mediaKind === 'manga' ? 'chapter ' : activity.mediaKind === 'anime' ? 'episode ' : 'progress ';
+  return { text: `${unit}${progress}`, share: null };
+}
+
+// Some services shout their platform names (SPOTIFY).
+const platformName = (value: unknown) => {
+  const name = String(value);
+  return /^[A-Z]{5,}$/.test(name) ? name.slice(0, 1) + name.slice(1).toLowerCase() : name;
+};
+
 export function activityMeta(activity: Activity, now = new Date()): string {
   if (activity.source === 'health') return html(healthActivityMeta(activity));
   if (activity.source === 'dayflow') return html(`${timeAmount(Number(activity.extra.activeMinutes) * 60)} active · ${timeAmount(Number(activity.extra.idleMinutes) * 60)} idle`);
   if (activity.source === 'computai') return html(computaiMeta(activity));
   const details: string[] = [];
   const add = (value: unknown) => details.push(html(value));
-  if (activity.status && !HIDDEN_STATUSES.has(activity.status)) add(eventStatusLabel(activity, now) ?? activity.status.replaceAll('_', ' '));
+  if (activity.status && !HIDDEN_STATUSES.has(activity.status)) add(eventStatusLabel(activity, now) ?? statusText(activity));
   if (activity.extra.artist) add(activity.extra.artist);
   else if (activity.extra.author) add(`by ${activity.extra.author}`);
   else if (activity.extra.channel) add(activity.extra.channel);
-  if (activity.extra.watchedEpisodes != null && activity.extra.totalEpisodes != null) {
-    add(`${activity.extra.watchedEpisodes}/${activity.extra.totalEpisodes} episodes`);
-  } else if (activity.extra.progress != null) {
-    add(`progress ${activity.extra.progress}`);
-  }
-  if (activity.extra.platform) add(activity.extra.platform);
+  const { text: progress } = mediaProgress(activity);
+  if (progress) add(progress);
+  if (activity.extra.platform) add(platformName(activity.extra.platform));
   if (activity.extra.playtime) add(activity.extra.playtime);
   if (activity.extra.venue) add(activity.extra.venue);
   if (activity.extra.distanceKm) add(`${activity.extra.distanceKm} km`);

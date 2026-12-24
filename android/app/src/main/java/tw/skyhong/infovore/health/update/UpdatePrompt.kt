@@ -63,7 +63,7 @@ class UpdatePrompt(private val activity: AppCompatActivity) {
             checking = false
             if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch
             val releases = result.getOrElse {
-                if (manual) toast(activity.getString(R.string.update_check_failed))
+                if (manual) showFailure(activity.getString(R.string.update_check_failed))
                 return@launch
             }
             preferences.edit { putLong(KEY_LAST_CHECK, System.currentTimeMillis()) }
@@ -101,7 +101,7 @@ class UpdatePrompt(private val activity: AppCompatActivity) {
             // Notes in the normal text color; a wrapped item hangs under its text, not under the bullet.
             val bullet = "• "
             val indent = android.text.TextPaint().apply {
-                textSize = 16f * activity.resources.displayMetrics.scaledDensity
+                textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 16f, activity.resources.displayMetrics)
             }.measureText(bullet).toInt()
             release.notes.take(800).lines().forEachIndexed { index, raw ->
                 if (index > 0) message.append("\n")
@@ -156,22 +156,41 @@ class UpdatePrompt(private val activity: AppCompatActivity) {
 
     private fun show(state: UpdateInstaller.State) {
         when (state) {
-            is UpdateInstaller.State.Downloading -> progress(state)
+            is UpdateInstaller.State.Downloading -> {
+                accepted = state.release
+                progress(state)
+            }
             is UpdateInstaller.State.Installing -> {
                 dialog?.dismiss()
                 dialog = null
             }
-            is UpdateInstaller.State.Failed -> {
-                dialog?.dismiss()
-                dialog = MaterialAlertDialogBuilder(activity)
-                    .setTitle(R.string.update_failed_title)
-                    .setMessage(state.message)
-                    .setPositiveButton(android.R.string.ok, null)
-                    .setOnDismissListener { UpdateInstaller.reset() }
-                    .show()
-            }
+            is UpdateInstaller.State.Failed -> showFailure(state.message, accepted)
             UpdateInstaller.State.Idle -> Unit
         }
+    }
+
+    /** The release the user already agreed to install, for retrying a broken download. */
+    private var accepted: AppRelease? = null
+
+    // Retrying goes through install() again, so Android's own permission and confirmation still apply.
+    private fun showFailure(message: String, release: AppRelease? = null) {
+        dialog?.dismiss()
+        dialog = MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.update_failed_title)
+            .setMessage(message)
+            .apply {
+                if (release == null) {
+                    setPositiveButton(R.string.update_recheck) { _, _ -> checkNow() }
+                } else {
+                    setPositiveButton(R.string.update_retry) { _, _ -> UpdateInstaller.reset(); install(release) }
+                    setNeutralButton(R.string.update_recheck) { _, _ -> checkNow() }
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .setOnDismissListener {
+                if (UpdateInstaller.state.value is UpdateInstaller.State.Failed) UpdateInstaller.reset()
+            }
+            .show()
     }
 
     private var progressText: TextView? = null

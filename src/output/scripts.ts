@@ -153,6 +153,7 @@ export const TIME_TABLE_SCRIPT = `(() => {
   fit();
   w.addEventListener('scroll', fit, { passive: true });
   addEventListener('resize', fit);
+  t.closest('details')?.addEventListener('toggle', fit);
   heads.forEach((h) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'th-sort'; b.append(...h.childNodes); h.append(b); });
   heads.forEach((h, i) => h.addEventListener('click', () => sortBy(i, h.getAttribute('aria-sort') === 'descending', true)));
 })()`;
@@ -183,9 +184,33 @@ export const SCROLL_REGION_SCRIPT = `(() => {
   addEventListener('load', fit);
 })()`;
 
+// Chip rows scroll sideways on phones: bring the current one into view.
+export const CHIP_STRIP_SCRIPT = `(() => {
+  for (const chip of document.querySelectorAll('.search-filters [aria-current],.platform-nav [aria-current],.segmented [aria-current]')) {
+    const row = chip.closest('.filter-rows');
+    const strip = row && row.scrollWidth > row.clientWidth ? row : chip.parentElement;
+    if (strip.scrollWidth > strip.clientWidth) strip.scrollLeft = chip.offsetLeft - (strip.clientWidth - chip.offsetWidth) / 2;
+  }
+})()`;
+
+// Copies a ready-made embed; the button only appears when copying can work.
+export const COPY_SCRIPT = `(() => {
+  if (!navigator.clipboard) return;
+  for (const button of document.querySelectorAll('button[data-copy]')) {
+    const label = button.textContent;
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(button.dataset.copy); button.textContent = 'Copied'; }
+      catch { button.textContent = 'Copy failed'; }
+      setTimeout(() => { button.textContent = label; }, 2000);
+    });
+  }
+})()`;
+
 // Every inline script body, in the order pages may include them.
 export const INLINE_SCRIPTS: readonly string[] = [
   THEME_INIT_SCRIPT, THEME_TOGGLE_SCRIPT, ADAPTIVE_MEDIA_SCRIPT, INFO_SCRIPT, TIME_TABLE_SCRIPT, SCROLL_REGION_SCRIPT,
+  CHIP_STRIP_SCRIPT, COPY_SCRIPT,
 ];
 
 export function inlineScript(body: string): string {

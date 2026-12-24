@@ -300,10 +300,10 @@ class ConfirmedDeleteTest {
         val ui = ReconcileStatus.map(listOf(gap), Instant.ofEpochMilli(NOW), ZoneOffset.UTC, syncReady = true, syncHint = null)!!
         val refusal = ui.refusals.single()
         assertTrue(refusal.explanation, refusal.explanation.contains("伺服器偵測到要刪除 25 筆（窗內共 27 筆），因超過自動上限而保留資料"))
-        assertEquals("我確認來源端已刪除，刪除這 25 筆", refusal.confirmLabel)
+        assertEquals("檢視並確認刪除 25 筆", refusal.confirmLabel)
         assertEquals(25, refusal.expected)
         assertTrue(refusal.confirmEnabled)
-        assertEquals("保留伺服器資料並忽略此提醒", refusal.ignoreLabel)
+        assertEquals("保留在伺服器並忽略提醒", refusal.ignoreLabel)
         val blocked = ReconcileStatus.map(listOf(gap), Instant.ofEpochMilli(NOW), ZoneOffset.UTC, syncReady = false, syncHint = "同步進行中")!!
         assertFalse(blocked.refusals.single().confirmEnabled)
 
