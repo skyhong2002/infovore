@@ -358,7 +358,7 @@ map.addEventListener('wheel', e => {
   const r = map.getBoundingClientRect();
   zoom(e.deltaY < 0 ? 1 : -1, e.clientX-r.left-r.width/2, e.clientY-r.top-r.height/2);
 },{passive:false});
-window.addEventListener('resize', () => { if (view) fitDay(); });
+window.addEventListener('resize', () => { if (view) draw(); });
 
 function tripPoints(a) {
   return [[a.startLat,a.startLng],[a.endLat,a.endLng]].filter(pair => pair.every(Number.isFinite));
@@ -431,7 +431,7 @@ function lock() {
   clear();
   dayInput.value = dayInput.max = today();
   $('dateText').textContent = '';
-  known = new Set();
+  known = new Map();
   $('week').replaceChildren();
   $('token').value = $('error').textContent = '';
   $('token').removeAttribute('aria-invalid');
@@ -517,15 +517,16 @@ function weekOf(day) {
   return Array.from({length:7},(_,i) => shift(last,i-6));
 }
 const weekday = day => '日一二三四五六'[new Date(day+'T12:00:00Z').getUTCDay()];
-let known = new Set();
+// Day -> has records. A day the server has not answered for is absent, and is not called empty.
+let known = new Map();
 function showWeek(day,recorded) {
-  for (const value of recorded) known.add(value);
+  if (recorded) for (const value of weekOf(day)) known.set(value,recorded.includes(value));
   $('week').replaceChildren(...weekOf(day).map(value => {
-    const has = known.has(value), button = node('button');
+    const has = known.get(value), button = node('button');
     button.type = 'button';
     if (has) button.className = 'has';
     if (value === day) button.setAttribute('aria-current','date');
-    button.setAttribute('aria-label',Number(value.slice(5,7))+'月'+Number(value.slice(8))+'日，星期'+weekday(value)+(has ? '，有紀錄' : '，沒有紀錄'));
+    button.setAttribute('aria-label',Number(value.slice(5,7))+'月'+Number(value.slice(8))+'日，星期'+weekday(value)+(has === undefined ? '' : has ? '，有紀錄' : '，沒有紀錄'));
     button.append(node('span',weekday(value)),node('b',String(Number(value.slice(8)))),node('i'));
     button.onclick = () => { if (value !== dayInput.value) selectDay(value); };
     return button;
@@ -557,7 +558,7 @@ async function load() {
     $('submit').textContent = $('announce').textContent = '正在解鎖…';
   } else {
     $('dateLabel').textContent = label;
-    showWeek(day,[]);
+    showWeek(day);
     notice('正在讀取位置紀錄…','');
   }
   try {
@@ -573,7 +574,7 @@ async function load() {
     $('workspace').hidden = $('logout').hidden = false;
     $('token').value = '';
     $('dateLabel').textContent = label;
-    showWeek(day,week?.days || []);
+    showWeek(day,week?.days);
     display(result,status,fog);
     if (unlocking || retrying) $('title').focus({preventScroll:true});
   } catch (e) {

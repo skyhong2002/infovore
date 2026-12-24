@@ -3,9 +3,11 @@ import test from 'node:test';
 import { load } from 'cheerio';
 import { app, repository } from '../src/index.js';
 import { homePage, type HomepageData } from '../src/output/home.js';
+import { activityRow } from '../src/output/log.js';
 import { platformPage } from '../src/output/platforms.js';
 import { statusPage } from '../src/output/status.js';
 import { syncProblems, syncState } from '../src/output/sync-state.js';
+import { PocketlogHttpError } from '../src/pocketlog/sync.js';
 import type { Activity, SourceSnapshot } from '../src/data/types.js';
 
 const HOUR = 3_600_000;
@@ -15,11 +17,13 @@ const activity = (id: string, over: Partial<Activity>): Activity => ({ id, dedup
   occurredAt: new Date().toISOString(), occurredAtPrecision: 'exact', rating: null, visibility: 'public', extra: {}, firstSeenAt: new Date().toISOString(), lastSeenAt: new Date().toISOString(), ...over });
 
 test('a refused key is its own state: waiting will not fix it', () => {
-  assert.equal(syncState({ at: ago(1), delayed: false, error: 'pocketlog: HTTP 401' }), 'auth');
-  assert.equal(syncState({ at: ago(1), delayed: false, error: 'HTTP 502' }), 'retrying');
-  assert.equal(syncState({ at: ago(80), delayed: true, error: 'HTTP 502' }), 'delayed');
-  assert.equal(syncState({ at: null, delayed: true, error: 'HTTP 401' }), 'never');
-  assert.equal(syncState({ at: ago(1), delayed: false, error: null }), 'fresh');
+  assert.equal(syncState({ source: 'pocketlog', at: ago(1), delayed: false, error: new PocketlogHttpError(401).message }), 'auth');
+  // A public page that blocks us has no key to replace.
+  assert.equal(syncState({ source: 'backloggd', at: ago(1), delayed: false, error: 'backloggd: HTTP 403 for /u/x' }), 'retrying');
+  assert.equal(syncState({ source: 'pocketlog', at: ago(1), delayed: false, error: 'HTTP 502' }), 'retrying');
+  assert.equal(syncState({ source: 'pocketlog', at: ago(80), delayed: true, error: 'HTTP 502' }), 'delayed');
+  assert.equal(syncState({ source: 'pocketlog', at: null, delayed: true, error: 'HTTP 401' }), 'never');
+  assert.equal(syncState({ source: 'pocketlog', at: ago(1), delayed: false, error: null }), 'fresh');
 });
 
 test('Home and /status say the same thing about the same platforms', () => {
@@ -75,6 +79,9 @@ test('Home opens with today, and only with what was recorded', () => {
   assert.match($('.today-latest').text(), /Newest song by Somebody/);
   assert.doesNotMatch($('.today-facts').text(), /asleep|computer|phone/, 'absent sources are left out, not shown as zero');
   assert.ok($('main').text().indexOf('Today') < $('main').text().indexOf('In progress'));
+  const slept = (extra: Activity['extra']) => { const night = [activity('n', { source: 'health', mediaKind: 'fitness', status: 'sleep', title: 'Sleep', extra })]; return load(homePage({ ...base, allActivities: night, recentActivities: night }))('.today-facts').text(); };
+  assert.match(slept({ sessionSeconds: 25_200, asleepSeconds: 23_400 }), /asleep/);
+  assert.match(slept({ sessionSeconds: 25_200 }), /sleep recorded/, 'without stages the recording is not called time asleep');
   // A source that stopped syncing keeps its place, marked as late instead of missing.
   const late = load(homePage({ ...base, allActivities: items, recentActivities: items, platformOverviews: [{ source: 'dayflow', image: '', title: 'T', detail: 'D', sync: { state: 'stale', at: ago(50) } }] }));
   assert.match(late('.today-facts .late').text(), /—at the computerlast data [A-Z]/);
@@ -105,18 +112,31 @@ test('search finds things once, with counts; every entry stays one step away', a
   assert.match(every('.search-filters a[href*="source=statsfm"]').attr('href')!, /view=entries/);
   const own = await page(titles('.log-row').last().find('a').attr('href')!);
   assert.equal(own('.log-row').length, 3);
+  // A link to a later page keeps listing entries.
+  assert.equal((await page('/search?q=quillfeather&offset=2'))('.log-row').length, 2);
+  repository.ingestEntries([play(5, 'Island', 'Ólafur Quill')]);
+  assert.match((await page(`/search?q=${encodeURIComponent('Ólafur')}`))('.search-people').text(), /Ólafur Quill/);
   // LIKE wildcards and quotes in the text are data, not SQL.
   assert.equal((await app.request(`/search?q=${encodeURIComponent("%' OR 1=1 --")}`)).status, 200);
+});
+
+test('marking the search text leaves escaped characters whole', () => {
+  const row = (query: string) => activityRow(activity('m', { extra: { artist: 'Simon & Garfunkel' } }), { query });
+  assert.match(row('am'), /Simon &amp; Garfunkel/);
+  assert.match(row('n & g'), /Simo<mark>n &amp; G<\/mark>arfunkel/);
 });
 
 test('a year in review gives each medium its own favourites and shows how the year moved', async () => {
   const film = (id: string, title: string, at: string, rating: number | null, status?: string) => ({ source: 'simkl', sourceItemId: id, kind: 'movie' as const, title, image: '', status, activityAt: at,
     rating: rating === null ? null : { value: rating, scale: 10 }, extra: {} });
   repository.ingestEntries([film('w1', 'Fine film', '2009-03-01T12:00:00Z', 6), film('w2', 'Best film', '2009-03-02T12:00:00Z', 10), film('w3', 'Queued film', '2009-05-01T12:00:00Z', null, 'plantowatch'),
+    // Seen again later with a lower and with no rating: still one title, shown with its best.
+    film('w5', 'Best film', '2009-04-02T12:00:00Z', 4), film('w6', 'Best film', '2009-05-02T12:00:00Z', null),
     // 20:00 UTC on New Year's Eve is already the next year in Taipei.
     film('w4', 'Next year film', '2009-12-31T20:00:00Z', 9)]);
   const { kinds, months } = repository.wrappedHighlights(2009);
   assert.deepEqual(kinds.map((group) => [group.kind, group.titles.map((item) => item.activity.title)]), [['movie', ['Best film', 'Fine film']]]);
+  assert.deepEqual([kinds[0]!.titles[0]!.activity.rating?.value, kinds[0]!.titles[0]!.count], [10, 3]);
   assert.equal(months[2], 2);
   assert.equal(months[11], 0);
   const $ = load(await (await app.request('/wrapped/2009')).text());

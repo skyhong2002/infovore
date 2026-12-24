@@ -8,7 +8,7 @@
     <string name="setup_show_health">查看健康資料同步</string>
     <string name="footer_privacy">資料只傳到你的伺服器，存取金鑰加密存在本機。</string>
     <string name="privacy_public_label">會公開</string>
-    <string name="privacy_public">每日步數、睡眠時段、運動、心率範圍、體重、體脂，以及延後數日的城市與探索範圍</string>
+    <string name="privacy_public">每日步數、距離、熱量、睡眠時段、運動、心率範圍、體重、體脂，以及延後數日的城市、探索範圍、移動距離與交通方式</string>
     <string name="privacy_private_label">不會公開</string>
     <string name="privacy_private">原始心率、精確座標、停留地點與移動路線</string>
 

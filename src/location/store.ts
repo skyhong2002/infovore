@@ -196,12 +196,16 @@ export class LocationStore {
 
   /** Which Asia/Taipei days in [from, to] hold any record, for the week strip. */
   recordedDays(from: string, to: string): string[] {
-    const start = locationDayBounds(from).start, end = locationDayBounds(to).end;
-    return (this.db.prepare(`SELECT DISTINCT day FROM (
-      SELECT date(recorded_at / 1000, 'unixepoch', '+8 hours') day FROM location_points WHERE recorded_at >= ? AND recorded_at < ?
-      UNION SELECT date(start_at / 1000, 'unixepoch', '+8 hours') FROM location_visits WHERE start_at >= ? AND start_at < ?
-      UNION SELECT date(start_at / 1000, 'unixepoch', '+8 hours') FROM location_activities WHERE start_at >= ? AND start_at < ?) ORDER BY day`)
-      .all(start, end, start, end, start, end) as Array<{ day: string }>).map((row) => row.day);
+    // The same conditions as day(): a stay over several days counts on each of them.
+    const any = this.db.prepare(`SELECT EXISTS (SELECT 1 FROM location_points WHERE recorded_at >= ?1 AND recorded_at < ?2)
+      OR EXISTS (SELECT 1 FROM location_visits WHERE end_at >= ?1 AND start_at < ?2)
+      OR EXISTS (SELECT 1 FROM location_activities WHERE end_at >= ?1 AND start_at < ?2) found`);
+    const days: string[] = [];
+    for (let at = Date.parse(`${from}T00:00:00Z`); at <= Date.parse(`${to}T00:00:00Z`); at += 86_400_000) {
+      const day = new Date(at).toISOString().slice(0, 10), { start, end } = locationDayBounds(day);
+      if ((any.get(start, end) as { found: number }).found) days.push(day);
+    }
+    return days;
   }
 
   /** One Asia/Taipei calendar day: its track, the places stayed at and the trips between them. */

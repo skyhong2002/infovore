@@ -34,7 +34,7 @@ export function cardKeywords(card: ActivitiesPage['cards'][number] | undefined):
 }
 
 export class PocketlogHttpError extends Error {
-  constructor(readonly status: number) { super(status === 401 ? 'PocketLog refused the key (expired or revoked?)' : `PocketLog HTTP ${status}`); }
+  constructor(readonly status: number) { super(status === 401 ? 'PocketLog HTTP 401: the key was refused (expired or revoked?)' : `PocketLog HTTP ${status}`); }
 }
 
 async function get<T>(config: PocketlogConfig, path: string, fetcher: typeof fetch): Promise<T> {

@@ -58,6 +58,11 @@ test('a Timeline import stores visits and trips that a newer export can refine',
   assert.equal(day.activities[0].mode, 'IN_BUS');
   assert.equal(day.distanceMeters, 4200, 'without phone fixes the Timeline trip distance is used');
   assert.deepEqual(repo.location.status().timelineRange, { from: '2026-03-02T17:00:00.000Z', to: '2026-03-03T01:30:00.000Z' });
+  // The week strip agrees with the days themselves, also inside a stay over several days.
+  repo.location.ingest({ deviceId: 'phone-1', source: 'timeline', points: [], activities: [], visits: [{ ...visit, start: '2026-03-06T20:00:00+08:00', end: '2026-03-08T10:00:00+08:00' }] });
+  const week = ['01', '02', '03', '04', '05', '06', '07', '08', '09'].map((value) => `2026-03-${value}`);
+  assert.deepEqual(repo.location.recordedDays(week[0], week.at(-1)!), week.filter((value) => { const found = repo.location.day(value); return found.visits.length + found.activities.length > 0; }));
+  assert.deepEqual(repo.location.recordedDays('2026-03-07', '2026-03-07'), ['2026-03-07']);
   // The previous Taipei day does not include it.
   assert.equal(repo.location.day('2026-03-02').visits.length, 0);
   repo.close();

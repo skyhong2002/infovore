@@ -47,7 +47,7 @@ export function statusPage(view: StatusView): string {
     return age === null || age > limit(source) * 3_600_000;
   };
   const facts = view.sources.map((source): SyncFacts => ({ source: source.source, at: source.lastFetched, delayed: isStale(source), error: source.error }));
-  const stateOf = (source: StatusSource) => syncState({ at: source.lastFetched, delayed: isStale(source), error: source.error });
+  const stateOf = (source: StatusSource) => syncState({ source: source.source, at: source.lastFetched, delayed: isStale(source), error: source.error });
   // What needs attention first; the rest keeps its order.
   const RANK: Record<SyncState, number> = { auth: 0, delayed: 1, never: 2, retrying: 3, fresh: 4 };
   const rows = [...view.sources].sort((a, b) => RANK[stateOf(a)] - RANK[stateOf(b)]).map((source) => {

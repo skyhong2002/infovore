@@ -65,7 +65,7 @@ const shortDay = (day: string, now: Date) => {
 // Marks the search text inside already escaped markup without touching tags or entities.
 function markMeta(markup: string, query: string): string {
   const needle = html(query).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return markup.split(/(<[^>]*>)/).map((part) => part.startsWith('<') ? part : part.replace(new RegExp(needle, 'gi'), '<mark>$&</mark>')).join('');
+  return markup.split(/(<[^>]*>)/).map((part) => part.startsWith('<') ? part : part.replace(new RegExp(`(${needle})|&[#\\w]+;`, 'gi'), (all, hit) => hit ? `<mark>${hit}</mark>` : all)).join('');
 }
 
 // Search also reads fields a row does not show, such as the album: name the one that matched.
@@ -96,7 +96,7 @@ export function activityRow(activity: Activity, options: LogOptions = {}, count 
   const date = parsed(activity);
   const time = date && activity.occurredAtPrecision === 'exact' ? clockFormat.format(date) : '';
   // A grouped row opens every entry behind it.
-  const href = count > 1 ? `/search?q=${encodeURIComponent(activity.title)}&source=${encodeURIComponent(activity.source)}&view=entries` : rowHref(activity);
+  const href = count > 1 ? `/search?q=${encodeURIComponent(activity.title)}&source=${encodeURIComponent(activity.source)}&kind=${encodeURIComponent(activity.mediaKind)}&view=entries` : rowHref(activity);
   const query = options.query?.trim() ?? '';
   const title = highlight(activity.title, query);
   const art = activity.image

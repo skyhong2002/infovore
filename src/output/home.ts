@@ -123,7 +123,7 @@ function syncLine(item: PlatformOverview): string {
   const sync = item.sync;
   if (!sync) return '';
   if (sync.state === 'never') return '<span class="home-platform-sync warn">Not synced yet</span>';
-  if (syncState({ at: sync.at, delayed: false, error: sync.error ?? null }) === 'auth') return '<span class="home-platform-sync warn">Needs a new key</span>';
+  if (syncState({ source: item.source, at: sync.at, delayed: false, error: sync.error ?? null }) === 'auth') return '<span class="home-platform-sync warn">Needs a new key</span>';
   const when = sync.at ? `<time datetime="${html(sync.at)}">${html(syncAge(sync.at))}</time>` : '';
   return sync.state === 'stale'
     ? `<span class="home-platform-sync warn">Sync delayed · last good data ${when}</span>`
@@ -266,13 +266,15 @@ function todaySection(data: HomepageData, latest: Activity | undefined, now = ne
   const health = (status: string) => items.filter((activity) => activity.source === 'health' && activity.status === status);
   const active = (snapshot?: DayflowSnapshot | null) => (snapshot?.extra.daily.find((day) => day.day === dayflowDay(now))?.activeMinutes ?? 0) * 60;
   const sleep = health('sleep').reduce((sum, activity) => sum + Number(activity.extra.asleepSeconds ?? activity.extra.sessionSeconds ?? 0), 0);
+  // Without stages only the recording's length is known, not the time asleep.
+  const staged = health('sleep').every((activity) => activity.extra.asleepSeconds !== undefined && activity.extra.asleepSeconds !== null);
   const steps = Number(health('steps')[0]?.extra.steps ?? 0);
   const workouts = health('workout').reduce((sum, activity) => sum + Number(activity.extra.durationMinutes ?? 0) * 60, 0);
   const songs = items.filter((activity) => activity.source === 'statsfm').length;
   // A late source keeps its place and says so; a quiet one is simply left out.
   const late = (source: string) => { const sync = data.platformOverviews?.find((item) => item.source === source)?.sync; return sync?.at && sync.state === 'stale' ? monthDay.format(new Date(sync.at)) : ''; };
   const facts: Array<[string, string, string, string?]> = [
-    [sleep ? timeAmount(sleep) : '', 'asleep', '/platforms/health#sleep', late('health')],
+    [sleep ? timeAmount(sleep) : '', staged ? 'asleep' : 'sleep recorded', '/platforms/health#sleep', late('health')],
     [steps ? steps.toLocaleString('en') : '', 'steps', '/platforms/health', late('health')],
     [workouts ? timeAmount(workouts) : '', 'exercise', '/platforms/health'],
     [active(data.dayflow) ? timeAmount(active(data.dayflow)) : '', 'at the computer', '/platforms/dayflow', late('dayflow')],
@@ -281,7 +283,7 @@ function todaySection(data: HomepageData, latest: Activity | undefined, now = ne
   ];
   const shown = facts.filter(([value, , , missing]) => value || missing);
   const newest = latest ? `<p class="today-latest">Latest: <strong>${html(latest.title)}</strong>${latest.extra.artist ? ` by ${html(latest.extra.artist)}` : ''}, ${latestWhen(latest, now).replace(/>(Today|Yesterday)/, (_, word: string) => `>${word.toLowerCase()}`)}</p>` : '';
-  return `<section class="today" aria-labelledby="today-title"><div class="section-heading"><div><h2 id="today-title">Today</h2><span class="today-date">${html(todayFormat.format(now))}</span></div><a href="/now#recent">Everything today →</a></div>${shown.length
+  return `<section class="today" aria-labelledby="today-title"><div class="section-heading"><div><h2 id="today-title">Today</h2><span class="today-date">${html(todayFormat.format(now))}</span></div><a href="/now#recent">Just happened →</a></div>${shown.length
     ? `<ul class="today-facts">${shown.map(([value, label, href, missing]) => `<li${value ? '' : ' class="late"'}><a href="${href}"><strong>${value || '—'}</strong><span>${label}</span>${value ? '' : `<small>last data ${html(missing!)}</small>`}</a></li>`).join('')}</ul>` : '<p class="muted">Nothing recorded yet today.</p>'}${newest}</section>`;
 }
 

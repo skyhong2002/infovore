@@ -1182,18 +1182,18 @@ export class Repository {
     const total = this.db.prepare(`SELECT COUNT(DISTINCT ${key}) count FROM activities WHERE ${clause}`).get(...params) as { count: number };
     // SQLite takes the bare columns from the row that holds MAX(occurred_at): the newest entry.
     const rows = this.db.prepare(`SELECT *, COUNT(*) entry_count, MAX(COALESCE(occurred_at, first_seen_at)) newest FROM activities WHERE ${clause}
-      GROUP BY ${key} ORDER BY CASE WHEN instr(lower(title), ?) > 0 THEN 0 ELSE 1 END, entry_count DESC, newest DESC LIMIT ?`)
-      .all(...params, (query.query ?? '').toLowerCase(), limit) as Record<string, unknown>[];
+      GROUP BY ${key} ORDER BY CASE WHEN instr(lower(title), lower(?)) > 0 THEN 0 ELSE 1 END, entry_count DESC, newest DESC LIMIT ?`)
+      .all(...params, query.query ?? '', limit) as Record<string, unknown>[];
     return { data: rows.map((row) => ({ activity: this.rowToActivity(row), count: Number(row.entry_count) })), total: Number(total.count) };
   }
 
   /** Artists, authors and venues whose own name contains the text, with how many public entries carry them. */
   searchPeople(text: string, limit = 6): Array<{ role: 'artist' | 'author' | 'venue'; name: string; count: number }> {
-    const needle = text.trim().toLowerCase();
+    const needle = text.trim();
     if (!needle) return [];
     return (['artist', 'author', 'venue'] as const).flatMap((role) => (this.db.prepare(`
       SELECT json_extract(extra_json, '$.${role}') name, COUNT(*) count FROM activities
-      WHERE visibility='public' AND instr(lower(json_extract(extra_json, '$.${role}')), ?) > 0
+      WHERE visibility='public' AND instr(lower(json_extract(extra_json, '$.${role}')), lower(?)) > 0
       GROUP BY name ORDER BY count DESC LIMIT ?`).all(needle, limit) as Array<{ name: string; count: number }>)
       .map((row) => ({ role, name: String(row.name), count: Number(row.count) })))
       .sort((a, b) => b.count - a.count).slice(0, limit);
@@ -1241,13 +1241,17 @@ export class Repository {
       WHERE visibility='public' AND occurred_precision IN ('exact', 'day') AND occurred_at>=? AND occurred_at<? GROUP BY month`)
       .all(start, end) as Array<{ month: number; count: number }>) months[Number(row.month) - 1] = Number(row.count);
     // Songs are ranked by plays; everything else by its own rating, then by how often it came back.
-    const rows = this.db.prepare(`SELECT * FROM (
-      SELECT *, ROW_NUMBER() OVER (PARTITION BY media_kind ORDER BY
-        CASE WHEN media_kind='music' THEN entry_count ELSE COALESCE(best, 0) END DESC, entry_count DESC, newest DESC) position FROM (
-        SELECT *, COUNT(*) entry_count, MAX(rating_value * 1.0 / rating_scale) best, MAX(occurred_at) newest FROM activities
+    // A title met more than once is shown by its best rated entry, then its newest.
+    const rows = this.db.prepare(`SELECT a.*, ranked.entry_count FROM (
+      SELECT id, entry_count, ROW_NUMBER() OVER (PARTITION BY media_kind ORDER BY
+        CASE WHEN media_kind='music' THEN entry_count ELSE COALESCE(rated, 0) END DESC, entry_count DESC, newest DESC) position FROM (
+        SELECT id, media_kind, rating_value * 1.0 / rating_scale rated, COUNT(*) OVER same entry_count, MAX(occurred_at) OVER same newest,
+          ROW_NUMBER() OVER (PARTITION BY media_kind, source, lower(title) ORDER BY rating_value * 1.0 / rating_scale DESC, occurred_at DESC) pick
+        FROM activities
         WHERE visibility='public' AND occurred_at>=? AND occurred_at<? AND media_kind IN ('music','movie','show','anime','manga','game','book','event')
           AND COALESCE(status, '') NOT IN ('planned','plantowatch','to-read','backlog','wishlist','upcoming','ticketed')
-        GROUP BY media_kind, source, lower(title))) WHERE position<=?`).all(start, end, perKind) as Record<string, unknown>[];
+        WINDOW same AS (PARTITION BY media_kind, source, lower(title))) WHERE pick=1) ranked
+      JOIN activities a ON a.id=ranked.id WHERE ranked.position<=? ORDER BY a.media_kind, ranked.position`).all(start, end, perKind) as Record<string, unknown>[];
     const kinds = new Map<string, Array<{ activity: Activity; count: number }>>();
     for (const row of rows) {
       const activity = this.rowToActivity(row);

@@ -10,9 +10,12 @@ import { html, sourceLabel } from './pages.js';
 export type SyncState = 'fresh' | 'retrying' | 'auth' | 'delayed' | 'never';
 export interface SyncFacts { source: string; at: string | null; delayed: boolean; error: string | null }
 
-export function syncState({ at, delayed, error }: Omit<SyncFacts, 'source'>): SyncState {
+// Read with a key of ours; the others are public pages, where a 403 is a block, not a bad key.
+const KEYED_SOURCES = new Set(['simkl', 'hardcover', 'pocketlog']);
+
+export function syncState({ source, at, delayed, error }: SyncFacts): SyncState {
   if (!at) return 'never';
-  if (/\b(401|403)\b/.test(error ?? '')) return 'auth';
+  if (KEYED_SOURCES.has(source) && /\bHTTP (401|403)\b/.test(error ?? '')) return 'auth';
   if (delayed) return 'delayed';
   return error ? 'retrying' : 'fresh';
 }

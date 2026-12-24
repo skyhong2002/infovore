@@ -1188,7 +1188,7 @@ app.get('/search', (c) => {
     : undefined;
   // A search finds things first (a song once, with its count); every single
   // play or session is one step away.
-  const grouped = filters.query && c.req.query('view') !== 'entries'
+  const grouped = filters.query && !offset && c.req.query('view') !== 'entries'
     ? { titles: repository.searchTitles({ query: filters.query, source: filters.source || undefined, kind: filters.kind || undefined }),
       people: filters.kind || filters.source ? [] : repository.searchPeople(filters.query) } : null;
   c.header('Cache-Control', 'no-cache');
