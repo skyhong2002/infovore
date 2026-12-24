@@ -43,7 +43,7 @@ export function sleepSection(extra: HealthConnectExtra): string {
   const sleeping = main.segments.filter((segment) => !['awake', 'unknown'].includes(segment.stage));
   const onset = sleeping[0]?.startTime;
   const wake = sleeping.at(-1)?.endTime;
-  const rows = visible.map((day) => day.intervals.map((session, index) => {
+  const rows = visible.map((day) => day.intervals.map((session) => {
     const range = `${calendar(session.startTime)} ${clock(session.startTime)} → ${calendar(session.endTime)} ${clock(session.endTime)}`;
     const segments = session.segments.map((segment) => {
       const left = position(sleepHour(day.day, segment.startTime));
@@ -54,7 +54,7 @@ export function sleepSection(extra: HealthConnectExtra): string {
     const breakdown = stages.filter(({ key }) => session.stageSeconds[key] > 0).map(({ key, label }) => `<span><i class="sleep-color ${key}"></i>${label}<strong>${duration(session.stageSeconds[key])}</strong></span>`).join('');
     return `<details class="sleep-row">
       <summary class="sleep-row-summary" aria-label="${html(`${range}, asleep ${asleep(session)}, show stages`)}">
-        <span class="sleep-date" title="${html(range)}"><time datetime="${html(day.day)}">${html(calendar(`${day.day}T12:00:00+08:00`))}</time><span class="sleep-hours">${clock(session.startTime)}–${clock(session.endTime)}</span>${day.sessions > 1 ? `<small>${index + 1}/${day.sessions}</small>` : ''}</span>
+        <span class="sleep-date" title="${html(range)}"><time datetime="${html(day.day)}">${html(calendar(`${day.day}T12:00:00+08:00`))}</time><span class="sleep-hours">${clock(session.startTime)}–${clock(session.endTime)}</span>${day.sessions > 1 && session.sessionSeconds < Math.max(...day.intervals.map((other) => other.sessionSeconds)) ? '<small>nap</small>' : ''}</span>
         <span class="sleep-track" role="img" aria-label="${html(range)}">${grid}${segments}</span>
         <span class="sleep-quality"><strong>${asleep(session)}</strong><span title="Sleep efficiency, not a sleep score">${session.efficiency === null ? '—' : `${session.efficiency}%`}</span><span class="sleep-expand" aria-hidden="true">▸</span></span>
       </summary>

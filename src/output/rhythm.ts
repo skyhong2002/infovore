@@ -33,11 +33,11 @@ export function buildRhythmCard(owner: string, days: CoverageDay[]): Promise<str
         text('Activity rhythm', { fontSize: 30, fontWeight: 700 }),
         text(`${days.at(-1)?.day ?? ''} — ${days[0]?.day ?? ''} · Taipei`, { fontSize: 11, color: '#92949c', marginTop: 7 }),
       ], { flexDirection: 'column' }),
-      row([text(timeAmount(total), { fontSize: 30, fontWeight: 700 }), text('recorded / 168h', { fontSize: 11, color: '#92949c', marginTop: 7 })], { flexDirection: 'column', alignItems: 'flex-end' }),
+      row([text(total ? timeAmount(total) : '0h', { fontSize: 30, fontWeight: 700 }), text('recorded / 168h', { fontSize: 11, color: '#92949c', marginTop: 7 })], { flexDirection: 'column', alignItems: 'flex-end' }),
     ], { justifyContent: 'space-between', marginTop: 14 }),
     row([0, 6, 12, 18, 24].map(hour => text(hour === 24 ? '24h' : String(hour).padStart(2, '0'), { fontSize: 10, color: '#92949c' })), { justifyContent: 'space-between', marginTop: 20, marginBottom: 2 }),
     ...days.map(day => row([
-      row([text(day.day.slice(5), { fontSize: 11, color: '#b8bbc4' }), text(`${timeAmount(day.recordedSeconds)} / 24h`, { fontSize: 11, color: '#b8bbc4' })], { justifyContent: 'space-between', marginBottom: 6 }),
+      row([text(day.day.slice(5), { fontSize: 11, color: '#b8bbc4' }), text(day.recordedSeconds ? `${timeAmount(day.recordedSeconds)} / 24h` : 'nothing recorded', { fontSize: 11, color: '#b8bbc4' })], { justifyContent: 'space-between', marginBottom: 6 }),
       row([
         ...Array.from({ length: 25 }, (_, i) => h('div', { style: { display: 'flex', position: 'absolute', left: Math.min(width - 1, width * i / 24), top: 0, bottom: 0, width: 1, backgroundColor: i % 6 ? '#292b31' : '#3a3c44' } })),
         ...(day.lanes.length ? day.lanes : [{ source: '', spans: [] }]).map(lane => row(lane.spans.map(span => h('div', { style: { display: 'flex',

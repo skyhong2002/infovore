@@ -182,7 +182,7 @@ export function searchPage(ownerName: string, filters: SearchFilters, page: Acti
   };
   const active = Boolean(filters.query || filters.source || filters.kind);
   const searchable = Object.values(bySource).reduce((total, count) => total + count, 0);
-  const intro = `<section class="page-intro search-intro"><div><h1>Search</h1><p>Titles, artists, channels, venues and tags from the media platforms and events ${html(ownerName)} has synced.</p></div></section>`;
+  const intro = `<section class="page-intro search-intro${active ? ' searching' : ''}"><div><h1>Search</h1><p>Titles, artists, channels, venues and tags from the media platforms and events ${html(ownerName)} has synced.</p></div></section>`;
   const form = searchForm(filters, !active);
   // Platforms keep their place by size; while filtering, the ones with matches come first.
   const countOf = (source: string) => matchingBySource ? matchingBySource[source] ?? 0 : bySource[source];
@@ -215,7 +215,7 @@ export function searchPage(ownerName: string, filters: SearchFilters, page: Acti
   const previous = page.offset > 0 ? `<a class="button" href="${params({ offset: Math.max(0, page.offset - page.limit) })}">← Newer</a>` : '<span></span>';
   const next = page.offset + page.limit < page.total ? `<a class="button" href="${params({ offset: page.offset + page.limit })}">Older →</a>` : '<span></span>';
   const pager = !groups && page.total > page.limit ? `<nav class="pager" aria-label="Pagination">${previous}<span class="muted">${page.offset + 1}–${Math.min(page.total, page.offset + page.limit)} of ${page.total.toLocaleString('en')}</span>${next}</nav>` : '';
-  return shell(`${ownerName} · search${filters.query ? ` · ${filters.query}` : ''}`, `${intro}${form}${scope}${sourceChips}${kindChips}${summary}${views}${results}${pager}${inlineScript(CHIP_STRIP_SCRIPT)}`, 'search', '', { noindex: true });
+  return shell(`${ownerName} · search${filters.query ? ` · ${filters.query}` : ''}`, `${intro}${form}${filters.query ? '' : scope}<div class="filter-rows">${sourceChips}${kindChips}</div>${summary}${views}${results}${pager}${filters.query ? scope : ''}${inlineScript(CHIP_STRIP_SCRIPT)}`, 'search', '', { noindex: true });
 }
 
 function searchForm(filters: SearchFilters, autofocus = false): string {

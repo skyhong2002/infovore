@@ -552,7 +552,7 @@ test('time spent surfaces on the homepage, platform pages, /stats, and the JSON 
   const statsHtml = await stats.text();
   assert.match(statsHtml, /Every period side by side/);
   // One window at a time, as links; an unknown window falls back to 28 days.
-  const windowOf = async (path: string) => load(await (await app.request(path)).text())('.segmented a[aria-current]').text();
+  const windowOf = async (path: string) => load(await (await app.request(path)).text())('.segmented a[aria-current]').attr('aria-label');
   assert.equal(await windowOf('/stats'), 'Last 28 days');
   assert.equal(await windowOf('/stats?window=week'), 'This week');
   assert.equal(await windowOf('/stats?window=nonsense'), 'Last 28 days');

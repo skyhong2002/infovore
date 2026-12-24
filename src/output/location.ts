@@ -25,6 +25,7 @@ header .row{min-height:72px}.brand{text-decoration:none;font-size:22px;font-weig
 #error{color:var(--error);margin-top:10px;font-size:15px}#error:empty{margin:0}#unlock code{font-size:13px}
 main{padding-block-end:44px}.heading{padding-block:28px 20px}.heading .meta{margin-top:4px}.tools,.dates{flex-wrap:wrap;gap:8px}.dates button,.icon{min-width:48px;padding:6px 10px;font-size:21px}
 .week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:16px}.week button{display:grid;justify-items:center;gap:1px;min-height:62px;padding:6px 2px 8px;border-radius:12px;font-weight:400;line-height:1.25}.week span{color:var(--muted);font-size:14px}.week b{font-size:18px;font-variant-numeric:tabular-nums}.week i{width:6px;height:6px;border-radius:50%;background:transparent}.week .has i{background:var(--track)}.week [aria-current]{background:var(--accent);border-color:var(--accent);color:var(--bg)}.week [aria-current] span{color:inherit}.week [aria-current].has i{background:currentColor}.week button:disabled{opacity:.4;cursor:default}
+.secret{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.secret input{width:100%}
 .picker{display:grid;position:relative;width:178px;min-height:48px;place-items:center;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
 .picker:hover{box-shadow:inset 0 0 0 1px var(--accent)}#dateText{font-weight:600;white-space:nowrap}
 #day{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding-inline:6px}
@@ -37,7 +38,8 @@ main{padding-block-end:44px}.heading{padding-block:28px 20px}.heading .meta{marg
 .map{height:clamp(320px,49vh,540px);position:relative;overflow:hidden;background:var(--line);touch-action:none;cursor:grab;isolation:isolate}
 .map:focus-visible{outline-offset:-4px}.map:active{cursor:grabbing}.map img{position:absolute;width:256px;height:256px;user-select:none;-webkit-user-drag:none;pointer-events:none}
 #overlay,#plane{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#plane{transform-origin:0 0}
-@media(prefers-color-scheme:dark){#tiles img{filter:invert(.83) hue-rotate(180deg) saturate(.6)}}
+@media(prefers-color-scheme:dark){#tiles img{filter:invert(.83) hue-rotate(180deg) saturate(.6)}#fog img{filter:invert(1) opacity(.42)}}
+.fogkey{width:16px;height:16px;border-radius:4px;border:1px solid var(--line);background:rgba(17,24,39,.59)}@media(prefers-color-scheme:dark){.fogkey{background:rgba(238,231,216,.3)}}
 .zoom{position:absolute;right:12px;top:12px;display:grid;gap:6px}.zoom button{width:48px;font-size:22px;padding:0;box-shadow:0 2px 8px #1112}
 .credit{position:absolute;right:0;bottom:0;background:var(--card);font-size:12px;padding:4px 8px;border-top-left-radius:8px}
 .legend{padding:6px 18px;flex-wrap:wrap;gap:12px;min-height:56px}.legend span:before,.kind:before{content:"";display:inline-block;width:10px;height:10px;background:var(--accent);border-radius:50%;margin-right:6px}
@@ -66,9 +68,9 @@ main{padding-block-end:44px}.heading{padding-block:28px 20px}.heading .meta{marg
   <div class="label">私人位置紀錄</div><h1>位置足跡</h1>
   <p>解鎖後就能查看手機記錄的路線，以及從 Google 地圖時間軸匯入的停留與移動。</p>
   <label for="token">存取金鑰</label>
-  <input id="token" type="password" autocomplete="off" required minlength="32" aria-describedby="hint error" placeholder="貼上至少 32 個字元的金鑰">
+  <div class="secret"><input id="token" type="password" autocomplete="off" spellcheck="false" required minlength="32" aria-describedby="hint error" placeholder="貼上金鑰"><button type="button" id="reveal" aria-pressed="false" aria-controls="token">顯示</button></div>
   <p id="error" role="alert"></p>
-  <p class="meta" id="hint">使用 App「連線設定」的 <code>HEALTH_CONNECT_TOKEN</code>。若伺服器另設 <code>LOCATION_TOKEN</code>，請用該金鑰。</p>
+  <p class="meta" id="hint">就是 Infovore App「連線設定」裡的存取金鑰，至少 32 個字元。伺服器若另設了位置專用金鑰，請改用那一把。</p>
   <button id="submit" class="primary">解鎖</button>
   <button type="button" id="cancel" hidden>取消</button>
   <p class="meta privacy">金鑰只保留在此分頁。鎖定、重新整理網頁或離開後，需要再次輸入。</p>
@@ -92,7 +94,7 @@ main{padding-block-end:44px}.heading{padding-block:28px 20px}.heading .meta{marg
           <div class="zoom"><button id="zoomIn" aria-label="放大">+</button><button id="zoomOut" aria-label="縮小">−</button></div>
           <div class="credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></div>
         </div>
-        <div class="legend meta" id="legend"><span class="track" id="trackKey">路線</span><span id="visitKey">停留</span><label id="fogLabel"><input id="fogToggle" type="checkbox">顯示迷霧</label><button id="fit">顯示全程</button></div>
+        <div class="legend meta" id="legend"><span class="track" id="trackKey">路線</span><span id="visitKey">停留</span><label id="fogLabel"><input id="fogToggle" type="checkbox"><i class="fogkey" aria-hidden="true"></i>未探索的地方</label><button id="fit">顯示全程</button></div>
         <p id="noMap" class="meta" hidden>這一天的移動沒有座標，無法顯示路線。</p>
         <p id="tileError" class="meta" role="status" hidden></p>
       </section>
@@ -372,7 +374,8 @@ function timeline() {
     const kind = node('span',v ? '停留' : '移動',v ? 'kind stop' : 'kind');
     if (v) kind.prepend(node('b',index+1));
     head.append(kind,node('span',clock(item.start)+' – '+clock(item.end),'time'));
-    const detail = v ? coords(v.lat,v.lng) : a.distanceMeters ? km(a.distanceMeters) : '';
+    // A named stop needs no coordinates; they stay one tap away on the map links.
+    const detail = v ? (title === '停留地點' ? coords(v.lat,v.lng) : '') : a.distanceMeters ? km(a.distanceMeters) : '';
     row.append(head,node('h3',title),node('p',duration(minutes(item.start,item.end))+(detail ? ' · '+detail : ''),'meta'));
     const points = v ? [[v.lat,v.lng]] : tripPoints(a);
     if (points.length) {
@@ -428,6 +431,7 @@ function lock() {
   clear();
   dayInput.value = dayInput.max = today();
   $('dateText').textContent = '';
+  known = new Set();
   $('week').replaceChildren();
   $('token').value = $('error').textContent = '';
   $('token').removeAttribute('aria-invalid');
@@ -437,6 +441,9 @@ function lock() {
   $('token').readOnly = $('submit').disabled = $('refresh').disabled = false;
   $('submit').textContent = '解鎖';
   $('fogToggle').checked = false;
+  $('token').type = 'password';
+  $('reveal').textContent = '顯示';
+  $('reveal').setAttribute('aria-pressed','false');
 }
 const localDay = v => new Date(Date.parse(v)+8*3600000).toISOString().slice(0,10);
 function notice(title,detail,action) {
@@ -510,9 +517,11 @@ function weekOf(day) {
   return Array.from({length:7},(_,i) => shift(last,i-6));
 }
 const weekday = day => '日一二三四五六'[new Date(day+'T12:00:00Z').getUTCDay()];
+let known = new Set();
 function showWeek(day,recorded) {
+  for (const value of recorded) known.add(value);
   $('week').replaceChildren(...weekOf(day).map(value => {
-    const has = recorded.includes(value), button = node('button');
+    const has = known.has(value), button = node('button');
     button.type = 'button';
     if (has) button.className = 'has';
     if (value === day) button.setAttribute('aria-current','date');
@@ -548,6 +557,7 @@ async function load() {
     $('submit').textContent = $('announce').textContent = '正在解鎖…';
   } else {
     $('dateLabel').textContent = label;
+    showWeek(day,[]);
     notice('正在讀取位置紀錄…','');
   }
   try {
@@ -572,8 +582,10 @@ async function load() {
       const draft = $('token').value;
       lock();
       if (e.unauthorized) {
+        // Keep what was typed: most mistakes are a missing end, not a wrong key.
+        $('token').value = draft;
         $('token').setAttribute('aria-invalid','true');
-        $('error').textContent = '金鑰無效。請核對設定並貼上完整金鑰。';
+        $('error').textContent = '這把金鑰無法解鎖。請和 App「連線設定」裡的金鑰比對，常見原因是少貼了幾個字。';
       } else {
         $('token').value = draft;
         $('error').textContent = '無法連線。請確認網路後再按「解鎖」。';
@@ -582,7 +594,7 @@ async function load() {
     } else {
       clear();
       $('dateLabel').textContent = label;
-      notice('無法讀取這一天的紀錄','請確認網路連線後再試一次。','重試');
+      notice('無法讀取 '+Number(day.slice(5,7))+' 月 '+Number(day.slice(8))+' 日的紀錄','請確認網路連線後再試一次。','重試');
       $('retry').onclick = load;
       if (retrying) $('retry').focus();
     }
@@ -609,6 +621,12 @@ $('explore').onclick = () => {
   map.focus();
 };
 $('fogToggle').onchange = draw;
+$('reveal').onclick = () => {
+  const show = $('token').type === 'password';
+  $('token').type = show ? 'text' : 'password';
+  $('reveal').textContent = show ? '隱藏' : '顯示';
+  $('reveal').setAttribute('aria-pressed',String(show));
+};
 $('cancel').onclick = $('logout').onclick = () => { lock(); $('token').focus(); };
 $('refresh').onclick = load;
 function selectDay(value) {

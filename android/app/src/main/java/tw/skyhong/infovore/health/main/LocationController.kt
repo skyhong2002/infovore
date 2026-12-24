@@ -294,6 +294,7 @@ class LocationController(
         section.setSummary(
             // A paused recorder says so first; "won't resume after a reboot" is only about one that runs.
             when {
+                importState.failed -> listOf(host.string(R.string.location_summary_import_failed), ui.state.summary).joinToString(" · ")
                 locationOff -> host.string(R.string.location_summary_phone_off)
                 ui.state == LocationState.PAUSED && fixAge != null -> host.string(R.string.location_summary_paused, fixAge)
                 ui.state == LocationState.RECORDING -> listOfNotNull(
@@ -310,8 +311,8 @@ class LocationController(
                 else -> ui.state.summary
             },
             // Recording is working: the reboot note is a reminder, not a fault.
-            if (ui.state == LocationState.RECORDING && uploadFailed) Tone.WARNING else statusTone,
-            idle = ui.state == LocationState.OFF,
+            if (importState.failed) Tone.ERROR else if (ui.state == LocationState.RECORDING && uploadFailed) Tone.WARNING else statusTone,
+            idle = ui.state == LocationState.OFF && !importState.failed,
         )
         backgroundButton.visibility = if (recordingWithoutBackground) View.VISIBLE else View.GONE
         kit.setFilled(backgroundButton, !fixOfferedElsewhere())

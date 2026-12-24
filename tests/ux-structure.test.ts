@@ -33,7 +33,7 @@ test('Home and /status say the same thing about the same platforms', () => {
   const sentence = syncProblems(facts).join(' ');
   assert.match(sentence, /PocketLog refused the saved key.*1 platform is showing older data: Simkl\..*stats\.fm has never synced\./);
   // Visitors read which numbers are old; keys and failures stay on /status.
-  assert.match(home('.notice').text(), /PocketLog has stopped updating\. Simkl is from/);
+  assert.match(home('.notice').text(), /PocketLog cannot refresh, so its numbers will fall behind\. Simkl is from/);
   assert.match(home('.notice').text(), /stats\.fm has no data yet\./);
   assert.doesNotMatch(home('.notice').text(), /key|refused|HTTP/);
   assert.equal(home('.notice a').attr('href'), '/status');
@@ -43,6 +43,16 @@ test('Home and /status say the same thing about the same platforms', () => {
   assert.deepEqual(status('.status-chip').map((_, chip) => status(chip).attr('class')).get(), ['status-chip bad', 'status-chip warn', 'status-chip idle', 'status-chip ok']);
   // Nothing ever arrived: no claim about "last good data".
   assert.deepEqual(syncProblems(facts.map((fact) => ({ ...fact, at: null }))), ['No platform has synced yet.']);
+});
+
+test('a healthy site says so on Home, with the way to check', () => {
+  const sync = (at: string) => ({ state: 'fresh' as const, at });
+  const page = (state: 'fresh' | 'stale') => load(homePage({ ...base, lastUpdated: 'Dec 20, 20:20 GMT+8', allActivities: [activity('a', {})], platformOverviews: [
+    { source: 'kitsu', image: '', title: 'T', detail: 'D', sync: sync(ago(1)) }, { source: 'simkl', image: '', title: 'T', detail: 'D', sync: { state, at: ago(80) } }] }));
+  assert.equal(page('fresh')('.home-fresh a').text(), 'All 2 sources up to date');
+  assert.equal(page('fresh')('.home-fresh a').attr('href'), '/status');
+  assert.equal(page('stale')('.home-fresh a').length, 0, 'never next to the warning that some are not');
+  assert.equal(page('stale')('.notice').length, 1);
 });
 
 test('a platform page says how old its data is and what to do about it', () => {
@@ -112,6 +122,9 @@ test('a year in review gives each medium its own favourites and shows how the ye
   const $ = load(await (await app.request('/wrapped/2009')).text());
   assert.match($('main').text(), /Films[\s\S]*Best film[\s\S]*Fine film/);
   assert.doesNotMatch($('main').text(), /Queued film|\b1 platforms/);
+  // The opening names what stood out before any list.
+  assert.match($('.moments').text(), /Best ratedBest filmFilm, 10 out of 10/);
+  assert.ok($('main').text().indexOf('Best rated') < $('main').text().indexOf('Activities'));
 });
 
 test('sleep means time asleep everywhere on the Health page, on the day of waking', () => {

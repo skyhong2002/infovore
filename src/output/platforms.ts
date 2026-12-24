@@ -71,9 +71,9 @@ const hiddenStats = new Set([
 // over its 30-day report, unlike Home's wall-clock agent time.
 const statLabels: Record<string, string> = {
   playedThisYear: 'Played this year', gamesPlayed: 'Games played', backlog: 'In backlog',
-  animeCompleted: 'Anime finished', animeEpisodes: 'Episodes watched', animeHours: 'Hours of anime', mangaCompleted: 'Manga finished', mangaChapters: 'Chapters read',
+  animeCompleted: 'Anime finished', animeEpisodes: 'Episodes watched', animeHours: 'Hours of anime, as Kitsu counts', mangaCompleted: 'Manga finished', mangaChapters: 'Chapters read',
   weeklyStreams: 'Streams this week', weeklyMinutes: 'Minutes this week', weeklyUniqueTracks: 'Different tracks', weeklyUniqueArtists: 'Different artists',
-  moviesCompleted: 'Movies watched', showsWatching: 'Shows in progress', showsCompleted: 'Shows finished', totalMinutes: 'Minutes in total',
+  moviesCompleted: 'Movies watched', showsWatching: 'Shows in progress', showsCompleted: 'Shows finished', totalMinutes: 'Minutes in total, as Simkl counts',
   readCount: 'Books read', currentlyReadingCount: 'Reading now', toReadCount: 'To read',
   watchEvents: 'Watches in 28 days', uniqueVideos: 'Different videos', uniqueChannels: 'Different channels', estimatedHours: 'Hours in 28 days', lifetimeWatches: 'Watches in total', lifetimeHours: 'Hours in total',
   recordedDays: 'Recorded days', weeklyHours: 'Hours this week', weeklyActiveHours: 'Active hours this week',
@@ -95,13 +95,16 @@ export const timeNotes: Record<string, string> = {
   health: 'Measured from Health Connect exercise-session start and end times. Raw biometric samples remain outside the public timeline and feeds.',
 };
 
+// These report only a lifetime total; time counts from the first sync that saw it grow.
+const ACCRUED = new Set(['simkl', 'kitsu']);
+
 function timeSection(timeSpent: SourceTimeSpent): string {
   const windows = timeSpent.windows;
   if (!windows.allTime) return '';
   const approx = timeSpent.method === 'estimated' ? '~' : '';
   const heading = timeSpent.source === 'health' ? 'Exercise time' : 'Time spent';
   const note = timeNotes[timeSpent.source];
-  const cells: Array<[string, number]> = [['Today', windows.day], ['This week', windows.week], ['This month', windows.month], ['This year', windows.year], ['All time', windows.allTime]];
+  const cells: Array<[string, number]> = [['Today', windows.day], ['This week', windows.week], ['This month', windows.month], ['This year', windows.year], [ACCRUED.has(timeSpent.source) ? 'Since tracking began' : 'All time', windows.allTime]];
   return `<section class="time-strip"><h2>${heading}</h2>${info(`${timeSpent.method === 'estimated' ? 'Estimated (~). ' : 'Measured. '}${note ?? ''}`)}<dl>${cells.map(([name, seconds]) => `<div><dt>${name}</dt><dd>${seconds ? approx + timeAmount(seconds) : '—'}</dd></div>`).join('')}</dl></section>`;
 }
 
@@ -189,7 +192,7 @@ function topicChips(title: string, value: unknown): string {
     <div class="platform-tags">${items.map((item) => `<span>${html(item.name)} <b>${html(item.watches)}</b></span>`).join('')}</div></section>`;
 }
 
-function workoutSection(entries: MediaEntry[]): string {
+function workoutSection(entries: MediaEntry[], total: number): string {
   const workouts = entries.filter((entry) => entry.status === 'workout');
   if (!workouts.length) return '';
   const longest = Math.max(1, ...workouts.map((entry) => Number(entry.extra.durationMinutes ?? 0)));
@@ -199,10 +202,10 @@ function workoutSection(entries: MediaEntry[]): string {
     const time = Number.isFinite(at.getTime()) ? `, started ${clock.format(at)}` : '';
     return dayRow(taipeiDay(at), `<span style="width:${Math.max(1, Math.round(minutes / longest * 100))}%"></span>`, `${minutes} min`, `<b>${html(entry.title)}</b>${time}`);
   });
-  return `<section><div class="platform-section-heading"><h2>Workouts</h2><span>${workouts.length} recorded</span></div>${foldedDays(rows)}</section>`;
+  return `<section><div class="platform-section-heading"><h2>Workouts</h2><span>${total > workouts.length ? `Latest ${workouts.length} of ${total}` : `${workouts.length} recorded`}</span></div>${foldedDays(rows)}</section>`;
 }
 
-function healthDetails(extra: HealthConnectExtra, entries: MediaEntry[]): string {
+function healthDetails(extra: HealthConnectExtra, entries: MediaEntry[], workoutTotal: number): string {
   const daily = Array.isArray(extra.daily) ? extra.daily.slice(0, 30) : [];
   const latest = extra.latest ?? {};
   const measurement = (name: string, value: string, at: string | null) =>
@@ -234,7 +237,7 @@ function healthDetails(extra: HealthConnectExtra, entries: MediaEntry[]): string
   return `${measurements ? `<section><div class="platform-section-heading"><h2>Latest measurements</h2></div><div class="platform-stats">${measurements}</div></section>` : ''}
     <section><div class="platform-section-heading"><h2>Last 30 days</h2><span>Taipei calendar days</span></div>
     ${dayRows.length ? foldedDays(dayRows) : '<div class="empty-state"><strong>No daily summaries yet</strong><p>They fill in as the first import progresses.</p></div>'}</section>
-    ${workoutSection(entries)}
+    ${workoutSection(entries, workoutTotal)}
     <section><div class="platform-section-heading"><h2>What is stored</h2><span>Private record counts</span></div>
     <div class="platform-tags">${coverage || '<span>Waiting for Health Connect data</span>'}</div>
     <div class="platform-note">This page exposes daily aggregates, recent workout summaries, and sleep start/end times with sleep stages. Raw heart-rate samples, record identifiers, device identifiers, notes, and the names of the apps that wrote the data remain private.</div></section>`;
@@ -388,7 +391,7 @@ export function platformPage(
     ${freshness ? syncNotice(freshness, (iso) => `${noticeTime.format(new Date(iso))}, ${syncAge(iso, now)}`) : ''}
     ${stats && !blank ? `<section class="platform-stats platform-totals" aria-label="Totals">${stats}</section>` : ''}
     ${timeSpent ? timeSection(timeSpent) : ''}
-    <div class="platform-main">${source === 'health' ? `${sleepSection(extra as unknown as HealthConnectExtra)}${healthDetails(extra as unknown as HealthConnectExtra, snapshot.entries)}` : ''}${leadHtml}${extras}${platformEntries}${libraryHtml}${cards}${about}</div>${inlineScript(CHIP_STRIP_SCRIPT)}`;
+    <div class="platform-main">${source === 'health' ? `${sleepSection(extra as unknown as HealthConnectExtra)}${healthDetails(extra as unknown as HealthConnectExtra, snapshot.entries, Number(snapshot.stats.workouts ?? 0))}` : ''}${leadHtml}${extras}${platformEntries}${libraryHtml}${cards}${about}</div>${inlineScript(CHIP_STRIP_SCRIPT)}`;
   // Health keeps Health Connect's own blue.
   return shell(`${definition.title} · ${snapshot.profile.name}`, source === 'health' ? `<div class="health-platform">${body}</div>` : body, 'platforms', '', { path: platformPath(source) });
 }

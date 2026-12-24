@@ -820,7 +820,9 @@ app.get('/', (c) => measureRead('homepage', () => {
     daily: repository.dailyTime(now),
     newEntries: (() => {
       const week = repository.countNewSince(new Date(now.getTime() - 7 * 86_400_000).toISOString());
-      return { week, previous: repository.countNewSince(new Date(now.getTime() - 14 * 86_400_000).toISOString()) - week };
+      return { week, previous: repository.countNewSince(new Date(now.getTime() - 14 * 86_400_000).toISOString()) - week,
+        // By when it happened: a first import of old entries is not a busy week.
+        happened: repository.queryActivities({ since: new Date(now.getTime() - 7 * 86_400_000).toISOString(), until: now.toISOString(), limit: 1 }).total };
     })(),
     cloudTerms: currentCloudTerms(),
     inProgress: selectCurrent([...combined, ...presentCandidates()], now).current,
@@ -936,7 +938,7 @@ app.get('/cards', (c) => {
     const embed = `[![${title}](${config.publicBaseUrl}/card/${name}.webp)](${config.publicBaseUrl})`;
     const tag = `<a href="${config.publicBaseUrl}"><img src="${config.publicBaseUrl}/card/${name}.webp" width="520" alt="${title}"></a>`;
     return `<li class="card-item" id="${name}"><a class="card-preview" href="/card/${name}.svg?v=${version(name)}"><img src="/card/${name}.webp?v=${version(name)}" alt="${html(title)} card, full size" width="520" loading="lazy"></a>
-      <h3>${html(title)}</h3>${note ? `<p>${html(note)}</p>` : ''}<div class="card-actions"><button type="button" class="button" data-copy="${html(embed)}" hidden>Copy Markdown</button><button type="button" class="button" data-copy="${html(tag)}" hidden>Copy HTML</button><a href="/card/${name}.svg" aria-label="${html(title)} as SVG">SVG</a><a href="/card/${name}.png" aria-label="${html(title)} as PNG">PNG</a><a href="/card/${name}.webp" aria-label="${html(title)} as WebP">WebP</a></div></li>`;
+      <h3>${html(title)}</h3>${note ? `<p>${html(note)}</p>` : ''}<div class="card-actions"><span class="card-copy"><button type="button" class="button" data-copy="${html(embed)}" hidden>Copy Markdown</button><button type="button" class="button" data-copy="${html(tag)}" hidden>Copy HTML</button></span><span class="card-formats"><a href="/card/${name}.svg" aria-label="${html(title)} as SVG">SVG</a><a href="/card/${name}.png" aria-label="${html(title)} as PNG">PNG</a><a href="/card/${name}.webp" aria-label="${html(title)} as WebP">WebP</a></span></div></li>`;
   };
   const group = (id: string, title: string, link: string, items: string) => `<section class="content-section" id="${id}"><div class="section-heading"><div><h2>${html(title)}</h2></div>${link}</div><ul class="card-grid">${items}</ul></section>`;
   const across = group('all', 'Across platforms', '', card('now', 'In progress, up next, and the latest item from each platform')

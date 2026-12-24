@@ -65,6 +65,7 @@ export function timeScope(sources: string[]): string {
   return `${included}Computer activity (Dayflow) and sleep are not in this table, so its totals are smaller than “Time by platform” on Home; see <a href="/platforms/dayflow">Dayflow</a> and <a href="/platforms/health#sleep">Sleep</a>.${agents} Overlapping activity is counted per platform, so totals can exceed wall-clock time.`;
 }
 
+const SHORT: Record<TimeWindowKey, string> = { last24h: '24h', last28d: '28d', day: 'Day', week: 'Week', month: 'Month', year: 'Year', allTime: 'All' };
 const EMPTY_SERIES: number[] = [];
 
 function weekDelta(series: number[], approx: string): string {
@@ -95,7 +96,7 @@ const WINDOW_NAMES: Record<TimeWindowKey, string> = {
 // One window at a time, as plain links: works without JavaScript, can be
 // shared, and answers "where did my week go" before the full table does.
 function windowView(summary: TimeSpentSummary, daily: DailyTimeSeries, window: TimeWindowKey): string {
-  const picker = `<nav class="segmented" aria-label="Period">${WINDOW_COLUMNS.map(({ key, title }) => `<a href="/stats${key === 'last28d' ? '' : `?window=${key}`}"${key === window ? ' aria-current="true"' : ''}>${title}</a>`).join('')}</nav>`;
+  const picker = `<nav class="segmented periods" aria-label="Period">${WINDOW_COLUMNS.map(({ key, title }) => `<a href="/stats${key === 'last28d' ? '' : `?window=${key}`}"${key === window ? ' aria-current="true"' : ''} aria-label="${title}"><span class="wide-only">${title}</span><span class="narrow-only">${SHORT[key]}</span></a>`).join('')}</nav>`;
   const active = summary.sources.filter((entry) => entry.windows[window] > 0).sort((a, b) => b.windows[window] - a.windows[window]);
   const totalSeries = daily.days.map((_, index) => Object.values(daily.sources).reduce((total, series) => total + (series[index] ?? 0), 0));
   const trend = window === 'last28d' && totalSeries.some(Boolean);
@@ -120,13 +121,13 @@ export function statsPage(ownerName: string, summary: TimeSpentSummary, daily: D
   // heading so the initial order is announced before any click.
   const allTimeSorted = summary.sources.every((entry, index, all) => index === 0 || all[index - 1].windows.allTime >= entry.windows.allTime);
   const table = summary.sources.length
-    ? `<section class="content-section"><div class="section-heading"><div><h2>Every period side by side</h2>${info('Select a column heading to sort. Trend covers the last 28 days; the change compares the last 7 days with the 7 before. ~ marks estimates.')}</div><a href="/api/time-spent.json">JSON</a></div>
+    ? `<section class="content-section"><details class="fold compare" id="compare"><summary>Compare every period side by side</summary><div class="section-heading"><div><h2 class="visually-hidden">Every period side by side</h2>${info('Select a column heading to sort. Trend covers the last 28 days; the change compares the last 7 days with the 7 before. ~ marks estimates.')}</div><a href="/api/time-spent.json">JSON</a></div>
       <p class="time-table-hint" aria-hidden="true">Scroll the table sideways for more windows →</p><label class="time-window-pick" hidden>Window <select id="time-window">${WINDOW_COLUMNS.map(({ title }, index) => `<option value="${index}"${WINDOW_COLUMNS[index]!.key === window ? ' selected' : ''}>${html(title)}</option>`).join('')}<option value="delta">Change vs prior 7 days</option></select></label><p id="sort-status" class="visually-hidden" role="status" aria-live="polite"></p><div class="time-table-wrap" tabindex="0" role="region" aria-label="Time by platform, scrollable"><table class="time-table">
       <thead><tr><th data-sort="text">Platform</th><th data-sort="text">Method</th><th data-sort="number">Trend · 28 d</th><th data-sort="number">vs prior 7 d</th>${WINDOW_COLUMNS.map(({ key, title }) => `<th data-sort="number"${key === 'allTime' && allTimeSorted ? ' aria-sort="descending"' : ''}>${title}</th>`).join('')}</tr></thead>
       <tbody>${summary.sources.map((entry) => sourceRow(entry, daily.sources[entry.source] ?? EMPTY_SERIES)).join('')}</tbody>
       <tfoot><tr><td>All platforms</td><td></td><td class="time-trend">${sparkline(totalSeries, { label: 'All platforms · daily time over the last 28 days' })}</td><td>${weekDelta(totalSeries, totalApprox(summary, 'last28d'))}</td>${WINDOW_COLUMNS.map(({ key }) =>
         `<td>${cell(summary.total[key], totalApprox(summary, key))}</td>`).join('')}</tr></tfoot>
-      </table></div></section>${inlineScript(TIME_TABLE_SCRIPT)}`
+      </table></div></details></section>${inlineScript(TIME_TABLE_SCRIPT)}`
     : '<div class="empty-state"><strong>No time recorded yet</strong><p>Totals appear once the platforms have synced.</p><a class="button" href="/status">See sync status</a></div>';
   const method = `<section class="content-section"><div class="section-heading"><div><h2>How these numbers are made</h2></div></div>
     <dl class="method-list">

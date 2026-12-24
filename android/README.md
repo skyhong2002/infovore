@@ -321,11 +321,12 @@ times only). Since 0.4.3 the server's 409 also carries
 each source app (`data_origin`, a package name; at most 10 apps, largest first,
 the rest merged as `other`; never record ids or values), and the app keeps it
 with the gap. The reminder leads with the count the server kept and recommends
-keeping the records if unsure. **查看詳情與重新核實** expands the ranges,
+keeping the records if unsure. **查看詳情或刪除** (**查看詳情** when there are
+too many records to delete from the app) expands the ranges,
 attempts, automatic limits, source apps (when reported), and **重新核實**.
 For each refused window the choices are as follows.
 
-- **檢視並確認刪除 N 筆** opens two dialogs with red confirmation buttons, the first naming the data
+- **檢視並確認刪除 N 筆** (inside the details) opens two dialogs, only the last with a red button, the first naming the data
   type, the time range, the count and (when reported) the source apps, the second stating that it cannot be
   undone. Only then does the app re-read that window completely. If the
   re-read lists a different set of records than the refused request did (the

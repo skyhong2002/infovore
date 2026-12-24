@@ -68,7 +68,7 @@ export function syncHeadline(facts: SyncFacts[], when: (iso: string) => string):
   const never = facts.filter((item) => syncState(item) === 'never');
   if (never.length === facts.length) return '';
   const list = (parts: string[]) => parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
-  return [stopped.length ? `${list(stopped.map((item) => sourceLabel(item.source)))} ${stopped.length === 1 ? 'has' : 'have'} stopped updating.` : '',
+  return [stopped.length ? `${list(stopped.map((item) => sourceLabel(item.source)))} cannot refresh, so ${stopped.length === 1 ? 'its' : 'their'} numbers will fall behind.` : '',
     old.length ? `${list(old.map((item) => `${sourceLabel(item.source)} is from ${when(item.at!)}`))}.` : '',
     never.length ? `${list(never.map((item) => sourceLabel(item.source)))} ${never.length === 1 ? 'has' : 'have'} no data yet.` : ''].filter(Boolean).join(' ');
 }

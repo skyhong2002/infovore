@@ -318,6 +318,8 @@ class ScreenshotCapture {
         ))
         val activity = launch()
         capture(activity, "17-unverified")
+        Robo.button(activity.window.decorView, "查看詳情或刪除").performClick()
+        Robo.idle()
         Robo.button(activity.window.decorView, "檢視並確認刪除 32 筆").performClick()
         captureDialog(activity, "17-delete-review")
         (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
@@ -356,7 +358,7 @@ class ScreenshotCapture {
         setState(TimelineImporter, TimelineImporter.State(message = "匯入完成：43 次停留、42 段移動、6,000 個定位點"))
         capture(activity, "21-import-finished")
         setState(TimelineImporter, TimelineImporter.State(failed = true, message = "匯入失敗：無法讀取這個檔案。已上傳的部分會保留，重新匯入同一個檔案不會重複。"))
-        val error = Robo.textView(activity.window.decorView, "匯入失敗")
+        val error = Robo.textView(activity.window.decorView, "匯入失敗：")
         check(error.isTextSelectable && error.text.count { it == '\uFFFC' } == 1)
         capture(activity, "21-import-failed")
     }

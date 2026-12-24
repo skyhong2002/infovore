@@ -269,7 +269,9 @@ class SyncFlowUiTest {
         assertTrue(hasVisibleText(root, "伺服器已保留 30 筆步數資料"))
         Robo.button(root, "保留在伺服器並忽略提醒")
         assertFalse(hasVisibleText(root, "來自：25 筆 $ORIGIN"))
-        val details = Robo.button(root, "查看詳情與重新核實")
+        // Deleting is not offered before the details are open.
+        assertFalse(hasVisibleText(root, "檢視並確認刪除"))
+        val details = Robo.button(root, "查看詳情或刪除")
         assertEquals("已收合", androidx.core.view.ViewCompat.getStateDescription(details))
         details.performClick()
         assertEquals("已展開", androidx.core.view.ViewCompat.getStateDescription(details))
@@ -290,7 +292,7 @@ class SyncFlowUiTest {
         val firstText = Robo.descendants(first.window!!.decorView).filterIsInstance<android.widget.TextView>().joinToString("\n") { it.text.toString() }
         assertTrue(firstText, firstText.contains("刪除伺服器上的 30 筆步數資料？"))
         assertTrue(firstText, firstText.contains("來自：25 筆 $ORIGIN、5 筆其他 App"))
-        assertDeleteColors(first)
+        assertFalse("only the last step is red", first.getButton(AlertDialog.BUTTON_POSITIVE).backgroundTintList?.defaultColor == activity.getColor(R.color.tone_error))
         first.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         Robo.idle()
         // Second dialog: cannot be undone. Nothing has been sent yet.

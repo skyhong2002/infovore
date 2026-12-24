@@ -33,6 +33,7 @@ class ReconcileController(
 
     private lateinit var box: TextView
     private lateinit var detailsButton: Button
+    private lateinit var deletions: android.widget.LinearLayout
     private lateinit var divider: View
     private var expanded = false
     private lateinit var refusals: LinearLayout
@@ -84,6 +85,8 @@ class ReconcileController(
             setOnClickListener { restoreAll() }
         }
         section.add(restoreButton)
+        deletions = kit.column().apply { visibility = View.GONE }
+        section.add(deletions, 4)
         divider = kit.divider().apply { visibility = View.GONE }
         section.add(divider, 8)
     }
@@ -102,7 +105,15 @@ class ReconcileController(
         if (!hasRefusal) expanded = false
         detailsButton.visibility = if (hasRefusal) View.VISIBLE else View.GONE
         divider.visibility = detailsButton.visibility
-        detailsButton.setText(if (expanded) R.string.reconcile_hide_details else R.string.reconcile_show_details)
+        // Too many records to delete from the app: the details then only explain.
+        val deletable = ui?.refusals.orEmpty().any { it.confirmLabel != null }
+        detailsButton.setText(
+            when {
+                expanded -> R.string.reconcile_hide_details
+                deletable -> R.string.reconcile_show_details
+                else -> R.string.reconcile_show_details_only
+            },
+        )
         androidx.core.view.ViewCompat.setStateDescription(
             detailsButton, host.string(if (expanded) R.string.state_expanded else R.string.state_collapsed),
         )
@@ -135,6 +146,8 @@ class ReconcileController(
 
     private fun renderRefusals(ui: ReconcileUi?) {
         refusals.removeAllViews()
+        deletions.removeAllViews()
+        deletions.visibility = if (expanded) View.VISIBLE else View.GONE
         val items = ui?.refusals.orEmpty()
         refusals.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
         for (item in items) {
@@ -148,8 +161,9 @@ class ReconcileController(
                 if (items.size > 1) contentDescription = "${item.headline}，${item.ignoreLabel}"
                 setOnClickListener { confirmIgnore(item.dataType) }
             }, ViewKit.matchWrap(kit.dp(4)))
-            item.confirmLabel?.let { label ->
-                refusals.addView(kit.outlinedButton(label).apply {
+            // Deleting starts from the details, where the range, counts and sources are.
+            item.confirmLabel?.takeIf { expanded }?.let { label ->
+                deletions.addView(kit.outlinedButton(label).apply {
                     if (item.confirmEnabled) setTextColor(kit.color(R.color.tone_error))
                     if (items.size > 1) contentDescription = "${item.headline}，$label"
                     isEnabled = item.confirmEnabled
@@ -166,7 +180,8 @@ class ReconcileController(
         if (gap.refusal?.wouldDelete != expected) return onChanged()
         val zone = ZoneId.systemDefault()
         val (first, second) = ReconcileStatus.confirmDialogs(gap, zone, host.use24Hour) ?: return onChanged()
-        host.confirm(first, destructive = true) {
+        // Only the step that deletes is red; the first one just leads to it.
+        host.confirm(first) {
             host.confirm(second, destructive = true) {
                 if (!SyncRunner.startConfirmDelete(host.activity, dataType, expected)) {
                     host.toast(host.string(R.string.reconcile_busy))

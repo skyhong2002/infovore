@@ -153,6 +153,7 @@ export const TIME_TABLE_SCRIPT = `(() => {
   fit();
   w.addEventListener('scroll', fit, { passive: true });
   addEventListener('resize', fit);
+  t.closest('details')?.addEventListener('toggle', fit);
   heads.forEach((h) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'th-sort'; b.append(...h.childNodes); h.append(b); });
   heads.forEach((h, i) => h.addEventListener('click', () => sortBy(i, h.getAttribute('aria-sort') === 'descending', true)));
 })()`;
@@ -186,7 +187,8 @@ export const SCROLL_REGION_SCRIPT = `(() => {
 // Chip rows scroll sideways on phones: bring the current one into view.
 export const CHIP_STRIP_SCRIPT = `(() => {
   for (const chip of document.querySelectorAll('.search-filters [aria-current],.platform-nav [aria-current],.segmented [aria-current]')) {
-    const strip = chip.parentElement;
+    const row = chip.closest('.filter-rows');
+    const strip = row && row.scrollWidth > row.clientWidth ? row : chip.parentElement;
     if (strip.scrollWidth > strip.clientWidth) strip.scrollLeft = chip.offsetLeft - (strip.clientWidth - chip.offsetWidth) / 2;
   }
 })()`;

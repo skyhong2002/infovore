@@ -20,6 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import tw.skyhong.infovore.health.GapRefusal
 import tw.skyhong.infovore.health.MainActivity
 import tw.skyhong.infovore.health.R
 import tw.skyhong.infovore.health.ReconcileGap
@@ -255,6 +256,20 @@ class MainActivityUiTest {
         assertTrue(hasVisibleText(activity.root, "步數"))
         val health = sectionHeader(activity, activity.getString(R.string.section_health))
         assertTrue(health.contentDescription.toString().contains(activity.getString(R.string.health_summary_unverified)))
+    }
+
+    @Test
+    fun tooManyRecordsToDeleteOfferOnlyTheDetails() {
+        Robo.saveConnection()
+        Robo.grantHealthConnect()
+        val now = System.currentTimeMillis()
+        val (start, end) = now - 7 * 86_400_000L to now - 86_400_000L
+        val refusal = GapRefusal(start, end, 2_001, 3_000, 999, confirmToken = "a".repeat(64), idsDigest = "b".repeat(64))
+        Robo.settings().reconcileGapsText = ReconcileGaps.encode(listOf(ReconcileGap("steps", start, end, "refused", end, refusal)))
+        val activity = launch().get()
+        Robo.button(activity.root, "查看詳情").performClick()
+        Robo.idle()
+        assertFalse(hasVisibleText(activity.root, "檢視並確認刪除"))
     }
 
     @Test

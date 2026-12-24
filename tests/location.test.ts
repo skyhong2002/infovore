@@ -129,6 +129,8 @@ test('the location client parses as served and keeps credentials and map request
   assert.equal(field.length, 1);
   assert.equal(field.attr('name'), undefined, 'a native form submission cannot put the token in the URL');
   assert.equal(field.attr('autocomplete'), 'off');
+  assert.equal($('#reveal[type="button"][aria-controls="token"]').length, 1, 'the key can be checked before unlocking');
+  assert.doesNotMatch($('#unlock').text(), /[A-Z]+_TOKEN/, 'no variable names in the form');
   assert.equal(field.attr('value') ?? '', '');
   assert.equal($('#workspace[hidden]').length, 1);
   assert.equal($('#day[type="date"][required][aria-label="日期"]').length, 1);
