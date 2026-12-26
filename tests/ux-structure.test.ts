@@ -5,7 +5,7 @@ import { setCacheError } from '../src/data/cache.js';
 import { app, repository } from '../src/index.js';
 import { homePage, type HomepageData } from '../src/output/home.js';
 import { dayflowDetails } from '../src/output/dayflow.js';
-import { activityRow } from '../src/output/log.js';
+import { activityLog, activityRow } from '../src/output/log.js';
 import { platformPage } from '../src/output/platforms.js';
 import { statusPage } from '../src/output/status.js';
 import { syncProblems, syncState } from '../src/output/sync-state.js';
@@ -91,7 +91,12 @@ test('Home opens with today, and only with what was recorded', () => {
 });
 
 test('a brand-new site shows one page of first steps', () => {
-  const $ = load(homePage({ ...base, platformOverviews: [{ source: 'kitsu', image: '', title: 'Waiting for sync', detail: '', sync: { state: 'never', at: null } }] }));
+  const $ = load(homePage({ ...base, platformOverviews: [
+    { source: 'kitsu', image: '', title: 'Waiting for sync', detail: '', sync: { state: 'never', at: null } },
+    { source: 'simkl', image: '', title: 'Waiting for sync', detail: '', sync: { state: 'never', at: null, error: 'HTTP 401' } },
+  ] }));
+  assert.match($('.waiting li').first().text(), /Kitsu.*Not synced yet/);
+  assert.match($('.waiting li').last().text(), /Simkl.*Needs a new key/);
   assert.equal($('.start').length, 1);
   assert.equal($('.today, .home-coverage-day, .home-metric').length, 0);
   assert.ok($('.start a[href="/status"]').length);
@@ -203,6 +208,10 @@ test('phone and computer days keep every published topic and roll over at 4am Ta
     const row = (hour: string) => load(activityRow(item, { now: new Date('2026-10-04T' + hour + ':00+08:00') }))('.log-when').text();
     assert.equal(row('03:59'), 'So far');
     assert.equal(row('04:00'), 'All day');
+    const days = [item, { ...item, id: 'b', occurredAt: '2026-10-02' }, { ...item, id: 'c', occurredAt: '2026-10-01' }];
+    const flat = (hour: string) => load(activityLog(days, { now: new Date('2026-10-04T' + hour + ':00+08:00') }))('.log-when').first().text();
+    assert.match(flat('03:59'), /Yesterday.*So far/);
+    assert.match(flat('04:00'), /Yesterday.*All day/);
   }
 });
 

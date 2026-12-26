@@ -510,9 +510,7 @@ app.use('*', async (c, next) => {
   await next();
 });
 
-// The present-view card combines every source, so it re-renders whenever the
-// set of in-progress, upcoming or latest-per-source items changes (or the day
-// rolls over and the relative timestamps move), not on any one sync.
+// The card includes the last successful sync even when the selected rows stay the same.
 let nowCardKey = '';
 let nowCardRender: Promise<void> | null = null;
 app.use('*', async (c, next) => {
@@ -524,10 +522,11 @@ app.use('*', async (c, next) => {
     const upcoming = upcomingActivities(now.toISOString(), 3);
     // Health, Dayflow and ComputAI have dedicated cards; keep this one to media and events.
     const recent = latestSourceActivities(activities.filter((a) => !['health', 'dayflow', 'computai'].includes(a.source))).slice(0, 5);
-    const key = JSON.stringify([now.toISOString().slice(0, 10), ...[current, upcoming, recent].map((list) => list.map((a) => `${a.id}:${a.status}`))]);
+    const updated = lastUpdatedLabel();
+    const key = JSON.stringify([updated, now.toISOString().slice(0, 10), ...[current, upcoming, recent].map((list) => list.map((a) => `${a.id}:${a.status}`))]);
     if (key !== nowCardKey) {
       nowCardRender = (async () => {
-        setCache('svg:now', await buildNowCard(config.ownerName, { current, upcoming, recent, updated: lastUpdatedLabel() }));
+        setCache('svg:now', await buildNowCard(config.ownerName, { current, upcoming, recent, updated }));
         nowCardKey = key;
       })();
       try { await nowCardRender; } finally { nowCardRender = null; }

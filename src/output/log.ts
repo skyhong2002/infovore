@@ -118,7 +118,7 @@ export function activityRow(activity: Activity, options: LogOptions = {}, count 
   const today = activity.source === 'health' ? taipeiDay(now)
     : activity.source === 'dayflow' || activity.source === 'pocketlog' ? dayflowDay(now) : null;
   const total = today ? day === today ? 'So far' : 'All day' : '';
-  const when = date && options.flat ? `<time datetime="${html(time ? instant(activity) : day)}">${shortDay(day, now)}</time>`
+  const when = date && options.flat ? `<time datetime="${html(time ? instant(activity) : day)}">${shortDay(day, now)}</time>${!time && total ? `<br>${total}` : ''}`
     : time ? `<time datetime="${html(instant(activity))}">${time}</time>`
     : date ? `<time datetime="${html(day)}">${total}</time>`
     : html(instant(activity));

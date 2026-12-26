@@ -193,6 +193,17 @@ test('PocketLog backfills sanitized titles and shares Dayflow topic classificati
   repo.close();
 });
 
+test('the Now card refreshes its timestamp even when a PocketLog sync changes no rows', async () => {
+  const read = { epoch: 1, full: true, categories: [], activities: [] };
+  repository.pocketlog.save(read, new Date(Date.now() - H));
+  const etag = (await app.request('/card/now.svg')).headers.get('etag');
+  assert.ok(etag);
+  assert.equal(repository.pocketlog.save(read), 0);
+  const refreshed = await app.request('/card/now.svg', { headers: { 'if-none-match': etag } });
+  assert.equal(refreshed.status, 200);
+  assert.notEqual(refreshed.headers.get('etag'), etag);
+});
+
 test('the PocketLog platform page, JSON and listings', async () => {
   const now = new Date();
   repository.pocketlog.save({ epoch: 1, full: true, categories: [{ id: 'work', name: '工作', color: '#b9a4ed', idle: false }],
