@@ -18,5 +18,3 @@ with the built-in `image_gen` tool from the original concepts. Full edit prompts
 are in `prompts-blue-yellow.json`. Requested brand colors: blue `#001483` and
 yellow `#fefe7e`; the gallery CSS uses those exact values. Generated raster fills
 can vary slightly; exact ink values should be enforced in the final vector art.
-
-Tailnet preview: https://skyhong-sm.tailf76d1d.ts.net/infovore-logos/

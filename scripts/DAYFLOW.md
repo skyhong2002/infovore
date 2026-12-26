@@ -157,14 +157,14 @@ contain only the existing aggregates, safe label names and classification
 coverage, never the private per-record mapping. Database schema version 17 adds
 the result cache and worker lease; back up the database before first deployment.
 
-Production credentials live in `/srv/infovore/service.env` (root, mode 600).
-Dokploy's existing `service.env` path is a symlink to that canonical file.
-The dedicated `infovore` client key is managed by the ai-gateway repository on
-sky-mini in its private `~/.config/ai-gateway/clients.env`; register it with the
-existing `apply.py` flow on both engines. This is a project client key, not the
-management key. Production uses `http://172.17.0.1:8317/v1` and `sky-quality`;
-sky-server is ingress only. Recreate the app and ingest containers when changing
-these environment variables. Preserve all other variables and never commit keys.
+Keep production credentials in a root-only service environment file outside
+the deployment checkout. Link Dokploy's service environment to that file.
+Use the gateway project's `apply.py` registration workflow on both engines
+for the dedicated `infovore` client key. Never use the management key.
+Set `DAYFLOW_AI_BASE_URL` to the private ingress URL including `/v1` and use
+`sky-quality` in production. Keep gateway engines off the app host.
+Recreate the app and ingest containers when changing these environment
+variables. Preserve all other variables and never commit keys.
 
 Historical backfill has no age cutoff. New imports are prioritized at the start
 of each cycle, and previously classified titles (including empty results) are
