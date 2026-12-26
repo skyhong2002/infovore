@@ -58,24 +58,32 @@ test('platform tiles show their own sync state, separate from the newest sync', 
     { source: 'simkl', image: '', title: 'C', detail: 'D', sync: { state: 'stale', at: '2026-01-01T00:00:00Z' } },
   ] }));
   assert.match($('a[href="/platforms/kitsu"] .home-platform-sync').text(), /^Synced /);
-  assert.match($('a[href="/platforms/simkl"] .home-platform-sync').text(), /Sync delayed · last good data/);
-  assert.match($('.home-status-sub').text(), /Some numbers are not up to date\. Simkl is from Jan 1\./);
+  assert.match($('a[href="/platforms/simkl"] .home-platform-sync').text(), /^Synced /);
+  assert.match($('.home-status-sub').text(), /^Simkl data as of Jan 1\./);
 });
 
-test('a failed refresh stays visible on Home while the previous data is still recent', () => {
+test('Home dates the last successful sync, leaving failed attempts to Status', () => {
   const at = new Date(Date.now() - 35 * 60_000).toISOString();
   const page = (error: string | null, state: 'fresh' | 'stale' = 'fresh') => load(homePage({ ...base, platformOverviews: [
-    { source: 'simkl', image: '', title: 'Saved data', detail: '', sync: { state, at, error } },
+    { source: 'events', image: '', title: 'Manual event', detail: '' },
+    { source: 'places', image: '', title: 'Places', detail: '' },
+    { source: 'simkl', image: '', title: 'Saved data', detail: '', sync: { state, at: state === 'fresh' ? at : '2026-01-01T00:00:00Z', error } },
   ] }));
-  const $ = page('HTTP 502');
-  assert.doesNotMatch($('.home-fresh').text(), /up to date/);
-  assert.match($('.home-status-sub').text(), /Simkl/);
-  assert.match($('.home-platform-sync').text(), /Retrying.*35 min ago/);
-  assert.equal($('.home-platform-sync time').attr('datetime'), at);
-  assert.match(page('HTTP 401')('.home-platform-sync').text(), /Needs a new key.*35 min ago/);
-  assert.match(page('HTTP 502', 'stale')('.home-platform-sync').text(), /Sync delayed.*failed.*35 min ago/);
-  assert.doesNotMatch(page(null, 'stale')('.home-platform-sync').text(), /failed/);
-  assert.match(page(null)('.home-platform-sync').text(), /^Synced /);
+  for (const error of ['HTTP 502 for /users/private-fixture?client_id=sample-key', 'HTTP 401']) {
+    const $ = page(error);
+    assert.equal($('.home-status-sub, .notice').length, 0);
+    assert.equal($('.home-fresh').text(), 'Updated ' + base.lastUpdated);
+    assert.equal($('.home-platform-sync').text(), 'Synced 35 min ago');
+    assert.equal($('.home-platform-sync time').attr('datetime'), at);
+    assert.doesNotMatch($.html(), /private-fixture|sample-key|HTTP 50|HTTP 40|Retrying|Needs a new key/);
+    const stale = page(error, 'stale');
+    assert.match(stale('.home-status-sub').text(), /^Simkl data as of Jan 1\./);
+    const fields = '.home-fresh, .home-status-sub, .home-platform-sync';
+    assert.equal(stale(fields).text(), page(null, 'stale')(fields).text());
+    assert.doesNotMatch(stale.html(), /private-fixture|sample-key|Retrying|Needs a new key|refresh failed/);
+  }
+  assert.equal(page(null)('.home-fresh a').text(), 'Source up to date');
+  assert.equal(load(homePage(base))('.home-fresh a').length, 0);
   const status = load(statusPage({ ownerName: 'Sample', maxSourceAgeHours: 36, intervalMinutes: 60, nextScheduledAt: null, running: [],
     sources: [{ source: 'simkl', lastFetched: at, error: 'HTTP 502', json: '/api/simkl.json' }] }));
   assert.doesNotMatch(status('.status-summary').text(), /up to date/);

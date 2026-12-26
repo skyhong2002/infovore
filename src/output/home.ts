@@ -8,7 +8,6 @@ import { taipeiDay, dateFormat } from '../data/time.js';
 import type { Activity } from '../data/types.js';
 import { html, info, platformLogo, platformPath, shell, sourceLabel, sparkline, timeAmount } from './pages.js';
 import { posterShelf } from './log.js';
-import { NOTICE_ICON, SYNC_LABEL, syncHeadline, syncState, type SyncFacts } from './sync-state.js';
 import { activityMeta } from './activity-meta.js';
 
 export interface HomepageData {
@@ -44,6 +43,7 @@ const homeStyles = `
 .home-avatar-placeholder{align-items:center;color:var(--accent);display:flex;font-family:var(--display);font-size:42px;justify-content:center}
 .home-head h1{font-family:var(--display);font-size:clamp(42px,5vw,58px);font-weight:400;letter-spacing:-.02em;line-height:1;margin:0 0 6px}
 .home-head p{color:var(--muted);font-size:16.5px;margin:0}
+.home-status-sub{color:var(--muted);font-size:15px;margin:0 0 20px}
 .home-fresh{align-items:center;display:flex;flex-wrap:wrap;gap:0 10px;margin-top:4px!important}.home-head .home-fresh,.home-fresh time{color:var(--quiet);font-size:14.5px}.home-fresh a{align-items:center;color:var(--ok);display:inline-flex;font-weight:600;gap:7px;min-height:28px;text-decoration:none}.home-fresh a:hover{text-decoration:underline}.home-fresh i{background:var(--ok);border-radius:50%;height:8px;width:8px}
 .home-links{display:flex;gap:4px}.home-links a{border-radius:999px;color:var(--muted);display:inline-flex;align-items:center;font-size:15px;min-height:44px;padding:6px 12px;text-decoration:none}.home-links a:hover{background:var(--surface-raised);color:var(--text)}
 .home-metric-grid{border-block:1px solid var(--line);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:48px}
@@ -68,7 +68,7 @@ const homeStyles = `
 .home-platform-copy{min-width:0}.home-platform-source{align-items:baseline;color:var(--muted);display:flex;flex-wrap:wrap;font-size:14px;gap:0 10px;justify-content:space-between}
 .home-platform-title{color:var(--text);display:block;font-size:16.5px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}.home-platform-tile:hover .home-platform-title{color:var(--accent);text-decoration:underline}
 .home-platform-meta{color:var(--muted);display:block;font-size:14.5px;line-height:1.45}
-.home-platform-sync{color:var(--quiet);font-size:13px;font-weight:400}.home-platform-sync.warn{color:var(--warn);font-weight:600}
+.home-platform-sync{color:var(--quiet);font-size:13px;font-weight:400}
 .home-recent-item{color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:14.5px;line-height:1.45;margin-top:2px;overflow:hidden}.home-recent-item time{color:var(--quiet);font-variant-numeric:tabular-nums}.home-recent-title{margin:0 2px 0 4px}.home-recent-title{color:var(--text);font-weight:600}
 .cloud-more{display:contents}
 .today{border-block:1px solid var(--line);padding:18px 0 16px}.today .section-heading{margin-bottom:8px}.today .section-heading>div{align-items:baseline;gap:0 10px}.today-date{color:var(--muted);font-size:15.5px}
@@ -122,12 +122,8 @@ function profileAvatar(data: HomepageData): string {
 function syncLine(item: PlatformOverview): string {
   const sync = item.sync;
   if (!sync) return '';
-  const state = syncState({ source: item.source, at: sync.at, delayed: sync.state === 'stale', error: sync.error ?? null });
-  const when = sync.at ? `<time datetime="${html(sync.at)}">${html(syncAge(sync.at))}</time>` : '';
-  if (state === 'fresh') return `<span class="home-platform-sync">Synced ${when}</span>`;
-  const label = state === 'delayed' ? (sync.error ? 'Sync delayed · refresh failed' : 'Sync delayed')
-    : state === 'never' && sync.error ? 'First sync failed' : SYNC_LABEL[state];
-  return `<span class="home-platform-sync warn">${label}${when ? ` · last good data ${when}` : ''}</span>`;
+  if (!sync.at) return '<span class="home-platform-sync">Not synced yet</span>';
+  return `<span class="home-platform-sync">Synced <time datetime="${html(sync.at)}">${html(syncAge(sync.at))}</time></span>`;
 }
 
 // "just now", "35 min ago", "5 h ago", "3 days ago": how long since the source synced.
@@ -294,10 +290,12 @@ export function homePage(data: HomepageData): string {
   // The newest entry per platform; recentActivities arrive newest first.
   const latest = new Map<string, Activity>();
   for (const activity of data.recentActivities) if (!latest.has(activity.source)) latest.set(activity.source, activity);
-  const facts = overviews.flatMap((item) => item.sync ? [{ source: item.source, at: item.sync.at, delayed: item.sync.state === 'stale', error: item.sync.error ?? null }] : []);
-  const headline = syncHeadline(facts, (iso) => monthDay.format(new Date(iso)));
-  const summary = facts.some((item) => !item.at || item.delayed) ? 'Some numbers are not up to date.' : 'Sync needs attention.';
-  const notice = headline ? `<div class="notice home-status-sub">${NOTICE_ICON}<span><strong>${summary}</strong> ${html(headline)}</span><a href="/status">Sync status</a></div>` : '';
+  // Visitors need to know which numbers are old. Keys and failures stay on /status.
+  const syncs = overviews.flatMap(({ sync }) => sync ? [sync] : []);
+  const upToDate = syncs.length > 0 && syncs.every((sync) => sync.at && sync.state === 'fresh' && !sync.error);
+  const older = overviews.flatMap(({ source, sync }) => sync?.at && sync.state === 'stale'
+    ? [`${sourceLabel(source)} data as of ${monthDay.format(new Date(sync.at))}.`] : []);
+  const notice = older.length ? `<p class="home-status-sub">${html(older.join(' '))} <a href="/status">Sync status</a></p>` : '';
   const inProgress = data.inProgress ?? [];
   const coverageDays = [...(data.coverage ?? [])].sort((a, b) => a.day.localeCompare(b.day));
   const recordedSeries = coverageDays.map((day) => day.recordedSeconds);
@@ -325,8 +323,8 @@ export function homePage(data: HomepageData): string {
       <li><strong>Devices.</strong> Health, computer and AI agent time arrive from the phone and the Mac once their companions are set up. <a href="https://github.com/skyhong2002/infovore/tree/main/android">Set up the Android app ↗</a></li>
       <li><strong>First refresh.</strong> Connected accounts refresh on a schedule. <a href="/status">Watch the sync status</a></li></ol></section>
     <section class="content-section"><div class="section-heading"><div><h2>Waiting for data</h2></div></div><ul class="waiting">${overviews.filter((item) => item.sync).map((item) => `<li><img src="${platformLogo(item.source)}" alt="" width="32" height="32"><span>${html(sourceLabel(item.source))}<br>${syncLine(item)}</span></li>`).join('')}</ul></section>`;
-  const body = `<section class="home-head" aria-labelledby="home-title">${profileAvatar(data)}<div><h1 id="home-title">${html(data.ownerName)}</h1><p>Everything watched, read, played, heard and attended<span class="wide-only">, from ${html(data.connectedSources)} platforms</span>.</p>${data.lastUpdated && !headline
-      ? `<p class="home-fresh"><a href="/status"><i aria-hidden="true"></i>All ${facts.length} sources up to date</a> <time>${html(data.lastUpdated)}</time></p>`
+  const body = `<section class="home-head" aria-labelledby="home-title">${profileAvatar(data)}<div><h1 id="home-title">${html(data.ownerName)}</h1><p>Everything watched, read, played, heard and attended<span class="wide-only">, from ${html(data.connectedSources)} platforms</span>.</p>${data.lastUpdated && upToDate
+      ? `<p class="home-fresh"><a href="/status"><i aria-hidden="true"></i>${syncs.length === 1 ? 'Source up to date' : `All ${syncs.length} sources up to date`}</a> <time>${html(data.lastUpdated)}</time></p>`
       : `<p class="home-fresh">${data.lastUpdated ? `Updated ${html(data.lastUpdated)}` : 'Waiting for the first sync'}</p>`}</div>
       <nav class="home-links" aria-label="Take it with you"><a href="/feed.xml">RSS</a><a href="/api">API</a><a href="/cards">Share cards</a></nav></section>
     ${untouched ? start : full}`;
