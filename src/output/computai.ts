@@ -1,5 +1,6 @@
-import { compactNumber, dailyTokens, type ComputaiExtra, type ComputaiSnapshot } from '../computai/types.js';
+import { agentName, compactNumber, dailyTokens, type ComputaiExtra, type ComputaiSnapshot } from '../computai/types.js';
 import { html } from './pages.js';
+import { dayRow, foldedDays } from './days.js';
 import { h, renderCard } from './render.js';
 import { dateFormat } from '../data/time.js';
 
@@ -72,13 +73,13 @@ export const buildAiAgentsLightCard = (data: ComputaiSnapshot) => aiAgentsCard(d
 export function computaiDetails(extra: ComputaiExtra): string {
   const report = extra.report;
   if (!report) return '<section><div class="empty">Waiting for the first ComputAI report.</div></section>';
-  const chips = (items: Array<[string, number]>) => items.map(([name, pct]) => `<span>${html(name)} · ${Math.round(pct)}%</span>`).join('');
   const peak = Math.max(1, ...report.daily);
-  return `<section><div class="platform-section-heading"><h2>Models</h2><span>Share of tokens · last 30 days</span></div>
-    <div class="platform-tags">${chips(report.models.map((m) => [m.model, m.sharePct]))}</div></section>
-    <section><div class="platform-section-heading"><h2>Agents</h2><span>Share of tokens · last 30 days</span></div>
-    <div class="platform-tags">${chips(report.fleet.map((f) => [f.source === 'claude' ? 'Claude Code' : f.source === 'codex' ? 'Codex' : f.source, f.pct]))}</div></section>
-    <section><div class="platform-section-heading"><h2>Tokens per day</h2><span>Every computer ComputAI reads</span></div>
-    <div class="health-days">${dailyTokens(report).filter((d) => d.tokens > 0).map((d) => `<article class="health-day"><time datetime="${d.day}">${d.day}</time><div class="health-step-track"><span style="width:${d.tokens / peak * 100}%"></span></div><strong>${compactNumber(d.tokens)}</strong><p>tokens</p></article>`).join('')}</div>
-    <div class="platform-note">ComputAI counts Claude Code and Codex tokens from local session logs on every machine it reads, including prompt-cache reads. Only these aggregates reach infovore; spend, projects and prompts stay on the Mac.</div></section>`;
+  // Model and agent names stay readable as text ("GPT · 49%") for copying and tests.
+  const split = (items: Array<[string, number]>, colors: string[]) => `<div class="share-track" aria-hidden="true">${items.map(([, pct], i) => `<span style="flex:${pct} 0 0;background:${colors[i % colors.length]}"></span>`).join('')}</div>
+    <ul class="split-list">${items.map(([name, pct], i) => `<li><i style="background:${colors[i % colors.length]}" aria-hidden="true"></i>${html(name)} · ${Math.round(pct)}%</li>`).join('')}</ul>`;
+  const rows = dailyTokens(report).filter((d) => d.tokens > 0).map((d) => dayRow(d.day, `<span style="width:${d.tokens / peak * 100}%"></span>`, compactNumber(d.tokens)));
+  return `<section><div class="platform-section-heading"><h2>Models</h2><span>Share of tokens, last 30 days</span></div>${split(report.models.map((m) => [m.model, m.sharePct]), ['#8250df', '#2f81f7', '#1a9f4b', '#c77d1a', '#8b949e'])}</section>
+    <section><div class="platform-section-heading"><h2>Agents</h2><span>Share of tokens, last 30 days</span></div>${split(report.fleet.map((f) => [agentName(f.source), f.pct]), ['#d97757', '#5b6ee1', '#1a9f4b', '#8b949e'])}</section>
+    <section><div class="platform-section-heading"><h2>Tokens per day</h2><span>Every computer ComputAI reads</span></div>${foldedDays(rows)}
+    <details class="how"><summary>What counts, and what stays private</summary><p>ComputAI counts Claude Code and Codex tokens from local session logs on every machine it reads, including prompt-cache reads. Only these aggregates reach infovore; spend, projects and prompts stay on the Mac.</p></details></section>`;
 }

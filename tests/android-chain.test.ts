@@ -128,9 +128,9 @@ test('the real ingest service answers the recorded Android sync as the app was t
     // The homepage folds Health into its existing sections.
     const homeHtml = await (await app.request('/')).text();
     const home = load(homeHtml);
-    const healthRow = home('#recent .home-recent-item').filter((_, item) => home(item).find('.home-recent-source').text() === 'Health');
+    const healthRow = home('#recent .home-platform-tile[href="/platforms/health"]');
     assert.equal(healthRow.length, 1);
-    assert.match(healthRow.text(), /30 min exercise/);
+    assert.match(healthRow.find('.home-recent-item').text(), /30 min/);
     assert.ok(home('.home-coverage-lane[data-source="health-sleep"] span').length, 'the recorded sleep is on the coverage timeline');
 
     // /status.json: the device-pushed source is fresh as of the replayed sync.

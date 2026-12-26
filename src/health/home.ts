@@ -9,7 +9,7 @@ import type { HealthConnectSnapshot } from './types.js';
 export function healthHomepageActivities(snapshot: HealthConnectSnapshot): Activity[] {
   const sleeps = (snapshot.extra.sleep?.days ?? []).flatMap((day) => day.intervals.map((session) => activityFromEntry({
     source: 'health', sourceItemId: `sleep:${session.startTime}:${session.endTime}`, kind: 'fitness',
-    title: 'Sleep · 睡眠', image: '/logos/healthconnect.png', status: 'sleep', activityAt: session.endTime,
+    title: 'Sleep', image: '/logos/healthconnect.png', status: 'sleep', activityAt: session.endTime,
     rating: null, visibility: 'public', extra: {
       startTime: session.startTime, endTime: session.endTime, sessionSeconds: session.sessionSeconds,
       ...(session.stageSeconds.unknown === session.sessionSeconds ? {} : { asleepSeconds: session.asleepSeconds }),

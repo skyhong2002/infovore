@@ -89,6 +89,7 @@ test('ComputAI ingestion enforces its token and refreshes the public cards', asy
   const home = await (await app.request('/')).text();
   assert.match(home, /AI agents · 1h 0m/);
   assert.match(home, /2 sessions · Codex, Claude Code · alpha, beta/);
+  assert.match(await (await app.request('/now')).text(), /2 sessions · Codex, Claude Code · alpha, beta/);
   assert.match(home, /AI agents · working/);
   assert.doesNotMatch(home, /secret-mac/);
   const nowCard = await (await app.request('/card/now.svg')).text();

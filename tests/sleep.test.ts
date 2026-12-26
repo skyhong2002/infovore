@@ -69,7 +69,7 @@ test('repository publishes only selected sleep fields and renders stage detail w
     assert.equal(extra.sleep?.days[0]?.intervals[0]?.efficiency, 88);
     assert.doesNotMatch(JSON.stringify(extra.sleep), /private-|notes|title|dataOrigin/);
     const page = sleepSection(extra);
-    for (const value of ['21:00', '04:00', '7h 0m', '88%', '深睡', 'REM', '清醒', '8pm', '12am', '4am', '8am', '12pm']) {
+    for (const value of ['21:00', '04:00', '7h 0m', '88%', 'Deep', 'REM', 'Awake', '8pm', '12am', '4am', '8am', '12pm']) {
       assert.ok(page.includes(value), `Missing ${value}`);
     }
     assert.match(page, /sleep-segment deep/);
@@ -78,7 +78,8 @@ test('repository publishes only selected sleep fields and renders stage detail w
     assert.match(page, /<summary class="sleep-row-summary"/);
     assert.doesNotMatch(page, /<details[^>]*\sopen[\s>]/);
     assert.doesNotMatch(page, /class="sleep-range"/);
-    assert.match(page, /非睡眠評分/);
+    assert.doesNotMatch(page, /[\u4e00-\u9fff]/, 'one language on an English page');
+    assert.match(page, /not a sleep score/);
     assert.match(page, /left:25%;width:25%/); // Midnight–4am on a 20:00–12:00 axis.
   } finally { repository.close(); }
 });

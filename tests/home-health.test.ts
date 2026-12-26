@@ -4,6 +4,7 @@ import test from 'node:test';
 import { load } from 'cheerio';
 import { Repository } from '../src/data/database.js';
 import { homePage, type HomepageData } from '../src/output/home.js';
+import { nowPage } from '../src/output/pages.js';
 import { healthHomepageActivities, recordedSleepWindows } from '../src/health/home.js';
 
 const home: HomepageData = {
@@ -52,10 +53,12 @@ test('Health is integrated into the four existing homepage sections, never a sta
     assert.equal(page('.home-coverage-day').first().find('[data-source="health-sleep"] span').length, 1);
     assert.match(page('[data-source="health-sleep"]').text(), /8h/);
     assert.match(page('[data-source="health"]').text(), /30m/);
-    assert.equal(page('#recent .home-recent-item').length, 3);
-    assert.match(page('#recent').text(), /8h 0m 實睡/);
-    assert.match(page('#recent').text(), /30 min exercise/);
-    assert.match(page('#recent').text(), /4,321 steps/);
+    // Home names the newest entry once per platform; Now lists all three.
+    assert.equal(page('#recent .home-recent-item').length, 1);
+    const recorded = load(nowPage('Sky', [], [], activities, { now }))('#recent').text();
+    assert.match(recorded, /8h 0m asleep/);
+    assert.match(recorded, /30 min/);
+    assert.match(recorded, /4,321 steps/);
     assert.equal(repository.timeSpent(now).sources.find(s => s.source === 'health')?.windows.allTime, 1800,
       'sleep must not be silently added to the exercise/media ledger');
     assert.doesNotMatch(page.html(), /private-note|private-sleep|private-device|private-origin/);

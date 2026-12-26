@@ -65,6 +65,16 @@ The unified model (`src/data/types.ts`):
 own registry for a non-card output like a feed). No source module needs to
 change.
 
+### Pages
+
+The five destinations (Home, Now, Time, Platforms, Archive) are the header row on
+wide screens and a bottom bar on phones. `src/output/pages.ts` holds that shell and
+`src/output/log.ts` the two ways every page lists activities: `activityLog`, rows
+under Taipei day headings for things that happened, and `posterShelf`, covers for
+things still in progress or queued. Rows per recorded day (`src/output/days.ts`)
+are shared by Health, Dayflow, PocketLog, ComputAI and Places. Status codes from
+the platforms are put into words in `src/output/activity-meta.ts`.
+
 ## Sources
 
 | Service | Method |
@@ -135,10 +145,11 @@ above use webp (≈10× smaller than the SVG), so this page loads fast.
 
 ## Endpoints
 
-- `GET /` — recent entries from every source in one chronological timeline
-- `GET /platforms` / `/platforms/{source}` — per-platform local mirror pages
-- `GET /cards` — card gallery (responsive HTML)
-- `GET /profile` — public cross-media profile
+- `GET /` — home: what is in progress, the last seven days hour by hour, time by platform, and each platform's total and newest entry
+- `GET /platforms` / `/platforms/{source}` — per-platform local mirror pages. In a browser, an unknown platform, one that has not synced yet and an invalid Wrapped year get a readable page with a way on; other clients keep plain text (same status codes)
+- `GET /stats` — time by platform; `?window=last24h|last28d|day|week|month|year|allTime` picks the period (default `last28d`)
+- `GET /cards` — share card gallery with SVG/PNG/WebP links and copyable Markdown
+- `GET /profile` — archive: search, years in review, latest additions and entries per platform
 - `GET /now` — current media, upcoming events, and recent activity
 - `GET /wrapped/{year}` — annual cross-media recap
 - `GET /status` — service status overview (JSON)
@@ -215,11 +226,16 @@ and `POCKETLOG_TOKEN` (a 64-hex **journal** device key issued in PocketLog under
 設定 → 連線與裝置) set, the ingest service reads `GET /v1/workspace` and the
 paged `GET /v1/activities` every `POCKETLOG_SYNC_INTERVAL_MINUTES` (default 15):
 the last 3 days on each run, 35 days once a day, and up to 400 days the first
-time or after the PocketLog journal is deleted. Of each card it keeps only the
-interval, the effective category and the labels from the fixed keyword vocabulary
-(`src/dayflow/keywords.ts`); titles, summaries, apps and screen content stay in
-PocketLog. The public page shows daily phone time by PocketLog category, this
-week's categories and recurring labels, using the Dayflow layout. Device keys
+time or after the PocketLog journal is deleted. Each successful read also removes
+mirror rows absent from that range. Infovore mirrors activity intervals and effective
+categories. With the Dayflow AI provider configured, it also backfills up to 400 days
+once and uses sanitized AI or owner-written card titles to classify PocketLog projects,
+topics and works with Dayflow's rules. Raw titles, summaries, app lists and screen
+content stay in PocketLog. Without model results, only project and activity labels
+from the fixed vocabulary are shown. The public page uses Dayflow's layout for daily summaries, categories,
+and recurring labels. `/api/pocketlog.json` uses the same `{ fetchedAt, data }`
+format as Dayflow, and `pocketlog`, `pocketlog-keywords`, and
+`pocketlog-categories` are available as share cards. Device keys
 last at most 90 days, so reissue the key before it expires; a refused key shows on
 `/status` and `/healthz`. In production the `ingest` service joins the
 `pocketlog-production_default` network to reach PocketLog, which listens only on
@@ -323,7 +339,8 @@ Now adds "Last seen around <region>". The rules live in
 - **Delay.** Everything is `LOCATION_PUBLIC_DELAY_HOURS` (default 72) behind,
   cut at whole Taipei days. The fog map uses each tile's revision from before
   that cutoff (`fog_tile_history`, pruned after each sync). The Now line is
-  `LOCATION_NOW_DELAY_HOURS` (default 24) behind.
+  `LOCATION_NOW_DELAY_HOURS` (default 24) behind. Each can be 12 to 1440 hours;
+  the pages state the delay that is set.
 - **Privacy zones.** Set `LOCATION_PRIVACY_ZONES="lat,lng,radiusMetres;…"`
   (500–20000 m) in the server env only, never in the repo. Points inside a zone
   count towards no region and no Now line. The public fog map draws zones as

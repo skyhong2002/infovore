@@ -153,6 +153,18 @@ class MainActivity : AppCompatActivity() {
             // On the cards' text edge, like everything else that is read.
             setPadding(kit.dp(20), kit.dp(16), kit.dp(20), 0)
         })
+        // Said plainly and side by side: the website does publish daily health totals.
+        content.addView(kit.column().apply {
+            setPadding(kit.dp(20), kit.dp(4), kit.dp(20), 0)
+            for ((label, value) in listOf(R.string.privacy_public_label to R.string.privacy_public, R.string.privacy_private_label to R.string.privacy_private)) {
+                addView(kit.labelRow(getString(label), kit.text(Style.CAPTION, getString(value))), ViewKit.matchWrap(kit.dp(6)))
+            }
+        })
+        // Lets the owner check the claim above against the real page.
+        content.addView(kit.textButton(getString(R.string.footer_privacy_link)).apply {
+            visibility = if (configured) android.view.View.VISIBLE else android.view.View.GONE
+            setOnClickListener { location.openPublicHealthPage() }
+        })
 
         val scroll = ScrollView(this).apply {
             id = R.id.scroll

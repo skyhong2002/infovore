@@ -194,6 +194,20 @@ export class LocationStore {
     }
   }
 
+  /** Which Asia/Taipei days in [from, to] hold any record, for the week strip. */
+  recordedDays(from: string, to: string): string[] {
+    // The same conditions as day(): a stay over several days counts on each of them.
+    const any = this.db.prepare(`SELECT EXISTS (SELECT 1 FROM location_points WHERE recorded_at >= ?1 AND recorded_at < ?2)
+      OR EXISTS (SELECT 1 FROM location_visits WHERE end_at >= ?1 AND start_at < ?2)
+      OR EXISTS (SELECT 1 FROM location_activities WHERE end_at >= ?1 AND start_at < ?2) found`);
+    const days: string[] = [];
+    for (let at = Date.parse(`${from}T00:00:00Z`); at <= Date.parse(`${to}T00:00:00Z`); at += 86_400_000) {
+      const day = new Date(at).toISOString().slice(0, 10), { start, end } = locationDayBounds(day);
+      if ((any.get(start, end) as { found: number }).found) days.push(day);
+    }
+    return days;
+  }
+
   /** One Asia/Taipei calendar day: its track, the places stayed at and the trips between them. */
   day(day: string): LocationDay {
     const { start, end } = locationDayBounds(day);

@@ -50,10 +50,10 @@ object ErrorText {
     }
 
     private fun http(status: Int, raw: String?): String = when (status) {
-        401, 403 -> "伺服器拒絕了 token（HTTP $status），請確認填入的 token 與伺服器設定相同。"
+        401, 403 -> "伺服器拒絕了存取金鑰（HTTP $status），請確認填入的金鑰與伺服器設定相同。"
         404 -> "伺服器上找不到同步服務（HTTP 404），請確認網址是否正確。"
         413 -> "單次上傳資料過大（HTTP 413），請縮小初始同步天數後重試。"
-        503 -> "伺服器尚未啟用此功能（HTTP 503），請確認伺服器已設定對應的 token。"
+        503 -> "伺服器尚未啟用此功能（HTTP 503），請確認伺服器已設定對應的金鑰。"
         else -> "伺服器回應錯誤（HTTP $status）" + (raw?.let { "：${it.removePrefix("Infovore HTTP $status: ").take(160)}" } ?: "")
     }
 }

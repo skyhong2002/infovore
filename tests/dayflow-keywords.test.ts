@@ -46,7 +46,8 @@ test('snapshot, page and card expose current-week keywords and recompute after r
     assert.equal(snapshot.extra.daily[1].keywords?.[0].name, 'Spotify');
     const page = dayflowDetails(snapshot.extra);
     assert.match(page, /All recent keywords/);
-    assert.match(page, /infovore · 2 activities/);
+    assert.match(page, /infovore <b>2<\/b>/);
+    assert.match(page, /Activities mentioning each/, 'the unit of the counts is named');
     assert.doesNotMatch(page, /Reviewed a|UnlistedProjectX|record_id/);
     const svg = await buildDayflowKeywordsCard(snapshot);
     assert.match(svg, /#FFFCF9/);

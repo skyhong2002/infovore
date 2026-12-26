@@ -159,7 +159,7 @@ class ReconcileGapsTest {
         )
         assertNotNull(ui)
         ui!!
-        assertEquals("歷史尚未完整核實：步數、心率", ui.headline)
+        assertEquals("過去資料還沒核對完：步數、心率", ui.headline)
         assertTrue(ui.detail.contains("步數（9/3–9/9）：伺服器拒絕：刪除比例異常；最後嘗試 2 小時前"))
         assertTrue(ui.detail.contains("心率（1/1）"))
         assertTrue(ui.reverifyEnabled)

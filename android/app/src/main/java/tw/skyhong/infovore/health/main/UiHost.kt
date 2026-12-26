@@ -71,8 +71,8 @@ class UiHost(
     }
 
     /** A confirmation dialog with a cancel button; [onOk] runs only when confirmed. */
-    fun confirm(text: DialogText, onOk: () -> Unit) {
-        MaterialAlertDialogBuilder(activity)
+    fun confirm(text: DialogText, destructive: Boolean = false, onOk: () -> Unit) {
+        MaterialAlertDialogBuilder(activity, if (destructive) R.style.ThemeOverlay_Infovore_Dialog_Delete else 0)
             .setTitle(text.title)
             .setMessage(text.message)
             .setPositiveButton(text.ok) { _, _ -> onOk() }

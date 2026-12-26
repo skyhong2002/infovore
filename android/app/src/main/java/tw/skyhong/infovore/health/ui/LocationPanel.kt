@@ -7,12 +7,12 @@ enum class LocationState(val tone: Tone, val summary: String) {
     /** On, but the service stopped (Android refused a background restart, or a reboot without "一律允許"). */
     PAUSED(Tone.WARNING, "已暫停"),
     /** On, but precise location was withdrawn in system settings. */
-    NO_PERMISSION(Tone.ERROR, "需要位置權限"),
+    NO_PERMISSION(Tone.ERROR, "已暫停 · 需要位置權限"),
 }
 
 data class LocationPanelUi(
     val state: LocationState,
-    /** The switch's checked state: on only while it can actually record. */
+    /** The switch's checked state: what the user chose, also while something keeps it from recording. */
     val checked: Boolean,
     /** Offer "一律允許" (background location) so recording resumes after a reboot. */
     val offerBackground: Boolean,
@@ -38,7 +38,7 @@ object LocationPanel {
         }
         return LocationPanelUi(
             state = state,
-            checked = enabled && fineGranted,
+            checked = enabled,
             offerBackground = enabled && fineGranted && !backgroundGranted,
             uploadEnabled = connectionReady && queued > 0,
             importEnabled = connectionReady && !importing,

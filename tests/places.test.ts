@@ -10,8 +10,9 @@ const { encodeTile } = await import('../src/fog/tiles.js');
 const { EXPLORED_COLOR, renderExploredRgba, parseTile } = await import('../src/fog/tiles.js');
 const { afterFogSync, lastSeenRegion, placesSnapshot, publicCutoff } = await import('../src/location/public.js');
 const { flagOf, regionOf } = await import('../src/location/regions.js');
-const { inPrivacyZone, parsePlacesConfig, parsePrivacyZones } = await import('../src/location/zones.js');
+const { delayText, inPrivacyZone, parsePlacesConfig, parsePrivacyZones } = await import('../src/location/zones.js');
 const { placesDetails } = await import('../src/output/places.js');
+const { nowPage } = await import('../src/output/pages.js');
 
 const WORLD = 2 ** 22;
 const fogPixel = (lat: number, lng: number) => [
@@ -91,6 +92,28 @@ test('the public projection is delayed, leaves zones out and carries no coordina
   // Now: the latest fix at least a day old, outside zones.
   assert.deepEqual(lastSeenRegion(repo.location, places, now), { region: 'Tainan', country: 'Taiwan', local: '臺南市', code: 'TW', day: '2026-11-12' });
   assert.equal(lastSeenRegion(repo.location, places, new Date(+now + 10 * 86_400_000)), null, 'nothing in the 7 days before');
+  repo.close();
+});
+
+test('pages state the delay that is set, not a fixed one', () => {
+  assert.deepEqual([12, 24, 36, 72, 12.59].map(delayText), ['12 hours', 'a day', '36 hours', '3 days', '12.5 hours']);
+  const repo = new Repository(':memory:');
+  const now = new Date('2026-11-17T04:00:00Z');
+  // Thirteen hours ago, in the middle of a city, outside the zone unless said otherwise.
+  repo.location.ingest({ deviceId: 'phone-1', source: 'live', visits: [], activities: [], points: [{ time: '2026-11-16T15:00:00Z', lat: 22.99, lng: 120.21, accuracy: 10 }] });
+  const line = (env: Record<string, string>) => {
+    const places = parsePlacesConfig({ LOCATION_PRIVACY_ZONES: '24.787,120.997,1500', ...env })!;
+    const seen = lastSeenRegion(repo.location, places, now);
+    return nowPage('Owner', [], [], [], { now, lastSeen: seen && { ...seen, delayHours: places.nowDelayHours } });
+  };
+  assert.match(line({ LOCATION_NOW_DELAY_HOURS: '12' }), /Tainan[^<]*, shown at least 12 hours late\./);
+  assert.doesNotMatch(line({ LOCATION_NOW_DELAY_HOURS: '12' }), /a day late/);
+  assert.doesNotMatch(line({}), /Last seen around/, 'the default day has not passed');
+  assert.doesNotMatch(line({ LOCATION_NOW_DELAY_HOURS: '12', LOCATION_PRIVACY_ZONES: '22.99,120.21,1500' }), /Last seen around/, 'a zone stays out');
+  assert.throws(() => line({ LOCATION_NOW_DELAY_HOURS: '11' }), /between 12 and 1440/);
+  // The other delay has its own setting and its own words.
+  const extra = placesSnapshot(repo.location, repo.fog, parsePlacesConfig({ LOCATION_PRIVACY_ZONES: '24.787,120.997,1500', LOCATION_PUBLIC_DELAY_HOURS: '12' })!, 'Owner', now).extra;
+  assert.match(placesDetails(extra), /at least 12 hours old/);
   repo.close();
 });
 

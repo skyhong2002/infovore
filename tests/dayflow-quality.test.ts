@@ -34,7 +34,7 @@ test('semantic provider sends only sanitized titles and validates per-title resu
     assert.equal(body.model, 'sky-quality');
     assert.equal(body.response_format.json_schema.strict, true);
     assert.deepEqual(JSON.parse(body.messages[1].content).activities, [{ id: 0, title: '修改樂譜' }]);
-    return reply([{ id: 0, labels: [label('樂譜整理'), label('零散'), label('person@example.com')] }]);
+    return reply([{ id: 0, labels: [label('樂譜整理'), label('零散'), label('person@example.com'), label('琴')] }]);
   };
   const result = await classifyQualityTitles([{ hash: qualityHash(title), title }], [], config, fetchImpl);
   assert.deepEqual(result, { labels: [[label('樂譜整理')]], model: 'resolved-quality-model' });
@@ -80,7 +80,7 @@ test('background topics persist, invalidate readers, group across days and leave
     for (const output of [JSON.stringify(snapshot), page, card]) {
       assert.doesNotMatch(output, /PRIVATE SUMMARY|private-mac|private-app|record_id|title_hash|confidence|不確定的主題|MuseScore/);
     }
-    assert.match(page, /topics recurring across days/);
+    assert.match(page, /recent topics must recur on at least two days/);
     assert.deepEqual(writer.dayflow.quality.pending(writer.dayflow.batchesSince('2026-11-01'), now), [], 'empty results are also cached');
     // A changed title cannot reuse the old classification. Removing one day's
     // evidence drops a topic below the public two-day threshold immediately.

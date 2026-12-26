@@ -6,7 +6,7 @@ import { measureRead } from './data/read-timing.js';
 import { buildNowCard } from './output/now.js';
 import { buildCloudTerms, buildWordCloudCard, type CloudEntry, type CloudTerm } from './output/cloud.js';
 import { platformOverview, platformSync } from './output/overview.js';
-import { notFoundPage, publicError, statusPage, type StatusSource } from './output/status.js';
+import { notFoundPage, problemPage, publicError, statusPage, type StatusSource } from './output/status.js';
 import { securityHeaders } from './security-headers.js';
 import { buildDayflowCard, buildDayflowKeywordsCard, buildDayflowCategoriesCard } from './output/dayflow.js';
 import { buildAiAgentsCard, buildAiAgentsLightCard } from './output/computai.js';
@@ -20,6 +20,7 @@ import { readFileSync } from 'node:fs';
 import { Hono, type Context } from 'hono';
 import { locationPage, locationScript } from './output/location.js';
 import { landJson, placesMapScript, placesMapVersion } from './output/places-map.js';
+import { delayText } from './location/zones.js';
 import { lastSeenRegion, placesRecentPng, placesSnapshot, publicCutoff, PUBLIC_MAX_ZOOM } from './location/public.js';
 import { RECENT_BANDS, RECENT_MAX_ZOOM, type RecentBand } from './location/recent.js';
 import { compress } from 'hono/compress';
@@ -41,11 +42,13 @@ import { RasterCache } from './output/raster-cache.js';
 import { activityRss } from './output/feed.js';
 import { apiPage, html, nowPage, platformPath, profilePage, searchPage, shell, stylesVersion } from './output/pages.js';
 import { wrappedPage } from './output/wrapped.js';
+import type { SyncFacts } from './output/sync-state.js';
 import { baseStyles } from './output/styles.js';
+import { COPY_SCRIPT, inlineScript } from './output/scripts.js';
 import { homePage } from './output/home.js';
 import { dashboardActivities } from './health/home.js';
-import { platformIndexPage, platformPage, youtubeRecentSection, type PlatformDefinition, type PlatformSummary } from './output/platforms.js';
-import { statsPage } from './output/stats.js';
+import { cardTitle, platformIndexPage, platformPage, platformProblemPage, youtubeRecentSection, type PlatformDefinition, type PlatformSummary } from './output/platforms.js';
+import { statsPage, TIME_WINDOW_KEYS } from './output/stats.js';
 import { sitemapXml } from './seo.js';
 import { handleMcpRequest } from './mcp.js';
 import { buildBackloggdCard } from './output/backloggd.js';
@@ -97,6 +100,9 @@ const cards: Record<string, CardDefinition> = {
   dayflow: defineCard('dayflow', buildDayflowCard),
   'dayflow-keywords': defineCard('dayflow', buildDayflowKeywordsCard),
   'dayflow-categories': defineCard('dayflow', buildDayflowCategoriesCard),
+  pocketlog: defineCard('pocketlog', buildDayflowCard),
+  'pocketlog-keywords': defineCard('pocketlog', buildDayflowKeywordsCard),
+  'pocketlog-categories': defineCard('pocketlog', buildDayflowCategoriesCard),
   health: defineCard('health', buildHealthCard),
   'health-sleep': defineCard('health', buildHealthSleepCard),
   'health-sleep-stages': defineCard('health', buildHealthSleepStagesCard),
@@ -259,6 +265,15 @@ app.get('/api/location/fog/:z/:x/:file', (c) => {
   if (!png) return c.json({ error: 'Invalid tile' }, 400);
   return c.body(new Uint8Array(png), 200, { 'Content-Type': 'image/png' });
 });
+app.get('/api/location/days', (c) => {
+  const refused = locationReady(c);
+  if (refused) return refused;
+  const from = c.req.query('from') ?? '', to = c.req.query('to') ?? '';
+  const valid = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day;
+  const span = valid(from) && valid(to) ? (Date.parse(to) - Date.parse(from)) / 86_400_000 : -1;
+  if (span < 0 || span > 62) return c.json({ error: 'Invalid range' }, 400);
+  return c.json({ days: repository.location.recordedDays(from, to) });
+});
 app.get('/api/location/day', (c) => {
   const refused = locationReady(c);
   if (refused) return refused;
@@ -269,11 +284,11 @@ app.get('/api/location/day', (c) => {
   return c.json(repository.location.day(day));
 });
 // Public Places (src/location/public.ts): regions, distances and a coarse fog
-// map, days behind and with the privacy zones left out. Off without a zone.
+// map, delayed and with the privacy zones left out. Off without a zone.
 const placesEnabled = Boolean(config.places) && config.sourceEnabled('places');
 const placesPlatform: PlatformDefinition = {
   source: 'places', title: 'Places', accent: '#7fd8be', jsonUrl: '/api/places.json', logo: '/logos/places.png',
-  description: 'Ground explored in Fog of World, regions visited and distance travelled, a few days behind and with private areas left out.',
+  description: `Ground explored in Fog of World, regions visited and distance travelled, ${config.places ? `at least ${delayText(config.places.delayHours)} behind` : 'delayed'} and with private areas left out.`,
 };
 const currentPlaces = (now = new Date()) => placesSnapshot(repository.location, repository.fog, config.places!, config.ownerName, now);
 app.get('/places.js', (c) => c.body(placesMapScript, 200, {
@@ -315,14 +330,15 @@ const dayflowEnabled = Boolean(config.dayflow.token) && config.sourceEnabled('da
 // keywords are public.
 const pocketlogEnabled = Boolean(config.pocketlog) && config.sourceEnabled('pocketlog');
 const pocketlogPlatform: PlatformDefinition = {
-  source: 'pocketlog', title: 'PocketLog', accent: '#7fb59a', jsonUrl: '/api/pocketlog.json', logo: '/logos/pocketlog.png',
-  description: 'Daily phone activity from PocketLog: time by category, active time and recognized topics. Card titles, summaries and apps stay private.',
+  source: 'pocketlog', title: 'PocketLog', accent: '#b5adff', cards: ['pocketlog', 'pocketlog-keywords', 'pocketlog-categories'],
+  jsonUrl: '/api/pocketlog.json', logo: '/logos/pocketlog.png',
+  description: 'Daily phone activity, category breakdowns and active time from PocketLog.',
 };
 const currentPocketlog = (now = new Date()) => repository.pocketlog.snapshot(config.ownerName, now);
 app.get('/api/pocketlog.json', (c) => {
   if (!pocketlogEnabled) return c.json({ error: 'PocketLog is not configured' }, 404);
   c.header('Cache-Control', 'no-cache');
-  return c.json(currentPocketlog());
+  return c.json({ fetchedAt: repository.pocketlog.status().lastSuccessAt, data: currentPocketlog() });
 });
 const computaiEnabled = Boolean(config.computai.token) && config.sourceEnabled('computai');
 
@@ -344,7 +360,7 @@ app.get('/healthz', (c) => {
   };
   const sources: Array<ReturnType<typeof entry>> = activeSources.map((name) => {
     const cached = getCache(`data:${name}`);
-    return entry(name, cached ? now - cached.fetchedAt : null, cached?.error ?? null);
+    return entry(name, cached?.data ? now - cached.fetchedAt : null, cached?.error ?? null);
   });
   if (config.healthConnect.token && config.sourceEnabled('health')) {
     const lastSyncedAt = repository.healthConnectStatus().lastSyncedAt;
@@ -401,8 +417,31 @@ const FIVE_MINUTES = 5 * 60_000;
 let dayflowRevision = -1;
 let dayflowClock = -1;
 let dayflowRefresh: ReturnType<typeof setTimeout> | null = null;
-let dayflowRenderRevision = '';
-let dayflowRender: Promise<void> | null = null;
+const activityCards = {
+  dayflow: { revision: '', pending: null as Promise<void> | null },
+  pocketlog: { revision: '', pending: null as Promise<void> | null },
+};
+async function refreshActivityCards(source: keyof typeof activityCards, revision: number, snapshot: () => DayflowSnapshot) {
+  const state = activityCards[source];
+  if (state.pending) await state.pending;
+  const key = `${revision}:${Math.floor(Date.now() / QUARTER_HOUR)}`;
+  if (state.revision === key) return;
+  const render = async () => {
+    const data = snapshot();
+    const rendered = await Promise.all(Object.entries(cards).filter(([, card]) => card.source === source)
+      .map(async ([name, card]) => [name, await card.build(data)] as const));
+    for (const [name, svg] of rendered) setCache(`svg:${name}`, svg);
+    state.revision = key;
+  };
+  if (state.revision.startsWith(`${revision}:`) && getCache(`svg:${source}`)?.data) {
+    state.pending = new Promise((resolve) => setTimeout(resolve, 0)).then(render).catch((error) => {
+      console.error(`Could not refresh ${source} cards`, error);
+    }).finally(() => { state.pending = null; });
+  } else {
+    state.pending = render().finally(() => { state.pending = null; });
+    await state.pending;
+  }
+}
 function rebuildDayflow(status = repository.dayflow.status()): void {
   restoreCache('data:dayflow', repository.dayflow.snapshot(config.ownerName), status.lastSyncedAt ? Date.parse(status.lastSyncedAt) : 0);
   dayflowRevision = status.revision;
@@ -411,31 +450,17 @@ function rebuildDayflow(status = repository.dayflow.status()): void {
 app.use('*', async (c, next) => {
   if (dayflowEnabled && c.req.method === 'GET') {
     const status = repository.dayflow.status();
-    const renderRevision = `${status.revision}:${Math.floor(Date.now() / QUARTER_HOUR)}`;
     if (status.revision !== dayflowRevision || !getCache('data:dayflow')) rebuildDayflow(status);
     else if (Math.floor(Date.now() / FIVE_MINUTES) !== dayflowClock && !dayflowRefresh) {
       dayflowRefresh = setTimeout(() => { dayflowRefresh = null; rebuildDayflow(); }, 0);
     }
     if (c.req.path === '/cards' || c.req.path === '/platforms/dayflow' || /^\/card\/dayflow(?:-keywords|-categories)?\.(svg|png|webp)$/.test(c.req.path)) {
-      if (dayflowRender) await dayflowRender;
-      if (dayflowRenderRevision !== renderRevision) {
-        const snapshot = getCache<DayflowSnapshot>('data:dayflow')!.data!;
-        const render = async () => {
-          const rendered = await Promise.all(Object.entries(cards).filter(([, card]) => card.source === 'dayflow')
-            .map(async ([name, card]) => [name, await card.build(snapshot)] as const));
-          for (const [name, svg] of rendered) setCache(`svg:${name}`, svg);
-          dayflowRenderRevision = renderRevision;
-        };
-        // Same data, only the quarter-hour moved: serve the cards already
-        // rendered and refresh them after this response.
-        if (dayflowRenderRevision.startsWith(`${status.revision}:`) && getCache('svg:dayflow')?.data) {
-          dayflowRender = new Promise((resolve) => setTimeout(resolve, 0)).then(render).finally(() => { dayflowRender = null; });
-        } else {
-          dayflowRender = render();
-          try { await dayflowRender; } finally { dayflowRender = null; }
-        }
-      }
+      await refreshActivityCards('dayflow', status.revision, () => getCache<DayflowSnapshot>('data:dayflow')!.data!);
     }
+  }
+  if (pocketlogEnabled && c.req.method === 'GET' &&
+      (c.req.path === '/cards' || c.req.path === '/platforms/pocketlog' || /^\/card\/pocketlog(?:-keywords|-categories)?\.(svg|png|webp)$/.test(c.req.path))) {
+    await refreshActivityCards('pocketlog', repository.pocketlog.status().revision, currentPocketlog);
   }
   await next();
 });
@@ -485,9 +510,7 @@ app.use('*', async (c, next) => {
   await next();
 });
 
-// The present-view card combines every source, so it re-renders whenever the
-// set of in-progress, upcoming or latest-per-source items changes (or the day
-// rolls over and the relative timestamps move), not on any one sync.
+// The card includes the last successful sync even when the selected rows stay the same.
 let nowCardKey = '';
 let nowCardRender: Promise<void> | null = null;
 app.use('*', async (c, next) => {
@@ -499,10 +522,11 @@ app.use('*', async (c, next) => {
     const upcoming = upcomingActivities(now.toISOString(), 3);
     // Health, Dayflow and ComputAI have dedicated cards; keep this one to media and events.
     const recent = latestSourceActivities(activities.filter((a) => !['health', 'dayflow', 'computai'].includes(a.source))).slice(0, 5);
-    const key = JSON.stringify([now.toISOString().slice(0, 10), ...[current, upcoming, recent].map((list) => list.map((a) => `${a.id}:${a.status}`))]);
+    const updated = lastUpdatedLabel();
+    const key = JSON.stringify([updated, now.toISOString().slice(0, 10), ...[current, upcoming, recent].map((list) => list.map((a) => `${a.id}:${a.status}`))]);
     if (key !== nowCardKey) {
       nowCardRender = (async () => {
-        setCache('svg:now', await buildNowCard(config.ownerName, { current, upcoming, recent, updated: lastUpdatedLabel() }));
+        setCache('svg:now', await buildNowCard(config.ownerName, { current, upcoming, recent, updated }));
         nowCardKey = key;
       })();
       try { await nowCardRender; } finally { nowCardRender = null; }
@@ -684,6 +708,7 @@ const allSections: PlatformDefinition[] = [
 const sections = allSections.filter((s) =>
   config.sourceEnabled(s.source) && (s.source !== 'dayflow' || dayflowEnabled) && (s.source !== 'computai' || computaiEnabled) && (s.source !== 'health' || Boolean(config.healthConnect.token))
 );
+const cardSections = [...sections, ...(pocketlogEnabled ? [pocketlogPlatform] : [])].filter((s) => s.cards?.length);
 const manualPlatform: PlatformDefinition = {
   source: 'events', title: 'Manual events', description: 'Concerts, performances and real-world activities recorded by hand.',
   accent: '#c39bff', logo: '/logos/events.svg',
@@ -729,13 +754,27 @@ function sourceSyncedAt(source: string): number | string | null {
   if (source === 'dayflow') return dayflowEnabled ? repository.dayflow.status().lastSyncedAt : null;
   if (source === 'computai') return computaiEnabled ? repository.computai.status().lastSyncedAt : null;
   if (source === 'pocketlog') return pocketlogEnabled ? repository.pocketlog.status().lastSuccessAt : null;
-  return getCache(`data:${source}`)?.fetchedAt ?? null;
+  const cached = getCache(`data:${source}`);
+  return cached?.data ? cached.fetchedAt : null;
+}
+
+// Why the last attempt failed, category only; device-pushed sources report on the device.
+function sourceError(source: string): string | null {
+  if (source === 'pocketlog') return pocketlogEnabled ? publicError(repository.pocketlog.status().lastError) : null;
+  return publicError(getCache(`data:${source}`)?.error);
+}
+
+// What a platform's own page says about the age of its data.
+function platformFreshness(source: string, now = Date.now()): SyncFacts {
+  const at = sourceSyncedAt(source);
+  const iso = at === null ? null : new Date(at).toISOString();
+  return { source, at: iso, delayed: iso === null || now - Date.parse(iso) > config.delayAfterHours(source) * 3_600_000, error: sourceError(source) };
 }
 
 // The most recent successful fetch across active sources.
 function lastUpdatedLabel(): string | null {
   const timestamps = activeSources
-    .map((name) => getCache(`data:${name}`)?.fetchedAt)
+    .map(sourceSyncedAt)
     .filter((t): t is number => typeof t === 'number');
   const healthSyncedAt = config.healthConnect.token ? repository.healthConnectStatus().lastSyncedAt : null;
   if (healthSyncedAt) timestamps.push(Date.parse(healthSyncedAt));
@@ -743,6 +782,8 @@ function lastUpdatedLabel(): string | null {
   if (dayflowSyncedAt) timestamps.push(Date.parse(dayflowSyncedAt));
   const computaiSyncedAt = computaiEnabled ? repository.computai.status().lastSyncedAt : null;
   if (computaiSyncedAt) timestamps.push(Date.parse(computaiSyncedAt));
+  const phoneSyncedAt = pocketlogEnabled ? repository.pocketlog.status().lastSuccessAt : null;
+  if (phoneSyncedAt) timestamps.push(Date.parse(phoneSyncedAt));
   return timestamps.length ? formatGmt8(Math.max(...timestamps)) : null;
 }
 
@@ -750,7 +791,9 @@ function dashboardView(now: Date) {
   const healthSnapshot = config.sourceEnabled('health') && config.healthConnect.token
     ? repository.healthConnectSnapshot(config.ownerName, now) : null;
   const dayflow = dayflowEnabled ? getCache<DayflowSnapshot>('data:dayflow')?.data : null;
-  const daily = dayflow?.entries.map((entry) => activityFromEntry(entry, `${entry.activityAt}T04:00:00+08:00`)) ?? [];
+  const pocketlog = pocketlogEnabled ? currentPocketlog(now) : null;
+  const daily = [...(dayflow?.entries ?? []), ...(pocketlog?.entries ?? [])]
+    .map((entry) => activityFromEntry(entry, `${entry.activityAt}T04:00:00+08:00`));
   const agents = computaiEnabled ? getCache<ComputaiSnapshot>('data:computai')?.data?.entries
     .map((entry) => activityFromEntry(entry, entry.activityAt.includes('T') ? entry.activityAt : `${entry.activityAt}T00:00:00+08:00`)) ?? [] : [];
   return { healthSnapshot, activities: dashboardActivities([...repository.listActivities(500), ...repository.latestPublicActivitiesBySource(now), ...daily, ...agents], healthSnapshot, now) };
@@ -778,9 +821,9 @@ app.get('/', (c) => measureRead('homepage', () => {
     platformOverviews: [
       ...sections.map(section => ({ ...platformOverview(section.source, section.logo ?? `/logos/${section.source}.png`,
         section.source === 'health' ? healthSnapshot : getCache<SourceSnapshot<unknown>>(`data:${section.source}`)?.data, now),
-        sync: platformSync(sourceSyncedAt(section.source), config.delayAfterHours(section.source), now) })),
+        sync: { ...platformSync(sourceSyncedAt(section.source), config.delayAfterHours(section.source), now), error: sourceError(section.source) } })),
       ...(pocketlogEnabled ? [{ ...platformOverview('pocketlog', pocketlogPlatform.logo!, currentPocketlog(now) as SourceSnapshot<unknown>, now),
-        sync: platformSync(sourceSyncedAt('pocketlog'), config.delayAfterHours('pocketlog'), now) }] : []),
+        sync: { ...platformSync(sourceSyncedAt('pocketlog'), config.delayAfterHours('pocketlog'), now), error: sourceError('pocketlog') } }] : []),
       ...(placesEnabled ? [platformOverview('places', placesPlatform.logo!, currentPlaces(now) as SourceSnapshot<unknown>, now)] : []),
       ...(sourceCounts.events ? [platformOverview('events', '', manualEventsSnapshot(), now)] : []),
     ],
@@ -794,10 +837,8 @@ app.get('/', (c) => measureRead('homepage', () => {
     healthSleepTime: healthSnapshot ? repository.healthConnectSleepTime(now) : null,
     agentTime: computaiEnabled ? repository.computai.agentTime(now) : null,
     daily: repository.dailyTime(now),
-    newEntries: (() => {
-      const week = repository.countNewSince(new Date(now.getTime() - 7 * 86_400_000).toISOString());
-      return { week, previous: repository.countNewSince(new Date(now.getTime() - 14 * 86_400_000).toISOString()) - week };
-    })(),
+    // Count when it happened, so importing old entries cannot inflate this week.
+    recentEntryCount: repository.queryActivities({ since: new Date(now.getTime() - 7 * 86_400_000).toISOString(), until: now.toISOString(), limit: 1 }).total,
     cloudTerms: currentCloudTerms(),
     inProgress: selectCurrent([...combined, ...presentCandidates()], now).current,
   }));
@@ -843,7 +884,7 @@ app.get('/platforms', (c) => {
     return {
       definition,
       snapshot: cached?.data ?? null,
-      fetchedAt: cached ? new Date(cached.fetchedAt).toISOString() : null,
+      fetchedAt: cached?.data ? new Date(cached.fetchedAt).toISOString() : null,
     };
   });
   if (pocketlogEnabled) connected.push({ definition: pocketlogPlatform, snapshot: currentPocketlog() as SourceSnapshot<unknown>, fetchedAt: repository.pocketlog.status().lastSuccessAt });
@@ -862,10 +903,12 @@ app.get('/platforms/:source', (c) => {
   const definition = source === 'events' ? manualPlatform : source === 'places' && placesEnabled ? placesPlatform
     : source === 'pocketlog' && pocketlogEnabled ? pocketlogPlatform
     : sections.find((section) => section.source === source);
-  if (!definition) return c.text('Platform not found', 404);
+  const readable = (c.req.header('accept') ?? '').includes('text/html');
+  if (!definition) return readable ? c.html(platformProblemPage(config.ownerName, null, { slug, known: [...sections, ...(pocketlogEnabled ? [pocketlogPlatform] : []), ...(placesEnabled ? [placesPlatform] : []), manualPlatform] }), 404) : c.text('Platform not found', 404);
   if (source === 'pocketlog') {
     c.header('Cache-Control', 'no-cache');
-    return c.html(platformPage(config.ownerName, definition, currentPocketlog() as SourceSnapshot<unknown>, repository.pocketlog.status().lastSuccessAt));
+    const cardVersions = Object.fromEntries((definition.cards ?? []).map((name) => [name, version(name)]));
+    return c.html(platformPage(config.ownerName, definition, currentPocketlog(), repository.pocketlog.status().lastSuccessAt, cardVersions, null, '', '', platformFreshness('pocketlog')));
   }
   if (source === 'places') {
     c.header('Cache-Control', 'no-cache');
@@ -886,11 +929,11 @@ app.get('/platforms/:source', (c) => {
       repository.healthConnectSnapshot(config.ownerName),
       status.lastSyncedAt,
       Object.fromEntries((definition.cards ?? []).map((name) => [name, version(name)])),
-      timeSpent,
+      timeSpent, '', '', platformFreshness('health'),
     ));
   }
   const cached = getCache<SourceSnapshot<unknown>>(`data:${source}`);
-  if (!cached?.data) return c.text('Platform has not completed its first sync yet', 503);
+  if (!cached?.data) return readable ? c.html(platformProblemPage(config.ownerName, definition, { error: sourceError(source) }), 503) : c.text('Platform has not completed its first sync yet', 503);
   c.header('Cache-Control', 'no-cache');
   const cardVersions = Object.fromEntries((definition.cards ?? []).map((name) => [name, version(name)]));
   const timeSpent = ['statsfm', 'simkl', 'kitsu', 'backloggd', 'hardcover', 'youtube', 'computai'].includes(source)
@@ -900,37 +943,31 @@ app.get('/platforms/:source', (c) => {
   const lead = source === 'youtube' && config.urtube.publicRecent
     ? youtubeRecentSection((cached.data.extra as YoutubeExtra).recentVideos)
     : '';
-  return c.html(platformPage(config.ownerName, definition, cached.data, new Date(cached.fetchedAt).toISOString(), cardVersions, timeSpent, library, lead));
+  return c.html(platformPage(config.ownerName, definition, cached.data, new Date(cached.fetchedAt).toISOString(), cardVersions, timeSpent, library, lead, platformFreshness(source)));
 });
 
 app.get('/cards', (c) => {
-  const rhythm = `<section class="card-gallery-section"><div class="card-gallery-title"><h2><a href="/">Activity rhythm</a></h2><span>Daily recording coverage across platforms</span></div><div class="card-gallery-row"><a href="/card/activity-rhythm.svg?v=${version('activity-rhythm')}"><img src="/card/activity-rhythm.webp?v=${version('activity-rhythm')}" alt="Activity rhythm · seven daily 24-hour timelines" width="520" loading="lazy"></a></div><p><a href="/card/activity-rhythm.svg">SVG</a> · <a href="/card/activity-rhythm.png">PNG</a> · <a href="/card/activity-rhythm.webp">WebP</a></p></section>`;
-  const nowCard = `<section class="card-gallery-section"><div class="card-gallery-title"><h2><a href="/now">Right now</a></h2><span>In progress, up next, and the latest item from each platform</span></div><div class="card-gallery-row"><a href="/card/now.svg?v=${version('now')}"><img src="/card/now.webp?v=${version('now')}" alt="Right now · in-progress media, upcoming events and latest activity" width="520" loading="lazy"></a></div><p><a href="/card/now.svg">SVG</a> · <a href="/card/now.png">PNG</a> · <a href="/card/now.webp">WebP</a></p></section>`;
-  const wordCloud = `<section class="card-gallery-section" id="word-cloud"><div class="card-gallery-title"><h2><a href="/profile">Word cloud</a></h2><span>Artists, games, channels, films and more from the last ${WORD_CLOUD_DAYS} days, sized by attention</span></div><div class="card-gallery-row"><a href="/card/word-cloud.svg?v=${version('word-cloud')}"><img src="/card/word-cloud.webp?v=${version('word-cloud')}" alt="Word cloud · what ${html(config.ownerName)} has been into over the last ${WORD_CLOUD_DAYS} days" width="520" loading="lazy"></a></div><p><a href="/card/word-cloud.svg">SVG</a> · <a href="/card/word-cloud.png">PNG</a> · <a href="/card/word-cloud.webp">WebP</a></p></section>`
-    + `<section class="card-gallery-section" id="word-cloud-plain"><div class="card-gallery-title"><h2><a href="/profile">Word cloud, words only</a></h2><span>The same ${WORD_CLOUD_DAYS} days without the frame, for embedding</span></div><div class="card-gallery-row"><a href="/card/word-cloud-plain.svg?v=${version('word-cloud-plain')}"><img src="/card/word-cloud-plain.webp?v=${version('word-cloud-plain')}" alt="Word cloud · what ${html(config.ownerName)} has been into over the last ${WORD_CLOUD_DAYS} days, words only" width="520" loading="lazy"></a></div><p><a href="/card/word-cloud-plain.svg">SVG</a> · <a href="/card/word-cloud-plain.png">PNG</a> · <a href="/card/word-cloud-plain.webp">WebP</a></p></section>`;
-  const body = nowCard + wordCloud + rhythm + sections.filter((s) => s.cards?.length)
-    .map((s) => {
-      const externalUrl = s.url ?? '#';
-      // Card gallery uses WebP (≈10× smaller than the SVG for photo-heavy cards,
-      // still retina-crisp at 2×); the .svg vector stays available via the link.
-      const imgs = (s.cards ?? [])
-        .map(
-          (n) =>
-            `<a href="/card/${html(n)}.svg?v=${version(n)}"><img src="/card/${html(n)}.webp?v=${version(n)}" alt="${html(s.title)} ${html(n)} card" width="520" loading="lazy"></a>`
-        )
-        .join('\n');
-      const shortUrl = externalUrl.replace(/^https:\/\//, '').replace(/\/$/, '');
-      const profileLink = s.url ? `<a class="profile-link" href="${html(externalUrl)}">${html(shortUrl)} ↗</a>` : '';
-      return `<section class="card-gallery-section"><div class="card-gallery-title"><h2><a href="${platformPath(s.source)}">${html(s.title)}</a></h2>${profileLink}</div><div class="card-gallery-row">${imgs}</div></section>`;
-    })
-    .join('\n');
+  const card = (name: string, note = '') => {
+    const ready = Boolean(getCache<string>(`svg:${name}`)?.data);
+    const title = cardTitle(name);
+    if (!ready) return `<li class="card-item" id="${name}"><div class="card-pending">Not drawn yet. It appears after the first sync.</div><h3>${html(title)}</h3></li>`;
+    const embed = `[![${title}](${config.publicBaseUrl}/card/${name}.webp)](${config.publicBaseUrl})`;
+    const tag = `<a href="${config.publicBaseUrl}"><img src="${config.publicBaseUrl}/card/${name}.webp" width="520" alt="${title}"></a>`;
+    return `<li class="card-item" id="${name}"><a class="card-preview" href="/card/${name}.svg?v=${version(name)}"><img src="/card/${name}.webp?v=${version(name)}" alt="${html(title)} card, full size" width="520" loading="lazy"></a>
+      <h3>${html(title)}</h3>${note ? `<p>${html(note)}</p>` : ''}<div class="card-actions"><span class="card-copy"><button type="button" class="button" data-copy="${html(embed)}" hidden>Copy Markdown</button><button type="button" class="button" data-copy="${html(tag)}" hidden>Copy HTML</button></span><span class="card-formats"><a href="/card/${name}.svg" aria-label="${html(title)} as SVG">SVG</a><a href="/card/${name}.png" aria-label="${html(title)} as PNG">PNG</a><a href="/card/${name}.webp" aria-label="${html(title)} as WebP">WebP</a></span></div></li>`;
+  };
+  const group = (id: string, title: string, link: string, items: string) => `<section class="content-section" id="${id}"><div class="section-heading"><div><h2>${html(title)}</h2></div>${link}</div><ul class="card-grid">${items}</ul></section>`;
+  const across = group('all', 'Across platforms', '', card('now', 'In progress, up next, and the latest item from each platform')
+    + card('activity-rhythm', 'Seven days of recording, hour by hour')
+    + card('word-cloud', `What came up most in the last ${WORD_CLOUD_DAYS} days`)
+    + card('word-cloud-plain', `The same ${WORD_CLOUD_DAYS} days without a frame`));
+  const body = across + cardSections.map((s) => group(s.source, s.title, `<a href="${platformPath(s.source)}">Open ${html(s.title)} →</a>`, s.cards!.map((name) => card(name)).join(''))).join('');
   const updated = lastUpdatedLabel();
   c.header('Cache-Control', 'no-cache');
-  const intro = `<section class="page-intro"><div><div class="eyebrow">Shareable view</div><h1>Cards</h1>
-    <p>Compact visual snapshots generated from the same platform data. Use this gallery when the timeline is too detailed and the platform mirrors are too broad.</p></div>
-    <div class="page-intro-aside">${updated ? `Last synced ${html(updated)}.` : ''} Click any card for its SVG original.</div></section>
-    <div class="context-line"><a href="/">Home</a><span>→</span><a href="/platforms">Platforms</a><span>→</span><strong>Cards</strong></div>`;
-  return c.html(shell(`${config.ownerName} · cards`, `${intro}<div class="card-gallery">${body}</div>`, 'cards', '', { path: '/cards' }));
+  const intro = `<div class="context-line"><a href="/platforms">← Platforms</a></div><section class="page-intro"><div><h1>Share cards</h1>
+    <p>Pictures of the same data, for a profile page or a README. They redraw after every sync, so an embedded card stays current.${updated ? ` Last synced ${html(updated)}.` : ''}</p></div></section>
+    <nav class="search-filters" aria-label="Jump to"><a href="#all">Across platforms</a>${cardSections.map((s) => `<a href="#${s.source}">${html(s.title)}</a>`).join('')}</nav>`;
+  return c.html(shell(`${config.ownerName} · cards`, `${intro}${body}${inlineScript(COPY_SCRIPT)}`, 'cards', '', { path: '/cards' }));
 });
 
 // delayed: no successful sync for longer than the source's delayAfterHours
@@ -943,7 +980,7 @@ function statusSources(now = Date.now()): StatusSource[] {
   };
   const sources = activeSources.map((name) => {
     const entry = getCache(`data:${name}`);
-    return source(name, entry ? new Date(entry.fetchedAt).toISOString() : null, publicError(entry?.error), `/api/${name}.json`);
+    return source(name, entry?.data ? new Date(entry.fetchedAt).toISOString() : null, publicError(entry?.error), `/api/${name}.json`);
   });
   if (config.healthConnect.token) sources.push(source('health', repository.healthConnectStatus().lastSyncedAt, null, '/api/health.json'));
   if (dayflowEnabled) sources.push(source('dayflow', repository.dayflow.status().lastSyncedAt, null, '/api/dayflow.json'));
@@ -976,7 +1013,7 @@ function statusJson() {
       activities: repository.countPublicActivities(),
       latestRuns: repository.latestRuns().filter((run) => configured.has(run.source)).map((run) => ({ ...run, error: publicError(run.error) })),
     },
-    cards: sections.flatMap((s) => s.cards ?? []).map((n) => `/card/${n}.svg`),
+    cards: cardSections.flatMap((s) => s.cards ?? []).map((n) => `/card/${n}.svg`),
     sources,
   };
 }
@@ -1025,7 +1062,9 @@ app.get('/profile', (c) => c.html(profilePage(
     ...repository.countBySource(),
     ...(youtubeLifetimeWatches() ? { youtube: youtubeLifetimeWatches() } : {}),
   }, ingestedAllTimeCounts().bySource),
-  repository.listActivities(60)
+  // Music arrives by the dozen; sampled, the newest book or game stays in view.
+  selectHomepageActivities(uniqueItems(repository.listActivities(500)), 12, 0.35, 0.15),
+  { years: repository.activityYears(), searchable: repository.countPublicActivities() },
 )));
 
 function uniqueItems<T extends { source: string; sourceItemId: string | null; title: string }>(items: T[]): T[] {
@@ -1068,15 +1107,15 @@ app.get('/now', (c) => {
   // a few each so media and games stay visible.
   // One entry per title: a show's every episode or a game's every session is a
   // separate moment in the archive, but here only the latest one matters.
-  const recent = selectHomepageActivities(uniqueItems(activities), 24, 0.15, 0.1, { sources: ['computai', 'dayflow', 'health'], perSource: 3 });
+  const recent = selectHomepageActivities(uniqueItems(activities), 24, 0.15, 0.1, { sources: ['computai', 'dayflow', 'health', 'pocketlog'], perSource: 3 });
   const queued = selectQueued(repository.activitiesByStatus([...QUEUED_STATUSES]));
   c.header('Cache-Control', 'no-cache');
   const lastSeen = placesEnabled ? lastSeenRegion(repository.location, config.places!, now) : null;
-  return c.html(nowPage(config.ownerName, current, upcoming, recent, { paused, queued, now, lastSeen }));
+  return c.html(nowPage(config.ownerName, current, upcoming, recent, { paused, queued, now, lastSeen: lastSeen && { ...lastSeen, delayHours: config.places!.nowDelayHours } }));
 });
 
 function requestedYear(value: string | undefined): number {
-  const year = Number(value ?? new Date().getUTCFullYear());
+  const year = Number(value ?? taipeiDay(new Date()).slice(0, 4));
   if (!Number.isInteger(year) || year < 2000 || year > 2200) throw new Error('year must be between 2000 and 2200');
   return year;
 }
@@ -1131,6 +1170,7 @@ function wrappedExtras(year: number, now = new Date()) {
     time: repository.yearTime(year, now),
     agents: computaiEnabled && +end > +start ? repository.computai.periodSummary(start, end) : null,
     years: repository.activityYears(),
+    highlights: repository.wrappedHighlights(year),
     ingested: +end > +start ? ingestedActivityCounts(start, new Date(Date.UTC(year + 1, 0, 1) - 8 * 3_600_000)) : null,
   };
 }
@@ -1153,22 +1193,34 @@ app.get('/api/wrapped/:file{[0-9]{4}\\.json}', (c) => {
 
 
 app.get('/search', (c) => {
-  const filters = { query: (c.req.query('q') ?? '').trim().slice(0, 120), source: (c.req.query('source') ?? '').trim(), kind: (c.req.query('kind') ?? '').trim() };
-  const offset = Math.max(0, Number(c.req.query('offset') ?? 0) || 0);
-  const page = repository.queryActivities({ query: filters.query || undefined, source: filters.source || undefined, kind: filters.kind || undefined, limit: 48, offset });
+  const filters = { query: (c.req.query('q') ?? '').trim().slice(0, 120), source: (c.req.query('source') ?? '').trim(), kind: (c.req.query('kind') ?? '').trim(), work: undefined as string | undefined, year: undefined as number | undefined };
+  // One work is only named within its source and medium.
+  if (filters.source && filters.kind) filters.work = c.req.query('work')?.slice(0, 600) || undefined;
+  const year = Number(c.req.query('year'));
+  if (filters.work && Number.isInteger(year) && year >= 2000 && year <= 2200) filters.year = year;
+  const offset = Number(c.req.query('offset'));
+  // Existing links with a positive offset paged individual entries.
+  const view = c.req.query('view') ?? (Number.isFinite(offset) && offset > 0 ? 'entries' : 'titles');
+  const groupedView = filters.query && !filters.work && view === 'titles';
+  const page = repository.queryActivities({ query: filters.query || undefined, source: filters.source || undefined, kind: filters.kind || undefined, work: filters.work, wrappedYear: filters.year, limit: groupedView ? 40 : 48, offset });
   const kinds = [...new Set(repository.listActivities(500).map((activity) => activity.mediaKind))].sort();
   // While a search or kind filter is active, each platform filter counts its matches.
   const matching = filters.query || filters.kind
     ? repository.countMatchingBySource({ query: filters.query || undefined, kind: filters.kind || undefined })
     : undefined;
+  // A search finds things first (a song once, with its count); every single
+  // play or session is one step away.
+  const grouped = groupedView
+    ? { titles: repository.searchTitles({ query: filters.query, source: filters.source || undefined, kind: filters.kind || undefined }, page.limit, page.offset),
+      people: page.offset || filters.kind || filters.source ? [] : repository.searchPeople(filters.query) } : null;
   c.header('Cache-Control', 'no-cache');
-  return c.html(searchPage(config.ownerName, filters, page, repository.countBySource(), kinds, matching));
+  return c.html(searchPage(config.ownerName, filters, page, repository.countBySource(), kinds, matching, grouped));
 });
 
 app.get('/api', (c) => c.html(apiPage(config.ownerName, {
   baseUrl: config.publicBaseUrl,
-  sources: [...activeSources, ...(config.healthConnect.token ? ['health'] : []), ...(dayflowEnabled ? ['dayflow'] : []), ...(computaiEnabled ? ['computai'] : [])],
-  cards: sections.flatMap((s) => s.cards ?? []),
+  sources: [...activeSources, ...(config.healthConnect.token ? ['health'] : []), ...(dayflowEnabled ? ['dayflow'] : []), ...(computaiEnabled ? ['computai'] : []), ...(pocketlogEnabled ? ['pocketlog'] : []), ...(placesEnabled ? ['places'] : [])],
+  cards: cardSections.map((s) => ({ title: s.title, cards: s.cards!.map((name) => ({ name, title: cardTitle(name) })) })),
 })));
 
 // The per-platform time ledger plus ComputAI agent time, which lives in its
@@ -1191,7 +1243,8 @@ function timeSpentWithAgents(now = new Date()): { summary: TimeSpentSummary; dai
 app.get('/stats', (c) => {
   c.header('Cache-Control', 'no-cache');
   const { summary, daily } = timeSpentWithAgents();
-  return c.html(statsPage(config.ownerName, summary, daily));
+  const window = TIME_WINDOW_KEYS.find((key) => key === c.req.query('window')) ?? 'last28d';
+  return c.html(statsPage(config.ownerName, summary, daily, window));
 });
 
 app.get('/api/time-spent.json', (c) => {
@@ -1212,7 +1265,7 @@ app.get('/api/health.json', (c) => {
   return c.json({ fetchedAt: status.lastSyncedAt, data: repository.healthConnectSnapshot(config.ownerName) });
 });
 
-app.get('/wrapped', (c) => c.redirect(`/wrapped/${new Date().getUTCFullYear()}`));
+app.get('/wrapped', (c) => c.redirect(`/wrapped/${taipeiDay(new Date()).slice(0, 4)}`));
 app.get('/wrapped/:year', (c) => {
   try {
     const year = requestedYear(c.req.param('year'));
@@ -1220,7 +1273,16 @@ app.get('/wrapped/:year', (c) => {
     const extras = wrappedExtras(year);
     return c.html(wrappedPage(config.ownerName, wrappedSummary(year, extras.ingested), extras));
   }
-  catch (error) { return c.text(error instanceof Error ? error.message : String(error), 400); }
+  catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!(c.req.header('accept') ?? '').includes('text/html')) return c.text(message, 400);
+    const thisYear = Number(taipeiDay(new Date()).slice(0, 4));
+    const years = repository.activityYears().filter((year) => year <= thisYear).slice(0, 4);
+    return c.html(problemPage(config.ownerName, 'No such year', 'A year in review needs a four-digit year from 2000 on.', [
+      ...(years.length ? years : [thisYear]).map((year) => ({ href: `/wrapped/${year}`, label: `${year} Wrapped`, note: year === thisYear ? 'The year so far' : 'The whole year' })),
+      { href: '/profile', label: 'Back to the archive', note: 'Everything collected, newest first' },
+    ], 'profile'), 400);
+  }
 });
 
 app.options('/mcp', (c) => {

@@ -462,6 +462,10 @@ class KitTextView(context: Context) : AppCompatTextView(context) {
      */
     fun setLeadingIcon(icon: android.graphics.drawable.Drawable?) {
         if (icon == leadingIcon) return
+        // In warnings the icon narrows every line. Balance the remaining
+        // column to avoid a short last line at larger font sizes.
+        breakStrategy = if (icon == null) android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE
+            else android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED
         leadingIcon = icon?.apply {
             val size = (textSize * 1.15f).toInt()
             setBounds(0, 0, size, size)
@@ -476,7 +480,9 @@ class KitTextView(context: Context) : AppCompatTextView(context) {
         val styled = if (quietDetails) quiet(text) else text
         val listed = if (textWidth == null) styled else breakAsides(breakLists(breakAtSemicolon(styled, textWidth), textWidth), textWidth)
         val limit = if (textWidth == null) Clauses.DEFAULT_LIMIT else textWidth / textSize - 0.5f
-        val arranged = Clauses.keepTogether(listed, limit)
+        // On narrow warnings let the platform break Chinese text naturally.
+        // Keeping whole clauses here can strand a few words on a line alone.
+        val arranged = if (icon != null && limit < Clauses.DEFAULT_LIMIT) listed else Clauses.keepTogether(listed, limit)
         if (icon == null) return arranged
         val out = android.text.SpannableStringBuilder("\uFFFC").append(arranged)
         // Decorative: the words carry the meaning; the gap after the icon is part of its span.

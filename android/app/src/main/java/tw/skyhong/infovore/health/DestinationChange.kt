@@ -74,7 +74,7 @@ object DestinationChange {
                     "並重新完成「第一次同步」。",
             )
         }
-        add("只更換 token 不會這樣做。")
+        add("只更換存取金鑰不會這樣做。")
     }.joinToString("\n\n")
 
     /** Days the next full sync re-imports, capped like HealthConnectSync.historyDays. */

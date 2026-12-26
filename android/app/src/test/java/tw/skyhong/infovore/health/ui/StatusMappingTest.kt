@@ -214,12 +214,12 @@ class StatusMappingTest {
 
     @Test
     fun errorTextExplainsCommonFailures() {
-        assertTrue(ErrorText.describe(InfovoreApi.HttpStatusException(401, "Infovore HTTP 401: no")).contains("token"))
+        assertTrue(ErrorText.describe(InfovoreApi.HttpStatusException(401, "Infovore HTTP 401: no")).contains("存取金鑰"))
         assertTrue(ErrorText.describe(InfovoreApi.HttpStatusException(413, "x")).contains("縮小初始同步天數"))
         assertTrue(ErrorText.describe(UnknownHostException("h")).contains("Tailscale"))
         assertTrue(ErrorText.describe(SocketTimeoutException()).contains("逾時"))
         assertTrue(ErrorText.describe(IOException("Infovore HTTP 502: bad gateway")).contains("HTTP 502"))
-        assertEquals("請先儲存 endpoint 與 token", ErrorText.describe(IllegalArgumentException("請先儲存 endpoint 與 token")))
+        assertEquals("請先儲存伺服器網址與存取金鑰", ErrorText.describe(IllegalArgumentException("請先儲存伺服器網址與存取金鑰")))
         assertEquals(
             "伺服器回應錯誤（HTTP 422）：bad record",
             ErrorText.describe(InfovoreApi.HttpStatusException(422, "Infovore HTTP 422: bad record")),

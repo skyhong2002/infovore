@@ -11,11 +11,11 @@ export function healthActivityMeta(activity: Activity): string {
   };
   if (activity.status === 'sleep') return [
     `${clock(activity.extra.startTime)}–${clock(activity.extra.endTime)}`,
-    activity.extra.asleepSeconds == null ? `紀錄 ${span(activity.extra.sessionSeconds)} · 實睡未提供`
-      : `${activity.extra.partialStages ? '≥ ' : ''}${span(activity.extra.asleepSeconds)} 實睡`,
-    activity.extra.efficiency == null ? '效率未提供' : `效率 ${activity.extra.efficiency}%（非評分）`,
-    ...(activity.extra.asleepSeconds == null ? [] : [`深睡 ${span(activity.extra.deepSeconds)} · REM ${span(activity.extra.remSeconds)}`]),
+    activity.extra.asleepSeconds == null ? `${span(activity.extra.sessionSeconds)} recorded, sleep stages not provided`
+      : `${activity.extra.partialStages ? '≥ ' : ''}${span(activity.extra.asleepSeconds)} asleep`,
+    ...(activity.extra.efficiency == null ? [] : [`${activity.extra.efficiency}% efficiency`]),
+    ...(activity.extra.asleepSeconds == null ? [] : [`deep ${span(activity.extra.deepSeconds)} · REM ${span(activity.extra.remSeconds)}`]),
   ].join(' · ');
-  if (activity.status === 'workout') return `${activity.extra.durationMinutes ?? 0} min exercise`;
-  return 'Daily step total · Taipei';
+  if (activity.status === 'workout') return `${activity.extra.durationMinutes ?? 0} min`;
+  return 'daily total';
 }
