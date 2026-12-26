@@ -2,7 +2,8 @@ import type { Activity } from '../data/types.js';
 import type { ActivityPage, WrappedSummary } from '../data/database.js';
 import { config } from '../config.js';
 import { PLAYING_WINDOW_DAYS, STALE_AFTER_DAYS } from '../data/status.js';
-import { activityLog, highlight, kindLabel, posterShelf, ticketList } from './log.js';
+import { delayText } from '../location/zones.js';
+import { activityLog, highlight, kindLabel, posterShelf, ticketList, workLink } from './log.js';
 import { platformColors } from './rhythm.js';
 import { baseStyles } from './styles.js';
 import { createHash } from 'node:crypto';
@@ -151,10 +152,14 @@ export function relativeAge(iso: string | null, now = new Date()): string {
   return `${years} ${years === 1 ? 'year' : 'years'} ago`;
 }
 
+const creatorOf = (activity: Activity) => { const name = activity.extra.artist || activity.extra.author || activity.extra.venue; return name ? ` by ${html(name)}` : ''; };
+
 export interface SearchFilters {
   query: string;
   source: string;
   kind: string;
+  /** One work's entries, reached from a grouped result (src/data/work-key.ts). */
+  work?: string;
 }
 
 /**
@@ -163,18 +168,20 @@ export interface SearchFilters {
  * the platform), which the platform filters then show instead of the totals.
  */
 export interface SearchGroups {
-  titles: { data: Array<{ activity: Activity; count: number }>; total: number };
+  titles: { data: Array<{ activity: Activity; count: number; work: string }>; total: number };
   people: Array<{ role: 'artist' | 'author' | 'venue'; name: string; count: number }>;
 }
 
 export function searchPage(ownerName: string, filters: SearchFilters, page: ActivityPage, bySource: Record<string, number>, kinds: string[],
   matchingBySource?: Record<string, number>, groups: SearchGroups | null = null): string {
   const params = (overrides: Partial<SearchFilters> & { offset?: number; entries?: boolean }) => {
-    const next = { ...filters, ...overrides };
+    // Only paging stays inside one work; every other link leads out of it.
+    const next = { ...filters, work: undefined, ...overrides };
     const query = new URLSearchParams();
     if (next.query) query.set('q', next.query);
     if (next.source) query.set('source', next.source);
     if (next.kind) query.set('kind', next.kind);
+    if (next.work) query.set('work', next.work);
     if (overrides.entries ?? (Boolean(next.query) && !groups)) query.set('view', 'entries');
     if (overrides.offset) query.set('offset', String(overrides.offset));
     const text = query.toString();
@@ -195,12 +202,16 @@ export function searchPage(ownerName: string, filters: SearchFilters, page: Acti
   const kindChips = kinds.length ? `<div class="search-filters" role="group" aria-label="Filter by kind"><a href="${params({ kind: '', offset: 0 })}"${filters.kind ? '' : ' aria-current="true"'}>All kinds</a>${kinds.map((kind) =>
     `<a href="${params({ kind, offset: 0 })}"${filters.kind === kind ? ' aria-current="true"' : ''}>${html(kindLabel(kind))}</a>`).join('')}</div>` : '';
   const chosen = [filters.source ? sourceLabel(filters.source) : '', filters.kind ? kindLabel(filters.kind) : ''].filter(Boolean).join(', ');
+  // On a phone the rows of filters scroll sideways, so what is chosen is also said here.
+  const chosenChips = chosen ? `<ul class="chosen-filters" aria-label="Active filters">${([['source', filters.source && sourceLabel(filters.source)], ['kind', filters.kind && kindLabel(filters.kind)]] as const)
+    .filter(([, label]) => label).map(([key, label]) => `<li><a href="${html(params({ [key]: '', offset: 0 }))}" aria-label="Remove filter ${html(label)}">${html(label)}<span aria-hidden="true">×</span></a></li>`).join('')}</ul>` : '';
   const clear = filters.source || filters.kind
     ? `<a class="button" href="${params({ source: '', kind: '', offset: 0 })}">Clear filters</a>` : '';
   const people = groups?.people.length ? `<section class="search-people"><h2>People and places</h2><ul>${groups.people.map((item) => `<li><a href="/search?q=${encodeURIComponent(item.name)}">${highlight(item.name, filters.query)}</a><span>${item.role === 'artist' ? 'Artist' : item.role === 'author' ? 'Author' : 'Venue'} · ${item.count.toLocaleString('en')} ${item.count === 1 ? 'entry' : 'entries'}</span></li>`).join('')}</ul></section>` : '';
-  const views = filters.query && page.total ? `<nav class="segmented search-views" aria-label="View"><a href="${params({ entries: false })}"${groups ? ' aria-current="true"' : ''}>Titles${groups ? ` · ${groups.titles.total.toLocaleString('en')}` : ''}</a><a href="${params({ entries: true })}"${groups ? '' : ' aria-current="true"'}>Every entry · ${page.total.toLocaleString('en')}</a></nav>` : '';
+  const views = filters.work ? `<p class="search-work">${page.data.length ? `Only <strong>${html(page.data[0]!.title)}</strong>${creatorOf(page.data[0]!)}. ` : ''}<a href="${html(params({ entries: false }))}">${filters.query ? `All results for “${html(filters.query)}”` : `Everything in ${html(chosen)}`}</a></p>`
+    : filters.query && page.total ? `<nav class="segmented search-views" aria-label="View"><a href="${params({ entries: false })}"${groups ? ' aria-current="true"' : ''}>Titles${groups ? ` · ${groups.titles.total.toLocaleString('en')}` : ''}</a><a href="${params({ entries: true })}"${groups ? '' : ' aria-current="true"'}>Every entry · ${page.total.toLocaleString('en')}</a></nav>` : '';
   const results = groups && page.data.length
-    ? `${people}<section><h2 class="search-heading">Titles</h2>${activityLog(groups.titles.data.map((item) => item.activity), { query: filters.query, flat: true, counts: groups.titles.data.map((item) => item.count) })}
+    ? `${people}<section><h2 class="search-heading">Titles</h2>${activityLog(groups.titles.data.map((item) => item.activity), { query: filters.query, flat: true, counts: groups.titles.data.map((item) => item.count), links: groups.titles.data.map((item) => workLink(item.activity, item.work, filters.query)) })}
       ${groups.titles.total > groups.titles.data.length ? `<p class="muted">The ${groups.titles.data.length} closest of ${groups.titles.total.toLocaleString('en')} titles. Add a word to narrow it down, or <a href="${params({ entries: true })}">read every entry</a>.</p>` : ''}</section>`
     : page.data.length
     ? `<h2 class="visually-hidden">Results</h2>${activityLog(page.data, { query: filters.query })}`
@@ -210,10 +221,10 @@ export function searchPage(ownerName: string, filters: SearchFilters, page: Acti
   // The scope note stays in one place, after the count it explains.
   const summary = `<div class="search-summary"><p role="status">${active
     ? `<strong>${page.total.toLocaleString('en')} matching ${page.total === 1 ? 'entry' : 'entries'}</strong> of ${searchable.toLocaleString('en')} searchable entries${range}.`
-    : `<strong>${searchable.toLocaleString('en')} searchable entries</strong>, newest first${range}.`} Times are Taipei, GMT+8.</p>${page.data.length ? clear : ''}</div>`;
+    : `<strong>${searchable.toLocaleString('en')} searchable entries</strong>, newest first${range}.`} Times are Taipei, GMT+8.</p>${chosenChips}${page.data.length ? clear : ''}</div>`;
   const scope = `<p class="search-hint">Individual YouTube watches, health, Dayflow and AI agent records are not searchable here. See <a href="/platforms/urtube">urtube</a>, <a href="/platforms/health">Health</a>, <a href="/platforms/dayflow">Dayflow</a> and <a href="/platforms/computai">ComputAI</a>.</p>`;
-  const previous = page.offset > 0 ? `<a class="button" href="${params({ offset: Math.max(0, page.offset - page.limit) })}">← Newer</a>` : '<span></span>';
-  const next = page.offset + page.limit < page.total ? `<a class="button" href="${params({ offset: page.offset + page.limit })}">Older →</a>` : '<span></span>';
+  const previous = page.offset > 0 ? `<a class="button" href="${params({ work: filters.work, offset: Math.max(0, page.offset - page.limit) })}">← Newer</a>` : '<span></span>';
+  const next = page.offset + page.limit < page.total ? `<a class="button" href="${params({ work: filters.work, offset: page.offset + page.limit })}">Older →</a>` : '<span></span>';
   const pager = !groups && page.total > page.limit ? `<nav class="pager" aria-label="Pagination">${previous}<span class="muted">${page.offset + 1}–${Math.min(page.total, page.offset + page.limit)} of ${page.total.toLocaleString('en')}</span>${next}</nav>` : '';
   return shell(`${ownerName} · search${filters.query ? ` · ${filters.query}` : ''}`, `${intro}${form}${filters.query ? '' : scope}<div class="filter-rows">${sourceChips}${kindChips}</div>${summary}${views}${results}${pager}${filters.query ? scope : ''}${inlineScript(CHIP_STRIP_SCRIPT)}`, 'search', '', { noindex: true });
 }
@@ -274,8 +285,8 @@ export interface NowExtras {
   paused?: Activity[];
   queued?: Activity[];
   now?: Date;
-  /** Region of the latest fix outside the privacy zones, at least a day old (src/location/public.ts). */
-  lastSeen?: { region: string; country: string; local: string; code: string; day: string } | null;
+  /** Region of the latest fix outside the privacy zones, at least [delayHours] old (src/location/public.ts). */
+  lastSeen?: { region: string; country: string; local: string; code: string; day: string; delayHours: number } | null;
 }
 
 const lastSeenDay = dateFormat('en', { timeZone: 'UTC', month: 'short', day: 'numeric' });
@@ -291,7 +302,7 @@ export function nowPage(ownerName: string, current: Activity[], upcoming: Activi
     : '';
   const seen = extras.lastSeen;
   const place = seen
-    ? `<p class="now-place"><a href="/platforms/places">Last seen around</a> ${flagOf(seen.code)} ${html(seen.region === seen.country ? seen.country : `${seen.region}${seen.local ? ` ${seen.local}` : ''}, ${seen.country}`)} on ${html(lastSeenDay.format(new Date(`${seen.day}T00:00:00Z`)))}, shown at least a day late.</p>`
+    ? `<p class="now-place"><a href="/platforms/places">Last seen around</a> ${flagOf(seen.code)} ${html(seen.region === seen.country ? seen.country : `${seen.region}${seen.local ? ` ${seen.local}` : ''}, ${seen.country}`)} on ${html(lastSeenDay.format(new Date(`${seen.day}T00:00:00Z`)))}, shown at least ${delayText(seen.delayHours)} late.</p>`
     : '';
   const intro = `<section class="page-intro"><div><h1>Now</h1><p>What ${html(ownerName)} is in the middle of, what is coming up, and what just happened.</p>${place}</div></section>`;
   return shell(`${ownerName} · now`, intro

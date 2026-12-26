@@ -16,6 +16,7 @@ import tw.skyhong.infovore.health.MainActivity
 import tw.skyhong.infovore.health.location.LocationBootReceiver
 import tw.skyhong.infovore.health.location.LocationFix
 import tw.skyhong.infovore.health.location.LocationSettings
+import tw.skyhong.infovore.health.location.LocationTracking
 import tw.skyhong.infovore.health.location.LocationTrackingService
 
 /** The "位置紀錄" section on the real settings screen, and the recorder's start-up paths. */
@@ -67,13 +68,34 @@ class LocationScreenTest {
         LocationSettings(Robo.app).trackingEnabled = true
         val activity = launch(Intent(Robo.app, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_LOCATION, true))
         val root = activity.window.decorView
-        Robo.textView(root, "需要位置權限")
-        assertFalse(trackSwitch(activity).isChecked)
+        Robo.textView(root, "已暫停 · 需要位置權限")
+        assertTrue(trackSwitch(activity).isChecked)
+        assertEquals("已暫停 · 需要位置權限", androidx.core.view.ViewCompat.getStateDescription(trackSwitch(activity)))
         assertFalse(Robo.hasVisibleText(root, "允許背景位置"))
         Robo.button(root, "開啟應用程式權限設定").performClick()
         val intent = shadowOf(activity).nextStartedActivity
         assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.action)
         assertEquals("package:${activity.packageName}", intent.dataString)
+        assertNull(shadowOf(Robo.app).nextStartedService)
+    }
+
+    @Test
+    fun recordingCanBeSwitchedOffAfterThePermissionWasRevoked() {
+        LocationSettings(Robo.app).trackingEnabled = true
+        val activity = launch(Intent(Robo.app, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_LOCATION, true))
+        val root = activity.window.decorView
+        trackSwitch(activity).performClick()
+        Robo.idle()
+        // Off at once, without asking for the permission first.
+        assertFalse(LocationSettings(Robo.app).trackingEnabled)
+        assertNull(shadowOf(activity).lastRequestedPermission)
+        assertFalse(trackSwitch(activity).isChecked)
+        assertFalse(Robo.hasVisibleText(root, "已暫停"))
+        assertFalse(Robo.hasVisibleText(root, "開啟應用程式權限設定"))
+        assertTrue(Robo.hasVisibleText(root, "未開啟"))
+        // Granting it later does not bring recording back.
+        shadowOf(Robo.app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        LocationTracking.resumeIfEnabled(Robo.app)
         assertNull(shadowOf(Robo.app).nextStartedService)
     }
 

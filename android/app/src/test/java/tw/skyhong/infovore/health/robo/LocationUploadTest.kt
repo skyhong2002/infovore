@@ -129,7 +129,10 @@ class LocationUploadTest {
         assertFalse(off.uploadEnabled)
         val revoked = LocationPanel.map(enabled = true, fineGranted = false, backgroundGranted = false, problem = null, queued = 5, connectionReady = true, importing = false)
         assertEquals(LocationState.NO_PERMISSION, revoked.state)
-        assertFalse(revoked.checked)
+        // The switch keeps showing the choice: recording would resume with the permission.
+        assertTrue(revoked.checked)
+        assertFalse(off.checked)
+        assertFalse(revoked.offerBackground)
         val paused = LocationPanel.map(enabled = true, fineGranted = true, backgroundGranted = false, problem = "x", queued = 5, connectionReady = true, importing = true)
         assertEquals(LocationState.PAUSED, paused.state)
         assertTrue(paused.offerBackground && paused.uploadEnabled && !paused.importEnabled)

@@ -15,6 +15,7 @@ import { activityFromEntry } from './activity.js';
 import {
   isMinuteFloored, migrateStatsfmPlayDuplicates, playFromRow, playMinute, samePlay, STATSFM_PLAY_COLUMNS, type StatsfmPlay,
 } from './statsfm-plays.js';
+import { WORK_KEY, WORK_NAMES } from './work-key.js';
 import { TAIPEI_OFFSET_MS, taipeiDay, taipeiWindowStarts } from './time.js';
 import { sleepDays } from '../health/sleep.js';
 import { recordedSleepWindows } from '../health/home.js';
@@ -62,6 +63,8 @@ export interface ActivityQuery {
   query?: string;
   since?: string;
   until?: string;
+  /** One work's entries (work-key.ts); only together with its source and kind. */
+  work?: string;
 }
 
 /** The WHERE clause (public rows only) and its parameters for an activity query's filters. */
@@ -78,6 +81,7 @@ function activityWhere(query: ActivityQuery): { clause: string; params: string[]
     where.push('(title LIKE ? OR extra_json LIKE ?)');
     params.push(`%${query.query}%`, `%${query.query}%`);
   }
+  if (query.work) add(`${WORK_KEY}=?`, query.work);
   return { clause: where.join(' AND '), params };
 }
 
@@ -1113,10 +1117,11 @@ export class Repository {
     const offset = Number.isFinite(offsetValue)
       ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(offsetValue))) : 0;
     const { clause, params } = activityWhere(query);
-    const totalRow = this.db.prepare(`SELECT COUNT(*) count FROM activities WHERE ${clause}`)
+    const names = query.work ? `WITH ${WORK_NAMES}` : '';
+    const totalRow = this.db.prepare(`${names} SELECT COUNT(*) count FROM activities WHERE ${clause}`)
       .get(...params) as { count: number };
     const rows = this.db.prepare(`
-      SELECT * FROM activities WHERE ${clause}
+      ${names} SELECT * FROM activities WHERE ${clause}
       ORDER BY CASE WHEN occurred_precision IN ('exact', 'day') THEN 0 ELSE 1 END,
                occurred_at DESC, first_seen_at DESC
       LIMIT ? OFFSET ?
@@ -1175,16 +1180,16 @@ export class Repository {
     return Object.fromEntries(rows.map((row) => [row.source, Number(row.count)]));
   }
 
-  /** Distinct titles a search matches, titles containing the text first, then the most repeated. */
-  searchTitles(query: Omit<ActivityQuery, 'limit' | 'offset'>, limit = 40): { data: Array<{ activity: Activity; count: number }>; total: number } {
+  /** Distinct works a search matches, titles containing the text first, then the most repeated. */
+  searchTitles(query: Omit<ActivityQuery, 'limit' | 'offset'>, limit = 40): { data: Array<{ activity: Activity; count: number; work: string }>; total: number } {
     const { clause, params } = activityWhere(query);
-    const key = "source || '|' || media_kind || '|' || lower(title)";
-    const total = this.db.prepare(`SELECT COUNT(DISTINCT ${key}) count FROM activities WHERE ${clause}`).get(...params) as { count: number };
+    const works = `WITH ${WORK_NAMES}, found AS (SELECT *, ${WORK_KEY} work FROM activities WHERE ${clause})`;
+    const total = this.db.prepare(`${works} SELECT COUNT(*) count FROM (SELECT 1 FROM found GROUP BY source, media_kind, work)`).get(...params) as { count: number };
     // SQLite takes the bare columns from the row that holds MAX(occurred_at): the newest entry.
-    const rows = this.db.prepare(`SELECT *, COUNT(*) entry_count, MAX(COALESCE(occurred_at, first_seen_at)) newest FROM activities WHERE ${clause}
-      GROUP BY ${key} ORDER BY CASE WHEN instr(lower(title), lower(?)) > 0 THEN 0 ELSE 1 END, entry_count DESC, newest DESC LIMIT ?`)
+    const rows = this.db.prepare(`${works} SELECT *, COUNT(*) entry_count, MAX(COALESCE(occurred_at, first_seen_at)) newest FROM found
+      GROUP BY source, media_kind, work ORDER BY CASE WHEN instr(lower(title), lower(?)) > 0 THEN 0 ELSE 1 END, entry_count DESC, newest DESC LIMIT ?`)
       .all(...params, query.query ?? '', limit) as Record<string, unknown>[];
-    return { data: rows.map((row) => ({ activity: this.rowToActivity(row), count: Number(row.entry_count) })), total: Number(total.count) };
+    return { data: rows.map((row) => ({ activity: this.rowToActivity(row), count: Number(row.entry_count), work: String(row.work) })), total: Number(total.count) };
   }
 
   /** Artists, authors and venues whose own name contains the text, with how many public entries carry them. */
@@ -1220,9 +1225,11 @@ export class Repository {
       (this.db.prepare(`SELECT ${column} name, COUNT(*) count FROM activities WHERE ${aggregateWhere} GROUP BY ${column} ORDER BY count DESC`)
         .all(yearText) as Array<{ name: string; count: number }>).map((row) => [row.name, Number(row.count)])
     );
+    // Each work under the title of its newest entry.
     const topTitles = this.db.prepare(`
-      SELECT title, media_kind kind, COUNT(*) count FROM activities WHERE ${publicWhere}
-      GROUP BY media_kind, title ORDER BY count DESC, title LIMIT 10
+      WITH ${WORK_NAMES}, found AS (SELECT *, ${WORK_KEY} work FROM activities WHERE ${publicWhere})
+      SELECT title, kind, count FROM (SELECT title, media_kind kind, COUNT(*) count, MAX(occurred_at) FROM found
+        GROUP BY source, media_kind, work) ORDER BY count DESC, title LIMIT 10
     `).all(yearText) as Array<{ title: string; kind: string; count: number }>;
     return {
       year, totalActivities: Number(totals.total), bySource: grouped('source'), byKind: grouped('media_kind'),
@@ -1233,7 +1240,7 @@ export class Repository {
   }
 
   /** What a year in review shows beyond totals: each medium's own favourites, and how the year moved. */
-  wrappedHighlights(year: number, perKind = 6): { kinds: Array<{ kind: string; titles: Array<{ activity: Activity; count: number }> }>; months: number[] } {
+  wrappedHighlights(year: number, perKind = 6): { kinds: Array<{ kind: string; titles: Array<{ activity: Activity; count: number; work: string }> }>; months: number[] } {
     const start = new Date(Date.UTC(year, 0, 1) - TAIPEI_OFFSET_MS).toISOString();
     const end = new Date(Date.UTC(year + 1, 0, 1) - TAIPEI_OFFSET_MS).toISOString();
     const months = new Array<number>(12).fill(0);
@@ -1241,21 +1248,21 @@ export class Repository {
       WHERE visibility='public' AND occurred_precision IN ('exact', 'day') AND occurred_at>=? AND occurred_at<? GROUP BY month`)
       .all(start, end) as Array<{ month: number; count: number }>) months[Number(row.month) - 1] = Number(row.count);
     // Songs are ranked by plays; everything else by its own rating, then by how often it came back.
-    // A title met more than once is shown by its best rated entry, then its newest.
-    const rows = this.db.prepare(`SELECT a.*, ranked.entry_count FROM (
-      SELECT id, entry_count, ROW_NUMBER() OVER (PARTITION BY media_kind ORDER BY
-        CASE WHEN media_kind='music' THEN entry_count ELSE COALESCE(rated, 0) END DESC, entry_count DESC, newest DESC) position FROM (
-        SELECT id, media_kind, rating_value * 1.0 / rating_scale rated, COUNT(*) OVER same entry_count, MAX(occurred_at) OVER same newest,
-          ROW_NUMBER() OVER (PARTITION BY media_kind, source, lower(title) ORDER BY rating_value * 1.0 / rating_scale DESC, occurred_at DESC) pick
-        FROM activities
+    // A work met more than once is shown by its best rated entry, then its newest.
+    const rows = this.db.prepare(`WITH ${WORK_NAMES}, found AS (SELECT *, ${WORK_KEY} work FROM activities
         WHERE visibility='public' AND occurred_at>=? AND occurred_at<? AND media_kind IN ('music','movie','show','anime','manga','game','book','event')
-          AND COALESCE(status, '') NOT IN ('planned','plantowatch','to-read','backlog','wishlist','upcoming','ticketed')
-        WINDOW same AS (PARTITION BY media_kind, source, lower(title))) WHERE pick=1) ranked
+          AND COALESCE(status, '') NOT IN ('planned','plantowatch','to-read','backlog','wishlist','upcoming','ticketed'))
+      SELECT a.*, ranked.entry_count, ranked.work FROM (
+      SELECT id, work, entry_count, ROW_NUMBER() OVER (PARTITION BY media_kind ORDER BY
+        CASE WHEN media_kind='music' THEN entry_count ELSE COALESCE(rated, 0) END DESC, entry_count DESC, newest DESC) position FROM (
+        SELECT id, media_kind, work, rating_value * 1.0 / rating_scale rated, COUNT(*) OVER same entry_count, MAX(occurred_at) OVER same newest,
+          ROW_NUMBER() OVER (PARTITION BY media_kind, source, work ORDER BY rating_value * 1.0 / rating_scale DESC, occurred_at DESC) pick
+        FROM found WINDOW same AS (PARTITION BY media_kind, source, work)) WHERE pick=1) ranked
       JOIN activities a ON a.id=ranked.id WHERE ranked.position<=? ORDER BY a.media_kind, ranked.position`).all(start, end, perKind) as Record<string, unknown>[];
-    const kinds = new Map<string, Array<{ activity: Activity; count: number }>>();
+    const kinds = new Map<string, Array<{ activity: Activity; count: number; work: string }>>();
     for (const row of rows) {
       const activity = this.rowToActivity(row);
-      (kinds.get(activity.mediaKind) ?? kinds.set(activity.mediaKind, []).get(activity.mediaKind)!).push({ activity, count: Number(row.entry_count) });
+      (kinds.get(activity.mediaKind) ?? kinds.set(activity.mediaKind, []).get(activity.mediaKind)!).push({ activity, count: Number(row.entry_count), work: String(row.work) });
     }
     return { kinds: [...kinds].map(([kind, titles]) => ({ kind, titles })), months };
   }

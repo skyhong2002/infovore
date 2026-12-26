@@ -76,12 +76,19 @@ function matchedElsewhere(activity: Activity, query: string): string {
   return field ? `${field === 'tags' ? 'tagged' : field} ${markMeta(html(activity.extra[field]), query)}` : '';
 }
 
+/** Search showing one work's entries, by the same rule that counted them (src/data/work-key.ts); all of them without [query]. */
+export function workLink(activity: Activity, work: string, query = ''): string {
+  return `/search?${new URLSearchParams({ ...(query ? { q: query } : {}), source: activity.source, kind: activity.mediaKind, work, view: 'entries' })}`;
+}
+
 export interface LogOptions {
   /** Dates in the rows instead of day headings. */
   flat?: boolean;
   now?: Date;
   /** How many entries each row stands for, in the same order (grouped search results). */
   counts?: number[];
+  /** Where a row that stands for several entries leads, in the same order. */
+  links?: string[];
   /** Search text to mark in titles. */
   query?: string;
   /** Rows shown before the rest folds away. */
@@ -92,11 +99,11 @@ export interface LogOptions {
   hideSource?: boolean;
 }
 
-export function activityRow(activity: Activity, options: LogOptions = {}, count = 0): string {
+export function activityRow(activity: Activity, options: LogOptions = {}, count = 0, link = ''): string {
   const date = parsed(activity);
   const time = date && activity.occurredAtPrecision === 'exact' ? clockFormat.format(date) : '';
   // A grouped row opens every entry behind it.
-  const href = count > 1 ? `/search?q=${encodeURIComponent(activity.title)}&source=${encodeURIComponent(activity.source)}&kind=${encodeURIComponent(activity.mediaKind)}&view=entries` : rowHref(activity);
+  const href = count > 1 && link ? html(link) : rowHref(activity);
   const query = options.query?.trim() ?? '';
   const title = highlight(activity.title, query);
   const art = activity.image
@@ -120,7 +127,7 @@ export function activityRow(activity: Activity, options: LogOptions = {}, count 
 
 function groups(activities: Activity[], options: LogOptions): string {
   const now = options.now ?? new Date();
-  if (options.flat) return `<ul class="log-list">${activities.map((item, index) => activityRow(item, options, options.counts?.[index])).join('')}</ul>`;
+  if (options.flat) return `<ul class="log-list">${activities.map((item, index) => activityRow(item, options, options.counts?.[index], options.links?.[index])).join('')}</ul>`;
   const days = new Map<string, Activity[]>();
   for (const activity of activities) {
     const date = parsed(activity);

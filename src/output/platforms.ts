@@ -338,7 +338,7 @@ export function platformPage(
   const coverage = kitsuLibrary ? `${number(kitsuLibrary.anime.length + kitsuLibrary.manga.length)} library entries`
     : source === 'pocketlog' ? `${number(snapshot.stats.recordedDays ?? 0)} recorded days`
     : `${number(snapshot.entries.length)} synced entries`;
-  const waiting = source === 'places' ? 'Updated with every sync, shown days behind' : source === 'events' ? 'Kept by hand' : 'Not synced yet';
+  const waiting = source === 'places' ? 'Updated with every sync, shown after a delay' : source === 'events' ? 'Kept by hand' : 'Not synced yet';
   // Before the first sync there is nothing to total or to share.
   const blank = !fetchedAt && !['places', 'events'].includes(source);
   const stats = Object.entries(snapshot.stats).filter(([key]) => !hiddenStats.has(key)).map(([key, value]) =>

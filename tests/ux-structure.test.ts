@@ -131,7 +131,7 @@ test('a year in review gives each medium its own favourites and shows how the ye
     rating: rating === null ? null : { value: rating, scale: 10 }, extra: {} });
   repository.ingestEntries([film('w1', 'Fine film', '2009-03-01T12:00:00Z', 6), film('w2', 'Best film', '2009-03-02T12:00:00Z', 10), film('w3', 'Queued film', '2009-05-01T12:00:00Z', null, 'plantowatch'),
     // Seen again later with a lower and with no rating: still one title, shown with its best.
-    film('w5', 'Best film', '2009-04-02T12:00:00Z', 4), film('w6', 'Best film', '2009-05-02T12:00:00Z', null),
+    film('w2', 'Best film', '2009-04-02T12:00:00Z', 4), film('w2', 'Best film', '2009-05-02T12:00:00Z', null),
     // 20:00 UTC on New Year's Eve is already the next year in Taipei.
     film('w4', 'Next year film', '2009-12-31T20:00:00Z', 9)]);
   const { kinds, months } = repository.wrappedHighlights(2009);

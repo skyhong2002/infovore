@@ -5,6 +5,7 @@ import { dateFormat } from '../data/time.js';
 import { html } from './pages.js';
 import { dayRow, foldedDays } from './days.js';
 import { flagOf } from '../location/regions.js';
+import { delayText } from '../location/zones.js';
 import { countryMapBounds, placesMapVersion, type MapBounds } from './places-map.js';
 
 // The public Places platform: see src/location/public.ts for what is (and is
@@ -115,7 +116,7 @@ export function placesDetails(extra: PlacesExtra, landVersion = placesMapVersion
   const explored = `<section><div class="platform-section-heading"><h2>Explored</h2>${extra.maps.length ? `<span>Fog of World · as of ${html(asOf)}${html(growth)}</span>` : ''}</div>
     ${extra.maps.length
       ? atlas(extra, landVersion)
-      : '<div class="empty-state"><strong>No map yet</strong><p>It appears once the explored ground is a few days old. Everything here is shown with that delay.</p></div>'}</section>`;
+      : `<div class="empty-state"><strong>No map yet</strong><p>It appears once the explored ground is at least ${delayText(extra.delayHours)} old. Everything here is shown with that delay.</p></div>`}</section>`;
   const peak = Math.max(1, ...extra.travel.days.map((day) => day.km));
   const travel = `<section><div class="platform-section-heading"><h2>Distance per day</h2><span>Last 30 days · ${kmText(extra.travel.last30Km)}</span></div>
     ${foldedDays([...extra.travel.days].reverse().filter((day) => day.km > 0).map((day) =>

@@ -285,9 +285,11 @@ class LocationController(
         kit.setFilled(locationSettings, !fixOfferedElsewhere())
         kit.setFilled(permissionSettings, !fixOfferedElsewhere())
         resumeButton.visibility = if (ui.state == LocationState.PAUSED && !locationOff) View.VISIBLE else View.GONE
-        androidx.core.view.ViewCompat.setStateDescription(trackSwitch, if (ui.state == LocationState.PAUSED) ui.state.summary else null)
+        androidx.core.view.ViewCompat.setStateDescription(
+            trackSwitch, if (ui.state == LocationState.PAUSED || ui.state == LocationState.NO_PERMISSION) ui.state.summary else null,
+        )
         val fix = location.lastFix
-        recent.visibility = if (ui.checked || fix != null || queued > 0 || location.lastUploadStatus != null) View.VISIBLE else View.GONE
+        recent.visibility = if (ui.state == LocationState.RECORDING || ui.state == LocationState.PAUSED || fix != null || queued > 0 || location.lastUploadStatus != null) View.VISIBLE else View.GONE
         val recordingWithoutBackground = !locationOff && ui.offerBackground && ui.state == LocationState.RECORDING
         val fixAge = fix?.let { TimeText.relative(Instant.ofEpochMilli(it.timeMs), now) }
         val uploadFailed = location.lastUploadFailed && location.lastUploadStatus != null
@@ -305,7 +307,7 @@ class LocationController(
                         else -> null
                     },
                 ).joinToString(" · ")
-                needsPermission -> LocationState.NO_PERMISSION.summary
+                ui.state == LocationState.OFF && permissionDenied -> host.string(R.string.location_summary_denied)
                 ui.state == LocationState.OFF && importState.running -> host.string(R.string.location_import_active)
                 ui.state == LocationState.OFF && connectionReady() -> host.string(R.string.location_summary_off)
                 else -> ui.state.summary

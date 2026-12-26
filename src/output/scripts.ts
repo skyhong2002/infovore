@@ -186,10 +186,15 @@ export const SCROLL_REGION_SCRIPT = `(() => {
 
 // Chip rows scroll sideways on phones: bring the current one into view.
 export const CHIP_STRIP_SCRIPT = `(() => {
+  const seen = new Set();
   for (const chip of document.querySelectorAll('.search-filters [aria-current],.platform-nav [aria-current],.segmented [aria-current]')) {
     const row = chip.closest('.filter-rows');
     const strip = row && row.scrollWidth > row.clientWidth ? row : chip.parentElement;
-    if (strip.scrollWidth > strip.clientWidth) strip.scrollLeft = chip.offsetLeft - (strip.clientWidth - chip.offsetWidth) / 2;
+    // Rows that share one strip: the first real choice wins, "All" is where the strip starts.
+    if (strip.scrollWidth <= strip.clientWidth || seen.has(strip) || strip === row && chip === chip.parentElement.firstElementChild) continue;
+    seen.add(strip);
+    const box = chip.getBoundingClientRect();
+    strip.scrollLeft += box.left - strip.getBoundingClientRect().left - (strip.clientWidth - box.width) / 2;
   }
 })()`;
 

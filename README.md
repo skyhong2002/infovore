@@ -334,7 +334,8 @@ Now adds "Last seen around <region>". The rules live in
 - **Delay.** Everything is `LOCATION_PUBLIC_DELAY_HOURS` (default 72) behind,
   cut at whole Taipei days. The fog map uses each tile's revision from before
   that cutoff (`fog_tile_history`, pruned after each sync). The Now line is
-  `LOCATION_NOW_DELAY_HOURS` (default 24) behind.
+  `LOCATION_NOW_DELAY_HOURS` (default 24) behind. Each can be 12 to 1440 hours;
+  the pages state the delay that is set.
 - **Privacy zones.** Set `LOCATION_PRIVACY_ZONES="lat,lng,radiusMetres;…"`
   (500–20000 m) in the server env only, never in the repo. Points inside a zone
   count towards no region and no Now line. The public fog map draws zones as

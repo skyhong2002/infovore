@@ -20,6 +20,7 @@ import { readFileSync } from 'node:fs';
 import { Hono, type Context } from 'hono';
 import { locationPage, locationScript } from './output/location.js';
 import { landJson, placesMapScript, placesMapVersion } from './output/places-map.js';
+import { delayText } from './location/zones.js';
 import { lastSeenRegion, placesRecentPng, placesSnapshot, publicCutoff, PUBLIC_MAX_ZOOM } from './location/public.js';
 import { RECENT_BANDS, RECENT_MAX_ZOOM, type RecentBand } from './location/recent.js';
 import { compress } from 'hono/compress';
@@ -280,11 +281,11 @@ app.get('/api/location/day', (c) => {
   return c.json(repository.location.day(day));
 });
 // Public Places (src/location/public.ts): regions, distances and a coarse fog
-// map, days behind and with the privacy zones left out. Off without a zone.
+// map, delayed and with the privacy zones left out. Off without a zone.
 const placesEnabled = Boolean(config.places) && config.sourceEnabled('places');
 const placesPlatform: PlatformDefinition = {
   source: 'places', title: 'Places', accent: '#7fd8be', jsonUrl: '/api/places.json', logo: '/logos/places.png',
-  description: 'Ground explored in Fog of World, regions visited and distance travelled, a few days behind and with private areas left out.',
+  description: `Ground explored in Fog of World, regions visited and distance travelled, ${config.places ? `at least ${delayText(config.places.delayHours)} behind` : 'delayed'} and with private areas left out.`,
 };
 const currentPlaces = (now = new Date()) => placesSnapshot(repository.location, repository.fog, config.places!, config.ownerName, now);
 app.get('/places.js', (c) => c.body(placesMapScript, 200, {
@@ -1096,7 +1097,7 @@ app.get('/now', (c) => {
   const queued = selectQueued(repository.activitiesByStatus([...QUEUED_STATUSES]));
   c.header('Cache-Control', 'no-cache');
   const lastSeen = placesEnabled ? lastSeenRegion(repository.location, config.places!, now) : null;
-  return c.html(nowPage(config.ownerName, current, upcoming, recent, { paused, queued, now, lastSeen }));
+  return c.html(nowPage(config.ownerName, current, upcoming, recent, { paused, queued, now, lastSeen: lastSeen && { ...lastSeen, delayHours: config.places!.nowDelayHours } }));
 });
 
 function requestedYear(value: string | undefined): number {
@@ -1178,9 +1179,11 @@ app.get('/api/wrapped/:file{[0-9]{4}\\.json}', (c) => {
 
 
 app.get('/search', (c) => {
-  const filters = { query: (c.req.query('q') ?? '').trim().slice(0, 120), source: (c.req.query('source') ?? '').trim(), kind: (c.req.query('kind') ?? '').trim() };
+  const filters = { query: (c.req.query('q') ?? '').trim().slice(0, 120), source: (c.req.query('source') ?? '').trim(), kind: (c.req.query('kind') ?? '').trim(), work: undefined as string | undefined };
+  // One work is only named within its source and medium.
+  if (filters.source && filters.kind) filters.work = c.req.query('work')?.slice(0, 600) || undefined;
   const offset = Math.max(0, Number(c.req.query('offset') ?? 0) || 0);
-  const page = repository.queryActivities({ query: filters.query || undefined, source: filters.source || undefined, kind: filters.kind || undefined, limit: 48, offset });
+  const page = repository.queryActivities({ query: filters.query || undefined, source: filters.source || undefined, kind: filters.kind || undefined, work: filters.work, limit: 48, offset });
   const kinds = [...new Set(repository.listActivities(500).map((activity) => activity.mediaKind))].sort();
   // While a search or kind filter is active, each platform filter counts its matches.
   const matching = filters.query || filters.kind
@@ -1188,7 +1191,7 @@ app.get('/search', (c) => {
     : undefined;
   // A search finds things first (a song once, with its count); every single
   // play or session is one step away.
-  const grouped = filters.query && !offset && c.req.query('view') !== 'entries'
+  const grouped = filters.query && !offset && !filters.work && c.req.query('view') !== 'entries'
     ? { titles: repository.searchTitles({ query: filters.query, source: filters.source || undefined, kind: filters.kind || undefined }),
       people: filters.kind || filters.source ? [] : repository.searchPeople(filters.query) } : null;
   c.header('Cache-Control', 'no-cache');

@@ -8,9 +8,9 @@
     <string name="setup_show_health">查看健康資料同步</string>
     <string name="footer_privacy">資料只傳到你的伺服器，存取金鑰加密存在本機。</string>
     <string name="privacy_public_label">會公開</string>
-    <string name="privacy_public">每日步數、距離、熱量、睡眠時段、運動、心率範圍、體重、體脂，以及延後數日的城市、探索範圍、移動距離與交通方式</string>
+    <string name="privacy_public">每日步數、距離、熱量、睡眠時段、運動、心率範圍、體重、體脂。伺服器若啟用公開地點，還有城市、粗略的探索與移動範圍、移動距離與交通方式；公開範圍與延後多久，依伺服器設定。</string>
     <string name="privacy_private_label">不會公開</string>
-    <string name="privacy_private">原始心率、精確座標、停留地點與移動路線</string>
+    <string name="privacy_private">原始心率、精確座標、停留地點與詳細路線</string>
 
     <!-- Collapsible sections -->
     <string name="section_connection">連線設定</string>
@@ -96,7 +96,7 @@
     <string name="location_status_denied">尚未開始記錄。請在「權限」中允許使用精確位置，再開啟記錄。</string>
     <string name="location_status_on">每分鐘記一筆，靜止時不重複記錄。約每 15 分鐘上傳。</string>
     <string name="location_status_paused">記錄已暫停；打開 Infovore 即可繼續。</string>
-    <string name="location_status_no_permission">記錄已暫停。請重新允許「精確位置」，回到這裡就會繼續記錄。</string>
+    <string name="location_status_no_permission">記錄已暫停。重新允許「精確位置」並回到這裡，就會繼續記錄；不想再記錄，可直接關閉上方開關。</string>
     <string name="location_last_heading">最近紀錄</string>
     <string name="location_no_fix">尚無定位</string>
     <string name="location_fix_value">%2$s\n%1$s%3$s</string>
@@ -166,6 +166,7 @@
     <string name="footer_privacy_link">查看公開頁面</string>
     <string name="location_status_phone_off">手機的定位功能已關閉，收不到新位置。開啟後就會繼續記錄。</string>
     <string name="location_summary_phone_off">手機定位已關閉</string>
+    <string name="location_summary_denied">未開啟 · 需要位置權限</string>
     <string name="location_summary_import_failed">時間軸匯入失敗</string>
     <string name="location_open_settings">開啟手機定位設定</string>
     <string name="update_retry">重試下載</string>

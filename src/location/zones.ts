@@ -48,6 +48,13 @@ export function parsePlacesConfig(env: NodeJS.ProcessEnv): PlacesConfig | null {
   return zones.length ? { zones, delayHours, nowDelayHours, fogIgnoreRegions } : null;
 }
 
+/** A delay in words, never longer than it is: "12 hours", "a day", "3 days". */
+export function delayText(delayHours: number): string {
+  const days = delayHours / 24;
+  if (Number.isInteger(days)) return days === 1 ? 'a day' : `${days} days`;
+  return `${Math.floor(delayHours * 10) / 10} hours`;
+}
+
 const EARTH_M = 6_371_008.8;
 
 /** Whether a point lies inside any zone (equirectangular distance; zones are a few km). */

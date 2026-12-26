@@ -47,7 +47,10 @@ Settings has a **位置紀錄** section:
   whenever the app opens; with **一律允許** location (offered, never required)
   it also resumes after a reboot or app update (`LocationBootReceiver`).
   If precise access is denied or withdrawn, **開啟應用程式權限設定** opens
-  Infovore’s Android settings. If the recorder stops with an error,
+  Infovore’s Android settings. After a withdrawal the switch stays on and reads
+  **已暫停 · 需要位置權限**, since recording would resume with the permission;
+  switching it off needs no permission and ends that.
+  If the recorder stops with an error,
   **繼續記錄位置** tries starting it again. The optional background permission
   is offered while recording. The header shows the age of the last fix,
   distinguishes a fix saved before a pause from active recording, and flags
@@ -71,7 +74,13 @@ Settings has a **位置紀錄** section:
   Home. **顯示全程** fits the day again. Locking or leaving clears the tab’s
   in-memory data.
 
-Location is private: it is not shown on public pages, feeds or cards.
+Exact positions, stays and detailed routes are private: only `/location`, behind
+the token, shows them. A server with **Places** switched on (it needs at least one
+privacy zone) does publish a coarse, delayed summary: cities and regions, explored
+ground, recent tracks at about 1 km a pixel, distance per day and trip modes. How
+late is the server's setting (`LOCATION_PUBLIC_DELAY_HOURS`, default 72, and
+`LOCATION_NOW_DELAY_HOURS` for the region on Now, default 24; at least 12 hours
+each), and the app does not know it. See "Public Places" in the main README.
 
 ## Phone activity moved to PocketLog (0.6.0)
 
@@ -113,10 +122,12 @@ is disabled, and the server keeps raw Health Connect records outside the public
 activity, feed, and MCP projections. Infovore's Health platform page uses only
 safe aggregates and recent workout summaries.
 
-The bottom of the screen lists what the website publishes (daily steps, sleep
-times, workouts, heart-rate range, weight, body fat, and delayed cities and
-explored area) next to what it never publishes (raw heart-rate samples, exact
-coordinates, places stayed at and routes), with a link to the public Health page.
+The bottom of the screen lists what the website publishes (daily steps, distance,
+calories, sleep times, workouts, heart-rate range, weight, body fat and, when the
+server has Places switched on, its coarse location summary, with the scope and
+delay left to the server's settings) next to what it never publishes (raw
+heart-rate samples, exact coordinates, places stayed at and detailed routes),
+with a link to the public Health page.
 Keep that list in step with the web pages.
 
 ## App layout (0.4.1)

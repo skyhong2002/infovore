@@ -2,7 +2,7 @@ import type { AgentPeriod } from '../computai/store.js';
 import { agentName } from '../computai/types.js';
 import type { WrappedSummary, YearTime } from '../data/database.js';
 import { html, info, platformPath, shell, platformLogo, sourceLabel, timeAmount } from './pages.js';
-import { kindIcon, kindLabel } from './log.js';
+import { kindIcon, kindLabel, workLink } from './log.js';
 import type { Activity } from '../data/types.js';
 import { dateFormat, taipeiDay } from '../data/time.js';
 import { platformColors } from './rhythm.js';
@@ -13,7 +13,7 @@ export interface WrappedExtras {
   agents?: AgentPeriod | null;
   // Years with any recorded activity, for the year switcher.
   years?: number[];
-  highlights?: { kinds: Array<{ kind: string; titles: Array<{ activity: Activity; count: number }> }>; months: number[] };
+  highlights?: { kinds: Array<{ kind: string; titles: Array<{ activity: Activity; count: number; work: string }> }>; months: number[] };
 }
 
 const compact = (value: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
@@ -87,13 +87,13 @@ export function wrappedPage(ownerName: string, summary: WrappedSummary, extras: 
     const total = summary.byKind[kind] ?? 0;
     const music = kind === 'music';
     return `<section class="content-section"><div class="section-heading"><div><h2>${KIND_TITLES[kind]}</h2></div><span>${music ? `${number(total)} plays, most played first` : `${number(total)} ${total === 1 ? 'entry' : 'entries'}${titles.some((item) => item.activity.rating) ? ', best rated first' : ''}`}</span></div>
-      <ul class="shelf wrapped-shelf${music ? ' square' : kind === 'event' ? ' wide' : ''}">${titles.map(({ activity, count }) => `<li><a class="poster" href="/search?q=${encodeURIComponent(activity.title)}"><span class="poster-art" aria-hidden="true">${activity.image ? `<img src="${html(activity.image)}" alt="" loading="lazy">` : `<span class="poster-blank">${kindIcon(kind)}</span>`}</span>
+      <ul class="shelf wrapped-shelf${music ? ' square' : kind === 'event' ? ' wide' : ''}">${titles.map(({ activity, count, work }) => `<li><a class="poster" href="${html(workLink(activity, work))}"><span class="poster-art" aria-hidden="true">${activity.image ? `<img src="${html(activity.image)}" alt="" loading="lazy">` : `<span class="poster-blank">${kindIcon(kind)}</span>`}</span>
         <h3>${html(activity.title)}</h3><p>${html([activity.extra.artist, activity.extra.author, activity.extra.venue].filter(Boolean).join(''))}</p><p>${music ? `${number(count)} plays` : activity.rating ? `★ ${activity.rating.value}/${activity.rating.scale}` : ''}</p></a></li>`).join('')}</ul></section>`;
   };
   const favourites = ['movie', 'show', 'anime', 'game', 'book', 'manga', 'music', 'event'].map(shelf).join('');
   // The year in a few sentences before any list: what stood out, by name.
   const best = kinds.filter((group) => group.kind !== 'music').flatMap((group) => group.titles).filter((item) => item.activity.rating)
-    .sort((a, b) => b.activity.rating!.value / b.activity.rating!.scale - a.activity.rating!.value / a.activity.rating!.scale)[0]?.activity;
+    .sort((a, b) => b.activity.rating!.value / b.activity.rating!.scale - a.activity.rating!.value / a.activity.rating!.scale)[0];
   const song = kinds.find((group) => group.kind === 'music')?.titles[0];
   const busiest = months.indexOf(Math.max(...months, 0));
   const longest = mergedTime?.sources.find((entry) => entry.source !== 'computai');
@@ -101,8 +101,8 @@ export function wrappedPage(ownerName: string, summary: WrappedSummary, extras: 
   const cover = (image: string | undefined, kind: string) => image ? `<img src="${html(image)}" alt="" loading="eager">` : `<span class="poster-blank">${kindIcon(kind)}</span>`;
   const yearShape = months.slice(0, lastMonth).map((count, index) => `<i${index === busiest ? ' class="peak"' : ''} style="height:${Math.max(3, Math.round(count / peak * 100))}%"></i>`).join('');
   const moments = [
-    best ? moment('Best rated', best.title, `${KIND_ONE[best.mediaKind] ?? ''}, ${best.rating!.value} out of ${best.rating!.scale}`, `/search?q=${encodeURIComponent(best.title)}`, cover(best.image, best.mediaKind)) : '',
-    song && song.count > 1 ? moment('Most played', song.activity.title, `${song.activity.extra.artist ? `${song.activity.extra.artist}, ` : ''}${number(song.count)} plays`, `/search?q=${encodeURIComponent(song.activity.title)}`, cover(song.activity.image, 'music')) : '',
+    best ? moment('Best rated', best.activity.title, `${KIND_ONE[best.activity.mediaKind] ?? ''}, ${best.activity.rating!.value} out of ${best.activity.rating!.scale}`, html(workLink(best.activity, best.work)), cover(best.activity.image, best.activity.mediaKind)) : '',
+    song && song.count > 1 ? moment('Most played', song.activity.title, `${song.activity.extra.artist ? `${song.activity.extra.artist}, ` : ''}${number(song.count)} plays`, html(workLink(song.activity, song.work)), cover(song.activity.image, 'music')) : '',
     longest ? moment('Most time with', sourceLabel(longest.source), `${longest.method === 'estimated' ? '~' : ''}${timeAmount(longest.seconds)}`, platformPath(longest.source), `<img src="${html(platformLogo(longest.source))}" alt="">`) : '',
     months.filter(Boolean).length > 1 ? moment('Busiest month', MONTH_FULL[busiest]!, `${number(months[busiest]!)} media entries and events`, '#months', `<span class="moment-year">${yearShape}</span>`) : '',
   ].join('');

@@ -4,6 +4,7 @@ import type { DayflowSnapshot } from '../dayflow/types.js';
 import { compactNumber, type ComputaiSnapshot } from '../computai/types.js';
 import { dateFormat, taipeiDay } from '../data/time.js';
 import { timeAmount } from './pages.js';
+import { delayText } from '../location/zones.js';
 
 const eventDay = dateFormat('en', { timeZone: 'Asia/Taipei', weekday: 'short', month: 'short', day: 'numeric' });
 
@@ -72,13 +73,14 @@ export function platformOverview(source: string, image: string, snapshot: Source
   if (source === 'backloggd') return result(`${count('playedThisYear')} games played this year`,
     `${count('gamesPlayed')} played · ${count('backlog')} in backlog`);
   if (source === 'places') {
+    const later = `Regions and distances appear at least ${delayText(Number(extra.delayHours))} after recording.`;
     const regions = (extra.regions as Array<{ region: string; country: string }> | undefined) ?? [];
-    if (!regions.length && !stats.exploredKm2) return result('Nowhere yet', 'Regions and distances appear a few days after recording.');
+    if (!regions.length && !stats.exploredKm2) return result('Nowhere yet', later);
     const latest = regions[0];
-    // The delayed fog has nothing public for its first few days; lead with regions then.
+    // The delayed fog has nothing public until the delay has passed; lead with regions then.
     return result(stats.exploredKm2 ? `${count('exploredKm2')} km² explored` : `${count('regions')} regions visited`, latest
       ? `${count('regions')} regions · lately ${latest.region === latest.country ? latest.country : latest.region} · ${count('kmLast30Days')} km in 30 days`
-      : 'Regions and distances appear a few days after recording.');
+      : later);
   }
   if (source === 'events') {
     const upcoming = snapshot.entries.filter(entry => ['upcoming', 'ticketed'].includes(entry.status ?? '')
