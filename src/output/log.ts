@@ -54,7 +54,7 @@ export function highlight(title: string, query: string): string {
 // Only daily roll-ups have a page of their own to open.
 function rowHref(activity: Activity): string {
   if (activity.source === 'health') return `/platforms/health${activity.status === 'sleep' ? '#sleep' : ''}`;
-  return ['dayflow', 'computai'].includes(activity.source) ? platformPath(activity.source) : '';
+  return ['dayflow', 'pocketlog', 'computai'].includes(activity.source) ? platformPath(activity.source) : '';
 }
 
 const shortDay = (day: string, now: Date) => {
@@ -77,8 +77,8 @@ function matchedElsewhere(activity: Activity, query: string): string {
 }
 
 /** Search showing one work's entries, by the same rule that counted them (src/data/work-key.ts); all of them without [query]. */
-export function workLink(activity: Activity, work: string, query = ''): string {
-  return `/search?${new URLSearchParams({ ...(query ? { q: query } : {}), source: activity.source, kind: activity.mediaKind, work, view: 'entries' })}`;
+export function workLink(activity: Activity, work: string, query = '', year?: number): string {
+  return `/search?${new URLSearchParams({ ...(query ? { q: query } : {}), source: activity.source, kind: activity.mediaKind, work, ...(year ? { year: String(year) } : {}), view: 'entries' })}`;
 }
 
 export interface LogOptions {
@@ -114,7 +114,7 @@ export function activityRow(activity: Activity, options: LogOptions = {}, count 
   const day = date ? taipeiDay(date) : '';
   const now = options.now ?? new Date();
   // A daily total is still counting until the day is over.
-  const total = activity.source === 'health' || activity.source === 'dayflow' ? day === taipeiDay(now) ? 'So far' : 'All day' : '';
+  const total = ['health', 'dayflow', 'pocketlog'].includes(activity.source) ? day === taipeiDay(now) ? 'So far' : 'All day' : '';
   const when = date && options.flat ? `<time datetime="${html(time ? instant(activity) : day)}">${shortDay(day, now)}</time>`
     : time ? `<time datetime="${html(instant(activity))}">${time}</time>`
     : date ? `<time datetime="${html(day)}">${total}</time>`

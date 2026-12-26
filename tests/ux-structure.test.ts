@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { load } from 'cheerio';
+import { setCacheError } from '../src/data/cache.js';
 import { app, repository } from '../src/index.js';
 import { homePage, type HomepageData } from '../src/output/home.js';
 import { activityRow } from '../src/output/log.js';
@@ -156,6 +157,25 @@ test('sleep means time asleep everywhere on the Health page, on the day of wakin
   const $ = load(platformPage('Sample', { source: 'health', title: 'Health Connect', description: '', accent: '#000' }, snapshot, ago(1)));
   assert.match($('.health-day').first().text(), /6\.5h asleep/);
   assert.doesNotMatch($('main').text(), /16\.7|\d h sleep/, 'the recording length by start day is not called sleep');
+});
+
+test('a failed first fetch is not a successful sync', async () => {
+  setCacheError('data:statsfm', 'HTTP 502');
+  const status = await (await app.request('/status.json')).json() as { sources: Array<{ source: string; lastFetched: string | null; error: string }> };
+  const stats = status.sources.find((s) => s.source === 'statsfm')!;
+  assert.equal(stats.lastFetched, null);
+  assert.equal(stats.error, 'HTTP 502');
+  const health = await (await app.request('/healthz')).json() as { sources: Array<{ source: string; fresh: boolean }> };
+  assert.equal(health.sources.find((s) => s.source === 'statsfm')!.fresh, false);
+  const home = load(await (await app.request('/')).text());
+  assert.equal(home('.home-fresh a').length, 0);
+});
+
+test('retry wording leaves room for longer collector and PocketLog schedules', () => {
+  const page = load(statusPage({ ownerName: 'S', maxSourceAgeHours: 36, intervalMinutes: 180, nextScheduledAt: null, running: [],
+    sources: [{ source: 'pocketlog', lastFetched: ago(1), error: 'HTTP 502', json: '/api/pocketlog.json' }] }));
+  assert.match(page('tbody').text(), /next run/);
+  assert.match(page('.page-intro').text(), /PocketLog follows its own schedule/);
 });
 
 test.after(() => repository.close());

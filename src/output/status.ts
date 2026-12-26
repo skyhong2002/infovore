@@ -61,7 +61,7 @@ export function statusPage(view: StatusView): string {
     const detail = kind === 'auth' ? `${errorSummary(source.error!)}. Waiting will not fix it: the saved key has to be replaced on the server.`
       : kind === 'delayed' ? `${source.error ? `${errorSummary(source.error)}. ` : ''}Older than ${limit(source)} h, showing the last good data${pushed ? '. Pushed from a device: check that the device app is running and syncing.' : ''}`
       : kind === 'never' ? pushed ? 'Waiting for the first push from the device.' : source.error ? errorSummary(source.error) : 'Waiting for the first refresh.'
-      : source.error ? `${errorSummary(source.error)}. It tries again within the hour`
+      : source.error ? `${errorSummary(source.error)}. It tries again on the next run`
       : pushed ? 'Pushed from a device' : '';
     // On phones the column headers are hidden and each row is a card, so every cell carries its
     // column's name: visible for the time, note and data, read-only for the state chip.
@@ -81,7 +81,7 @@ export function statusPage(view: StatusView): string {
     : problems.length ? problems.join(' ')
     : retrying ? `Everything is up to date. ${retrying === 1 ? 'One platform is' : `${retrying} platforms are`} retrying after a failed attempt.` : 'All platforms synced recently.';
   const intro = `<section class="page-intro"><div><h1>Sync status</h1><p class="status-summary ${problems.length ? 'bad' : retrying ? 'warn' : 'ok'}">${html(summary)}</p>
-    <p>Fetched platforms refresh every ${view.intervalMinutes} minutes${view.running.length ? '. A refresh is running now' : view.nextScheduledAt ? `, next ${html(syncAgeFuture(view.nextScheduledAt, now))}` : ''}. Health, Dayflow and AI agents arrive when their devices sync. Places and hand-logged events have no sync of their own, so they are not listed.</p></div></section>`;
+    <p>The main collector runs every ${view.intervalMinutes} minutes${view.running.length ? '. A refresh is running now' : view.nextScheduledAt ? `, next ${html(syncAgeFuture(view.nextScheduledAt, now))}` : ''}. ${view.sources.some((s) => s.source === 'pocketlog') ? 'PocketLog follows its own schedule. ' : ''}Health, Dayflow and AI agents arrive when their devices sync. Places and hand-logged events have no sync of their own, so they are not listed.</p></div></section>`;
   const table = `<div class="time-table-wrap" tabindex="0" role="region" aria-label="Sync status by platform"><table class="time-table status-table"><thead><tr><th scope="col">Platform</th><th scope="col">State</th><th scope="col">Last successful sync</th><th scope="col">Note</th><th scope="col">Data</th></tr></thead><tbody>${rows}</tbody></table></div>
     <p class="feed-note">“Delayed” means the platform has not synced for over ${view.maxSourceAgeHours} hours${shorter.length ? html(` (device-pushed: ${shorter.join(', ')})`) : ''}. A platform with no new activity can still be fresh. Error details stay on the server. Health, Dayflow and AI agents are pushed by devices, so their failures are reported on the device and appear here only as a delay.</p>
     <p class="feed-note"><a href="/status.json">Machine-readable status</a> · <a href="/healthz">Health check</a></p>`;

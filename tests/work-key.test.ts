@@ -105,7 +105,48 @@ test('the search page opens one work, says so, and keeps what is chosen in words
   assert.match(year('.moments').text(), /Most playedGullwingOstrava Ten, 3 plays/);
   const played = await page(year('.moments a').filter((_, el) => year(el).text().includes('Most played')).attr('href')!);
   assert.equal(played('.log-row').length, 3);
-  assert.match(played('.search-work').text(), /Only Gullwing by Ostrava Ten\. Everything in stats\.fm, Music/);
+  assert.match(played('.search-work').text(), /Only Gullwing by Ostrava Ten in 2011\. Everything in stats\.fm, Music/);
+});
+
+test('Wrapped totals, ranking and navigation agree across Taipei New Year', () => {
+  const play = (activityAt: string) => entry({ title: 'New Year Song', activityAt, sourceItemId: '401' });
+  inRepo([...play('2010-12-31T16:00:00Z'), ...play('2011-12-31T15:59:59Z')], (repo) => {
+    assert.deepEqual(repo.activityYears(), [2011]);
+    assert.equal(repo.wrapped(2010).totalActivities, 0);
+    assert.equal(repo.wrapped(2011).totalActivities, 2);
+    assert.equal(repo.wrapped(2011).topTitles[0]?.count, 2);
+    assert.deepEqual(repo.wrappedHighlights(2011).months.filter(Boolean), [1, 1]);
+  });
+});
+
+test('a year’s highlights open just the entries counted, including the second page', async () => {
+  const track = { title: 'Winter Run', sourceItemId: '402', extra: { artist: 'Four' } };
+  repository.ingestEntries([...Array.from({ length: 49 }, (_, i) => entry({ ...track,
+    activityAt: new Date(Date.UTC(2014, 0, 1, 0, i * 5)).toISOString() })[0]!),
+    ...entry({ ...track, activityAt: '2014-12-31T16:00:00Z' })]);
+  const page = async (path: string) => load(await (await app.request(path)).text());
+  const year = await page('/wrapped/2014');
+  const detail = await page(year('.moments a').first().attr('href')!);
+  assert.match(detail('.search-summary').text(), /49 matching entries/);
+  assert.match(detail('.search-work').text(), /2014/);
+  const more = await page(detail('.pager a').last().attr('href')!);
+  assert.equal(more('.log-row').length, 1);
+  assert.match(more('.search-work').text(), /2014/);
+});
+
+test('title pages keep filters and never drop works tied for last place', async () => {
+  repository.ingestEntries(Array.from({ length: 55 }, (_, i) => entry({ title: 'Demo reel ' + i,
+    sourceItemId: String(1000 + i), activityAt: '2016-03-02T00:00:00Z' })[0]!));
+  const page = async (path: string) => load(await (await app.request(path)).text());
+  const first = await page('/search?q=reel&source=statsfm&kind=music');
+  const next = first('.pager a').last().attr('href')!;
+  assert.ok(next && next.includes('source=statsfm&kind=music'));
+  const last = await page(next);
+  assert.match(last('.search-views [aria-current]').text(), /Titles/);
+  const names = [first, last].flatMap(($) => $('.log-row h3').map((_, el) => $(el).text()).get());
+  assert.equal(new Set(names).size, 55);
+  assert.equal(names.length, 55);
+  assert.equal(last('.pager a').first().attr('href'), '/search?q=reel&source=statsfm&kind=music');
 });
 
 test.after(() => repository.close());

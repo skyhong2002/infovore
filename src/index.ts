@@ -360,7 +360,7 @@ app.get('/healthz', (c) => {
   };
   const sources: Array<ReturnType<typeof entry>> = activeSources.map((name) => {
     const cached = getCache(`data:${name}`);
-    return entry(name, cached ? now - cached.fetchedAt : null, cached?.error ?? null);
+    return entry(name, cached?.data ? now - cached.fetchedAt : null, cached?.error ?? null);
   });
   if (config.healthConnect.token && config.sourceEnabled('health')) {
     const lastSyncedAt = repository.healthConnectStatus().lastSyncedAt;
@@ -755,7 +755,8 @@ function sourceSyncedAt(source: string): number | string | null {
   if (source === 'dayflow') return dayflowEnabled ? repository.dayflow.status().lastSyncedAt : null;
   if (source === 'computai') return computaiEnabled ? repository.computai.status().lastSyncedAt : null;
   if (source === 'pocketlog') return pocketlogEnabled ? repository.pocketlog.status().lastSuccessAt : null;
-  return getCache(`data:${source}`)?.fetchedAt ?? null;
+  const cached = getCache(`data:${source}`);
+  return cached?.data ? cached.fetchedAt : null;
 }
 
 // Why the last attempt failed, category only; device-pushed sources report on the device.
@@ -774,7 +775,7 @@ function platformFreshness(source: string, now = Date.now()): SyncFacts {
 // The most recent successful fetch across active sources.
 function lastUpdatedLabel(): string | null {
   const timestamps = activeSources
-    .map((name) => getCache(`data:${name}`)?.fetchedAt)
+    .map(sourceSyncedAt)
     .filter((t): t is number => typeof t === 'number');
   const healthSyncedAt = config.healthConnect.token ? repository.healthConnectStatus().lastSyncedAt : null;
   if (healthSyncedAt) timestamps.push(Date.parse(healthSyncedAt));
@@ -835,12 +836,8 @@ app.get('/', (c) => measureRead('homepage', () => {
     healthSleepTime: healthSnapshot ? repository.healthConnectSleepTime(now) : null,
     agentTime: computaiEnabled ? repository.computai.agentTime(now) : null,
     daily: repository.dailyTime(now),
-    newEntries: (() => {
-      const week = repository.countNewSince(new Date(now.getTime() - 7 * 86_400_000).toISOString());
-      return { week, previous: repository.countNewSince(new Date(now.getTime() - 14 * 86_400_000).toISOString()) - week,
-        // By when it happened: a first import of old entries is not a busy week.
-        happened: repository.queryActivities({ since: new Date(now.getTime() - 7 * 86_400_000).toISOString(), until: now.toISOString(), limit: 1 }).total };
-    })(),
+    // Count when it happened, so importing old entries cannot inflate this week.
+    recentEntryCount: repository.queryActivities({ since: new Date(now.getTime() - 7 * 86_400_000).toISOString(), until: now.toISOString(), limit: 1 }).total,
     cloudTerms: currentCloudTerms(),
     inProgress: selectCurrent([...combined, ...presentCandidates()], now).current,
   }));
@@ -886,7 +883,7 @@ app.get('/platforms', (c) => {
     return {
       definition,
       snapshot: cached?.data ?? null,
-      fetchedAt: cached ? new Date(cached.fetchedAt).toISOString() : null,
+      fetchedAt: cached?.data ? new Date(cached.fetchedAt).toISOString() : null,
     };
   });
   if (pocketlogEnabled) connected.push({ definition: pocketlogPlatform, snapshot: currentPocketlog() as SourceSnapshot<unknown>, fetchedAt: repository.pocketlog.status().lastSuccessAt });
@@ -982,7 +979,7 @@ function statusSources(now = Date.now()): StatusSource[] {
   };
   const sources = activeSources.map((name) => {
     const entry = getCache(`data:${name}`);
-    return source(name, entry ? new Date(entry.fetchedAt).toISOString() : null, publicError(entry?.error), `/api/${name}.json`);
+    return source(name, entry?.data ? new Date(entry.fetchedAt).toISOString() : null, publicError(entry?.error), `/api/${name}.json`);
   });
   if (config.healthConnect.token) sources.push(source('health', repository.healthConnectStatus().lastSyncedAt, null, '/api/health.json'));
   if (dayflowEnabled) sources.push(source('dayflow', repository.dayflow.status().lastSyncedAt, null, '/api/dayflow.json'));
@@ -1109,7 +1106,7 @@ app.get('/now', (c) => {
   // a few each so media and games stay visible.
   // One entry per title: a show's every episode or a game's every session is a
   // separate moment in the archive, but here only the latest one matters.
-  const recent = selectHomepageActivities(uniqueItems(activities), 24, 0.15, 0.1, { sources: ['computai', 'dayflow', 'health'], perSource: 3 });
+  const recent = selectHomepageActivities(uniqueItems(activities), 24, 0.15, 0.1, { sources: ['computai', 'dayflow', 'health', 'pocketlog'], perSource: 3 });
   const queued = selectQueued(repository.activitiesByStatus([...QUEUED_STATUSES]));
   c.header('Cache-Control', 'no-cache');
   const lastSeen = placesEnabled ? lastSeenRegion(repository.location, config.places!, now) : null;
@@ -1117,7 +1114,7 @@ app.get('/now', (c) => {
 });
 
 function requestedYear(value: string | undefined): number {
-  const year = Number(value ?? new Date().getUTCFullYear());
+  const year = Number(value ?? taipeiDay(new Date()).slice(0, 4));
   if (!Number.isInteger(year) || year < 2000 || year > 2200) throw new Error('year must be between 2000 and 2200');
   return year;
 }
@@ -1195,11 +1192,16 @@ app.get('/api/wrapped/:file{[0-9]{4}\\.json}', (c) => {
 
 
 app.get('/search', (c) => {
-  const filters = { query: (c.req.query('q') ?? '').trim().slice(0, 120), source: (c.req.query('source') ?? '').trim(), kind: (c.req.query('kind') ?? '').trim(), work: undefined as string | undefined };
+  const filters = { query: (c.req.query('q') ?? '').trim().slice(0, 120), source: (c.req.query('source') ?? '').trim(), kind: (c.req.query('kind') ?? '').trim(), work: undefined as string | undefined, year: undefined as number | undefined };
   // One work is only named within its source and medium.
   if (filters.source && filters.kind) filters.work = c.req.query('work')?.slice(0, 600) || undefined;
-  const offset = Math.max(0, Number(c.req.query('offset') ?? 0) || 0);
-  const page = repository.queryActivities({ query: filters.query || undefined, source: filters.source || undefined, kind: filters.kind || undefined, work: filters.work, limit: 48, offset });
+  const year = Number(c.req.query('year'));
+  if (filters.work && Number.isInteger(year) && year >= 2000 && year <= 2200) filters.year = year;
+  const offset = Number(c.req.query('offset'));
+  // Existing links with a positive offset paged individual entries.
+  const view = c.req.query('view') ?? (Number.isFinite(offset) && offset > 0 ? 'entries' : 'titles');
+  const groupedView = filters.query && !filters.work && view === 'titles';
+  const page = repository.queryActivities({ query: filters.query || undefined, source: filters.source || undefined, kind: filters.kind || undefined, work: filters.work, wrappedYear: filters.year, limit: groupedView ? 40 : 48, offset });
   const kinds = [...new Set(repository.listActivities(500).map((activity) => activity.mediaKind))].sort();
   // While a search or kind filter is active, each platform filter counts its matches.
   const matching = filters.query || filters.kind
@@ -1207,9 +1209,9 @@ app.get('/search', (c) => {
     : undefined;
   // A search finds things first (a song once, with its count); every single
   // play or session is one step away.
-  const grouped = filters.query && !offset && !filters.work && c.req.query('view') !== 'entries'
-    ? { titles: repository.searchTitles({ query: filters.query, source: filters.source || undefined, kind: filters.kind || undefined }),
-      people: filters.kind || filters.source ? [] : repository.searchPeople(filters.query) } : null;
+  const grouped = groupedView
+    ? { titles: repository.searchTitles({ query: filters.query, source: filters.source || undefined, kind: filters.kind || undefined }, page.limit, page.offset),
+      people: page.offset || filters.kind || filters.source ? [] : repository.searchPeople(filters.query) } : null;
   c.header('Cache-Control', 'no-cache');
   return c.html(searchPage(config.ownerName, filters, page, repository.countBySource(), kinds, matching, grouped));
 });
@@ -1262,7 +1264,7 @@ app.get('/api/health.json', (c) => {
   return c.json({ fetchedAt: status.lastSyncedAt, data: repository.healthConnectSnapshot(config.ownerName) });
 });
 
-app.get('/wrapped', (c) => c.redirect(`/wrapped/${new Date().getUTCFullYear()}`));
+app.get('/wrapped', (c) => c.redirect(`/wrapped/${taipeiDay(new Date()).slice(0, 4)}`));
 app.get('/wrapped/:year', (c) => {
   try {
     const year = requestedYear(c.req.param('year'));

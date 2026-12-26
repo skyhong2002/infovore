@@ -521,9 +521,11 @@ const weekday = day => '日一二三四五六'[new Date(day+'T12:00:00Z').getUTC
 let known = new Map();
 function showWeek(day,recorded) {
   if (recorded) for (const value of weekOf(day)) known.set(value,recorded.includes(value));
+  const focused = $('week').contains(document.activeElement) && document.activeElement.dataset.day;
   $('week').replaceChildren(...weekOf(day).map(value => {
     const has = known.get(value), button = node('button');
     button.type = 'button';
+    button.dataset.day = value;
     if (has) button.className = 'has';
     if (value === day) button.setAttribute('aria-current','date');
     button.setAttribute('aria-label',Number(value.slice(5,7))+'月'+Number(value.slice(8))+'日，星期'+weekday(value)+(has === undefined ? '' : has ? '，有紀錄' : '，沒有紀錄'));
@@ -531,6 +533,10 @@ function showWeek(day,recorded) {
     button.onclick = () => { if (value !== dayInput.value) selectDay(value); };
     return button;
   }));
+  if (focused) {
+    const buttons = Array.from($('week').children);
+    (buttons.find(button => button.dataset.day === focused) || $('week').querySelector('[aria-current]')).focus({preventScroll:true});
+  }
 }
 async function load() {
   const id = ++request;

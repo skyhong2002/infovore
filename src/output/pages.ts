@@ -160,6 +160,7 @@ export interface SearchFilters {
   kind: string;
   /** One work's entries, reached from a grouped result (src/data/work-key.ts). */
   work?: string;
+  year?: number;
 }
 
 /**
@@ -182,7 +183,9 @@ export function searchPage(ownerName: string, filters: SearchFilters, page: Acti
     if (next.source) query.set('source', next.source);
     if (next.kind) query.set('kind', next.kind);
     if (next.work) query.set('work', next.work);
+    if (next.work && next.year) query.set('year', String(next.year));
     if (overrides.entries ?? (Boolean(next.query) && !groups)) query.set('view', 'entries');
+    if (groups && overrides.offset) query.set('view', 'titles');
     if (overrides.offset) query.set('offset', String(overrides.offset));
     const text = query.toString();
     return `/search${text ? `?${text}` : ''}`;
@@ -208,12 +211,11 @@ export function searchPage(ownerName: string, filters: SearchFilters, page: Acti
   const clear = filters.source || filters.kind
     ? `<a class="button" href="${params({ source: '', kind: '', offset: 0 })}">Clear filters</a>` : '';
   const people = groups?.people.length ? `<section class="search-people"><h2>People and places</h2><ul>${groups.people.map((item) => `<li><a href="/search?q=${encodeURIComponent(item.name)}">${highlight(item.name, filters.query)}</a><span>${item.role === 'artist' ? 'Artist' : item.role === 'author' ? 'Author' : 'Venue'} · ${item.count.toLocaleString('en')} ${item.count === 1 ? 'entry' : 'entries'}</span></li>`).join('')}</ul></section>` : '';
-  const views = filters.work ? `<p class="search-work">${page.data.length ? `Only <strong>${html(page.data[0]!.title)}</strong>${creatorOf(page.data[0]!)}. ` : ''}<a href="${html(params({ entries: false }))}">${filters.query ? `All results for “${html(filters.query)}”` : `Everything in ${html(chosen)}`}</a></p>`
+  const views = filters.work ? `<p class="search-work">${page.data.length ? `Only <strong>${html(page.data[0]!.title)}</strong>${creatorOf(page.data[0]!)}${filters.year ? ` in ${filters.year}` : ''}. ` : ''}<a href="${html(params({ entries: false }))}">${filters.query ? `All results for “${html(filters.query)}”` : `Everything in ${html(chosen)}`}</a></p>`
     : filters.query && page.total ? `<nav class="segmented search-views" aria-label="View"><a href="${params({ entries: false })}"${groups ? ' aria-current="true"' : ''}>Titles${groups ? ` · ${groups.titles.total.toLocaleString('en')}` : ''}</a><a href="${params({ entries: true })}"${groups ? '' : ' aria-current="true"'}>Every entry · ${page.total.toLocaleString('en')}</a></nav>` : '';
-  const results = groups && page.data.length
-    ? `${people}<section><h2 class="search-heading">Titles</h2>${activityLog(groups.titles.data.map((item) => item.activity), { query: filters.query, flat: true, counts: groups.titles.data.map((item) => item.count), links: groups.titles.data.map((item) => workLink(item.activity, item.work, filters.query)) })}
-      ${groups.titles.total > groups.titles.data.length ? `<p class="muted">The ${groups.titles.data.length} closest of ${groups.titles.total.toLocaleString('en')} titles. Add a word to narrow it down, or <a href="${params({ entries: true })}">read every entry</a>.</p>` : ''}</section>`
-    : page.data.length
+  const results = groups && groups.titles.data.length
+    ? `${people}<section><h2 class="search-heading">Titles</h2>${activityLog(groups.titles.data.map((item) => item.activity), { query: filters.query, flat: true, counts: groups.titles.data.map((item) => item.count), links: groups.titles.data.map((item) => workLink(item.activity, item.work, filters.query)) })}</section>`
+    : !groups && page.data.length
     ? `<h2 class="visually-hidden">Results</h2>${activityLog(page.data, { query: filters.query })}`
     : `<div class="empty-state"><strong>${active ? `Nothing matched${filters.query ? ` “${html(filters.query)}”` : ''}${chosen ? ` in ${html(chosen)}` : ''}` : 'The archive is empty'}</strong>
       <p>${active ? 'Try a shorter word, or one name instead of a whole title.' : 'Entries appear here after the first platform sync.'}</p>${clear}${active && !clear ? '<a class="button" href="/search">Start over</a>' : ''}</div>`;
@@ -223,9 +225,10 @@ export function searchPage(ownerName: string, filters: SearchFilters, page: Acti
     ? `<strong>${page.total.toLocaleString('en')} matching ${page.total === 1 ? 'entry' : 'entries'}</strong> of ${searchable.toLocaleString('en')} searchable entries${range}.`
     : `<strong>${searchable.toLocaleString('en')} searchable entries</strong>, newest first${range}.`} Times are Taipei, GMT+8.</p>${chosenChips}${page.data.length ? clear : ''}</div>`;
   const scope = `<p class="search-hint">Individual YouTube watches, health, Dayflow and AI agent records are not searchable here. See <a href="/platforms/urtube">urtube</a>, <a href="/platforms/health">Health</a>, <a href="/platforms/dayflow">Dayflow</a> and <a href="/platforms/computai">ComputAI</a>.</p>`;
-  const previous = page.offset > 0 ? `<a class="button" href="${params({ work: filters.work, offset: Math.max(0, page.offset - page.limit) })}">← Newer</a>` : '<span></span>';
-  const next = page.offset + page.limit < page.total ? `<a class="button" href="${params({ work: filters.work, offset: page.offset + page.limit })}">Older →</a>` : '<span></span>';
-  const pager = !groups && page.total > page.limit ? `<nav class="pager" aria-label="Pagination">${previous}<span class="muted">${page.offset + 1}–${Math.min(page.total, page.offset + page.limit)} of ${page.total.toLocaleString('en')}</span>${next}</nav>` : '';
+  const total = groups?.titles.total ?? page.total;
+  const previous = page.offset > 0 ? `<a class="button" href="${params({ work: filters.work, offset: Math.max(0, page.offset - page.limit) })}">← ${groups ? 'Previous' : 'Newer'}</a>` : '<span></span>';
+  const next = page.offset + page.limit < total ? `<a class="button" href="${params({ work: filters.work, offset: page.offset + page.limit })}">${groups ? 'Next' : 'Older'} →</a>` : '<span></span>';
+  const pager = total > page.limit ? `<nav class="pager" aria-label="Pagination">${previous}<span class="muted">${page.offset + 1}–${Math.min(total, page.offset + page.limit)} of ${total.toLocaleString('en')}</span>${next}</nav>` : '';
   return shell(`${ownerName} · search${filters.query ? ` · ${filters.query}` : ''}`, `${intro}${form}${filters.query ? '' : scope}<div class="filter-rows">${sourceChips}${kindChips}</div>${summary}${views}${results}${pager}${filters.query ? scope : ''}${inlineScript(CHIP_STRIP_SCRIPT)}`, 'search', '', { noindex: true });
 }
 

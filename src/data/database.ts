@@ -65,7 +65,11 @@ export interface ActivityQuery {
   until?: string;
   /** One work's entries (work-key.ts); only together with its source and kind. */
   work?: string;
+  wrappedYear?: number;
 }
+
+const HIGHLIGHT_STATUS = "COALESCE(status, '') NOT IN ('planned','plantowatch','to-read','backlog','wishlist','upcoming','ticketed')";
+const yearStart = (year: number) => new Date(Date.UTC(year, 0, 1) - TAIPEI_OFFSET_MS).toISOString();
 
 /** The WHERE clause (public rows only) and its parameters for an activity query's filters. */
 function activityWhere(query: ActivityQuery): { clause: string; params: string[] } {
@@ -80,6 +84,11 @@ function activityWhere(query: ActivityQuery): { clause: string; params: string[]
   if (query.query) {
     where.push('(title LIKE ? OR extra_json LIKE ?)');
     params.push(`%${query.query}%`, `%${query.query}%`);
+  }
+  if (query.wrappedYear) {
+    add('occurred_at>=?', yearStart(query.wrappedYear));
+    add('occurred_at<?', yearStart(query.wrappedYear + 1));
+    where.push(HIGHLIGHT_STATUS);
   }
   if (query.work) add(`${WORK_KEY}=?`, query.work);
   return { clause: where.join(' AND '), params };
@@ -1181,14 +1190,14 @@ export class Repository {
   }
 
   /** Distinct works a search matches, titles containing the text first, then the most repeated. */
-  searchTitles(query: Omit<ActivityQuery, 'limit' | 'offset'>, limit = 40): { data: Array<{ activity: Activity; count: number; work: string }>; total: number } {
+  searchTitles(query: Omit<ActivityQuery, 'limit' | 'offset'>, limit = 40, offset = 0): { data: Array<{ activity: Activity; count: number; work: string }>; total: number } {
     const { clause, params } = activityWhere(query);
     const works = `WITH ${WORK_NAMES}, found AS (SELECT *, ${WORK_KEY} work FROM activities WHERE ${clause})`;
     const total = this.db.prepare(`${works} SELECT COUNT(*) count FROM (SELECT 1 FROM found GROUP BY source, media_kind, work)`).get(...params) as { count: number };
     // SQLite takes the bare columns from the row that holds MAX(occurred_at): the newest entry.
     const rows = this.db.prepare(`${works} SELECT *, COUNT(*) entry_count, MAX(COALESCE(occurred_at, first_seen_at)) newest FROM found
-      GROUP BY source, media_kind, work ORDER BY CASE WHEN instr(lower(title), lower(?)) > 0 THEN 0 ELSE 1 END, entry_count DESC, newest DESC LIMIT ?`)
-      .all(...params, query.query ?? '', limit) as Record<string, unknown>[];
+      GROUP BY source, media_kind, work ORDER BY CASE WHEN instr(lower(title), lower(?)) > 0 THEN 0 ELSE 1 END, entry_count DESC, newest DESC, source, media_kind, work LIMIT ? OFFSET ?`)
+      .all(...params, query.query ?? '', limit, offset) as Record<string, unknown>[];
     return { data: rows.map((row) => ({ activity: this.rowToActivity(row), count: Number(row.entry_count), work: String(row.work) })), total: Number(total.count) };
   }
 
@@ -1213,24 +1222,24 @@ export class Repository {
   }
 
   wrapped(year: number): WrappedSummary {
-    const yearText = String(year);
-    const aggregateWhere = "visibility IN ('public', 'summary') AND (source!='youtube' OR status='watched') AND substr(occurred_at, 1, 4)=?";
-    const publicWhere = "visibility='public' AND substr(occurred_at, 1, 4)=?";
+    const bounds = [yearStart(year), yearStart(year + 1)];
+    const aggregateWhere = "visibility IN ('public', 'summary') AND (source!='youtube' OR status='watched') AND occurred_at>=? AND occurred_at<?";
+    const publicWhere = "visibility='public' AND occurred_at>=? AND occurred_at<?";
     const totals = this.db.prepare(`
       SELECT COUNT(*) total, AVG(rating_value * 10.0 / rating_scale) average_rating,
              MIN(occurred_at) first_at, MAX(occurred_at) last_at
       FROM activities WHERE ${aggregateWhere}
-    `).get(yearText) as { total: number; average_rating: number | null; first_at: string | null; last_at: string | null };
+    `).get(...bounds) as { total: number; average_rating: number | null; first_at: string | null; last_at: string | null };
     const grouped = (column: 'source' | 'media_kind'): Record<string, number> => Object.fromEntries(
       (this.db.prepare(`SELECT ${column} name, COUNT(*) count FROM activities WHERE ${aggregateWhere} GROUP BY ${column} ORDER BY count DESC`)
-        .all(yearText) as Array<{ name: string; count: number }>).map((row) => [row.name, Number(row.count)])
+        .all(...bounds) as Array<{ name: string; count: number }>).map((row) => [row.name, Number(row.count)])
     );
     // Each work under the title of its newest entry.
     const topTitles = this.db.prepare(`
       WITH ${WORK_NAMES}, found AS (SELECT *, ${WORK_KEY} work FROM activities WHERE ${publicWhere})
       SELECT title, kind, count FROM (SELECT title, media_kind kind, COUNT(*) count, MAX(occurred_at) FROM found
         GROUP BY source, media_kind, work) ORDER BY count DESC, title LIMIT 10
-    `).all(yearText) as Array<{ title: string; kind: string; count: number }>;
+    `).all(...bounds) as Array<{ title: string; kind: string; count: number }>;
     return {
       year, totalActivities: Number(totals.total), bySource: grouped('source'), byKind: grouped('media_kind'),
       topTitles: topTitles.map((row) => ({ ...row, count: Number(row.count) })),
@@ -1241,8 +1250,7 @@ export class Repository {
 
   /** What a year in review shows beyond totals: each medium's own favourites, and how the year moved. */
   wrappedHighlights(year: number, perKind = 6): { kinds: Array<{ kind: string; titles: Array<{ activity: Activity; count: number; work: string }> }>; months: number[] } {
-    const start = new Date(Date.UTC(year, 0, 1) - TAIPEI_OFFSET_MS).toISOString();
-    const end = new Date(Date.UTC(year + 1, 0, 1) - TAIPEI_OFFSET_MS).toISOString();
+    const start = yearStart(year), end = yearStart(year + 1);
     const months = new Array<number>(12).fill(0);
     for (const row of this.db.prepare(`SELECT CAST(strftime('%m', occurred_at, '+8 hours') AS INTEGER) month, COUNT(*) count FROM activities
       WHERE visibility='public' AND occurred_precision IN ('exact', 'day') AND occurred_at>=? AND occurred_at<? GROUP BY month`)
@@ -1251,7 +1259,7 @@ export class Repository {
     // A work met more than once is shown by its best rated entry, then its newest.
     const rows = this.db.prepare(`WITH ${WORK_NAMES}, found AS (SELECT *, ${WORK_KEY} work FROM activities
         WHERE visibility='public' AND occurred_at>=? AND occurred_at<? AND media_kind IN ('music','movie','show','anime','manga','game','book','event')
-          AND COALESCE(status, '') NOT IN ('planned','plantowatch','to-read','backlog','wishlist','upcoming','ticketed'))
+          AND ${HIGHLIGHT_STATUS})
       SELECT a.*, ranked.entry_count, ranked.work FROM (
       SELECT id, work, entry_count, ROW_NUMBER() OVER (PARTITION BY media_kind ORDER BY
         CASE WHEN media_kind='music' THEN entry_count ELSE COALESCE(rated, 0) END DESC, entry_count DESC, newest DESC) position FROM (
@@ -1521,7 +1529,7 @@ export class Repository {
 
   // Calendar years that hold any dated public activity, newest first.
   activityYears(): number[] {
-    return (this.db.prepare("SELECT DISTINCT substr(occurred_at, 1, 4) year FROM activities WHERE visibility='public' AND occurred_at GLOB '[12][0-9][0-9][0-9]-*' ORDER BY year DESC")
+    return (this.db.prepare("SELECT DISTINCT strftime('%Y', occurred_at, '+8 hours') year FROM activities WHERE visibility='public' AND occurred_at GLOB '[12][0-9][0-9][0-9]-*' ORDER BY year DESC")
       .all() as Array<{ year: string }>).map((row) => Number(row.year)).filter((year) => year >= 2000 && year <= 2200);
   }
 

@@ -32,7 +32,7 @@ export interface HomepageData {
   // Seconds per day for the last 28 days per source, for trends.
   daily?: DailyTimeSeries | null;
   // Public entries first collected in the last 7 days and the 7 before.
-  newEntries?: { week: number; previous: number; happened?: number } | null;
+  recentEntryCount?: number;
   cloudTerms?: CloudTerm[] | null;
   // Items in progress right now, by the same rule as the Now page.
   inProgress?: Activity[] | null;
@@ -301,7 +301,7 @@ export function homePage(data: HomepageData): string {
   const coverageDays = [...(data.coverage ?? [])].sort((a, b) => a.day.localeCompare(b.day));
   const recordedSeries = coverageDays.map((day) => day.recordedSeconds);
   const activitySeries = dailyActivityCounts(data.allActivities, coverageDays.length ? coverageDays.map((day) => day.day) : (data.daily?.days ?? []));
-  const added = data.newEntries?.happened ?? 0;
+  const added = data.recentEntryCount ?? 0;
   const full = `${notice}
     ${todaySection(data, data.recentActivities.find((activity) => activity.occurredAtPrecision === 'exact' && !['health', 'computai'].includes(activity.source)))}
     <section class="content-section" id="in-progress"><div class="section-heading"><div><h2>In progress</h2>${info('Games logged in the last 14 days, plus shows, anime, manga and books with progress in the last 60 days. Older ones are listed as paused on the Now page.')}</div><a href="/now">${inProgress.length > HOME_SHELF ? `All ${inProgress.length} on Now →` : 'Open Now →'}</a></div>${inProgress.length
@@ -322,7 +322,7 @@ export function homePage(data: HomepageData): string {
   const start = `<section class="start"><h2>Nothing has synced yet</h2><p>Each platform fills in by itself once it can be read. Three things to check:</p>
       <ol><li><strong>Accounts.</strong> Add the keys and user names for the platforms you use. <a href="https://github.com/skyhong2002/infovore#sources">What each platform needs ↗</a></li>
       <li><strong>Devices.</strong> Health, computer and AI agent time arrive from the phone and the Mac once their companions are set up. <a href="https://github.com/skyhong2002/infovore/tree/main/android">Set up the Android app ↗</a></li>
-      <li><strong>First refresh.</strong> Connected accounts are read every hour. <a href="/status">Watch the sync status</a></li></ol></section>
+      <li><strong>First refresh.</strong> Connected accounts refresh on a schedule. <a href="/status">Watch the sync status</a></li></ol></section>
     <section class="content-section"><div class="section-heading"><div><h2>Waiting for data</h2></div></div><ul class="waiting">${overviews.filter((item) => item.sync).map((item) => `<li><img src="${platformLogo(item.source)}" alt="" width="32" height="32">${html(sourceLabel(item.source))}</li>`).join('')}</ul></section>`;
   const body = `<section class="home-head" aria-labelledby="home-title">${profileAvatar(data)}<div><h1 id="home-title">${html(data.ownerName)}</h1><p>Everything watched, read, played, heard and attended<span class="wide-only">, from ${html(data.connectedSources)} platforms</span>.</p>${data.lastUpdated && !headline
       ? `<p class="home-fresh"><a href="/status"><i aria-hidden="true"></i>All ${facts.length} sources up to date</a> <time>${html(data.lastUpdated)}</time></p>`
