@@ -62,6 +62,26 @@ test('platform tiles show their own sync state, separate from the newest sync', 
   assert.match($('.home-status-sub').text(), /Some numbers are not up to date\. Simkl is from Jan 1\./);
 });
 
+test('a failed refresh stays visible on Home while the previous data is still recent', () => {
+  const at = new Date(Date.now() - 35 * 60_000).toISOString();
+  const page = (error: string | null, state: 'fresh' | 'stale' = 'fresh') => load(homePage({ ...base, platformOverviews: [
+    { source: 'simkl', image: '', title: 'Saved data', detail: '', sync: { state, at, error } },
+  ] }));
+  const $ = page('HTTP 502');
+  assert.doesNotMatch($('.home-fresh').text(), /up to date/);
+  assert.match($('.home-status-sub').text(), /Simkl/);
+  assert.match($('.home-platform-sync').text(), /Retrying.*35 min ago/);
+  assert.equal($('.home-platform-sync time').attr('datetime'), at);
+  assert.match(page('HTTP 401')('.home-platform-sync').text(), /Needs a new key.*35 min ago/);
+  assert.match(page('HTTP 502', 'stale')('.home-platform-sync').text(), /Sync delayed.*failed.*35 min ago/);
+  assert.doesNotMatch(page(null, 'stale')('.home-platform-sync').text(), /failed/);
+  assert.match(page(null)('.home-platform-sync').text(), /^Synced /);
+  const status = load(statusPage({ ownerName: 'Sample', maxSourceAgeHours: 36, intervalMinutes: 60, nextScheduledAt: null, running: [],
+    sources: [{ source: 'simkl', lastFetched: at, error: 'HTTP 502', json: '/api/simkl.json' }] }));
+  assert.doesNotMatch(status('.status-summary').text(), /up to date/);
+  assert.match(status('.status-summary').text(), /retrying/);
+});
+
 test('past upcoming events read as date passed without claiming attendance', () => {
   const event = { id: 'e1', source: 'events', title: 'Synthetic concert', status: 'ticketed', occurredAt: '2026-07-01T11:00:00Z',
     firstSeenAt: '2026-06-01T00:00:00Z', mediaKind: 'event', image: '', extra: {}, rating: null } as unknown as Activity;
@@ -74,7 +94,16 @@ test('past upcoming events read as date passed without claiming attendance', () 
 });
 
 test('public status redacts upstream URLs and has a readable page; scripts keep JSON', async () => {
-  assert.equal(publicError('goodreads: HTTP 404 for https://example.com/user/show/123-someone'), 'goodreads: HTTP 404 for [link removed]');
+  assert.equal(publicError('goodreads: HTTP 404 for https://example.com/user/show/123-someone'), 'HTTP 404');
+  assert.equal(publicError('simkl: HTTP 401 for /users/private-fixture/stats?client_id=sample-key'), 'HTTP 401');
+  assert.equal(publicError('hardcover: denied ("/profile/private-fixture?key=sample-key")'), 'Sync failed');
+  assert.equal(publicError('youtube: urtube has no public dashboard for "private-fixture" (https://example.test)'), 'HTTP 404');
+  const timing = 'youtube: summary range=all timed out waiting for headers after 20001ms (TimeoutError/ETIMEDOUT)';
+  assert.equal(publicError(timing), timing);
+  assert.equal(publicError(`youtube: HTTP 503 for https://example.test/u/demo; ${timing}`), `HTTP 503; ${timing}`);
+  const untrusted = timing.replace('ETIMEDOUT', 'ACCOUNT_FIXTURE');
+  assert.equal(publicError(untrusted), timing.replace('/ETIMEDOUT', ''));
+  assert.equal(publicError(`hardcover: failed; ${untrusted}`), 'Sync failed');
   const page = load(statusPage({ ownerName: 'Sample', maxSourceAgeHours: 36, intervalMinutes: 60, nextScheduledAt: null, running: [], now: new Date('2026-11-12T08:00:00Z'),
     sources: [{ source: 'kitsu', lastFetched: '2026-11-12T07:00:00Z', error: null, json: '/api/kitsu.json' },
       { source: 'simkl', lastFetched: '2026-11-01T07:00:00Z', error: 'HTTP 500 for [link removed]', json: '/api/simkl.json' }] }));

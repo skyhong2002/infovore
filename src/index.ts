@@ -360,7 +360,7 @@ app.get('/healthz', (c) => {
   };
   const sources: Array<ReturnType<typeof entry>> = activeSources.map((name) => {
     const cached = getCache(`data:${name}`);
-    return entry(name, cached?.data ? now - cached.fetchedAt : null, cached?.error ?? null);
+    return entry(name, cached?.data ? now - cached.fetchedAt : null, publicError(cached?.error));
   });
   if (config.healthConnect.token && config.sourceEnabled('health')) {
     const lastSyncedAt = repository.healthConnectStatus().lastSyncedAt;

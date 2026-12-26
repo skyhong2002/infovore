@@ -3,11 +3,25 @@ import { html, platformLogo, platformPath, shell, sourceLabel } from './pages.js
 import { syncAge } from './home.js';
 import { dateFormat } from '../data/time.js';
 
-// Public error strings keep their category (e.g. "HTTP 404") but never the
-// upstream URL, which can name a third-party profile.
+// Upstream messages can contain profile URLs, query parameters or account names.
+// Only the structured timing format from summaryFailure is safe to pass through.
+const summaryTiming = /^(youtube: summary range=(?:28d|all) (?:timed out|failed) waiting for (?:headers|body) after \d{1,10}ms) \((TimeoutError|TypeError|Error|SyntaxError|AbortError)(?:\/(\w+))?\)$/;
+const networkCodes = new Set(['ETIMEDOUT', 'ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN',
+  'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT', 'UND_ERR_SOCKET']);
 export function publicError(error: string | null | undefined): string | null {
   if (!error) return null;
-  return error.replace(/\bhttps?:\/\/[^\s"'<>)]+/gi, '[link removed]').slice(0, 300);
+  // UrTube joins failures from two independent summary requests.
+  return error.split(/; (?=youtube: )/, error.startsWith('youtube: ') ? 2 : 1).map((part) => {
+    const timing = summaryTiming.exec(part);
+    if (timing) {
+      const [, message, name, code] = timing;
+      return `${message} (${name}${networkCodes.has(code) ? '/' + code : ''})`;
+    }
+    if (part.startsWith('youtube: urtube has no public dashboard for ')) return 'HTTP 404';
+    const http = /^(?:[\w.]+: |PocketLog )?(HTTP [1-5]\d\d)\b/.exec(part);
+    if (http) return http[1];
+    return /timed? ?out|deadline/i.test(part) ? 'Sync timed out' : 'Sync failed';
+  }).join('; ');
 }
 
 // These sources are pushed by devices, so the server only knows the last
@@ -79,7 +93,7 @@ export function statusPage(view: StatusView): string {
   const retrying = view.sources.filter((source) => stateOf(source) === 'retrying').length;
   const summary = !view.sources.length ? 'No platform is configured.'
     : problems.length ? problems.join(' ')
-    : retrying ? `Everything is up to date. ${retrying === 1 ? 'One platform is' : `${retrying} platforms are`} retrying after a failed attempt.` : 'All platforms synced recently.';
+    : retrying ? `${retrying === 1 ? 'One platform is' : `${retrying} platforms are`} retrying after a failed attempt.` : 'All platforms synced recently.';
   const intro = `<section class="page-intro"><div><h1>Sync status</h1><p class="status-summary ${problems.length ? 'bad' : retrying ? 'warn' : 'ok'}">${html(summary)}</p>
     <p>The main collector runs every ${view.intervalMinutes} minutes${view.running.length ? '. A refresh is running now' : view.nextScheduledAt ? `, next ${html(syncAgeFuture(view.nextScheduledAt, now))}` : ''}. ${view.sources.some((s) => s.source === 'pocketlog') ? 'PocketLog follows its own schedule. ' : ''}Health, Dayflow and AI agents arrive when their devices sync. Places and hand-logged events have no sync of their own, so they are not listed.</p></div></section>`;
   const table = `<div class="time-table-wrap" tabindex="0" role="region" aria-label="Sync status by platform"><table class="time-table status-table"><thead><tr><th scope="col">Platform</th><th scope="col">State</th><th scope="col">Last successful sync</th><th scope="col">Note</th><th scope="col">Data</th></tr></thead><tbody>${rows}</tbody></table></div>

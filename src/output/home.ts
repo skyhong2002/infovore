@@ -8,7 +8,7 @@ import { taipeiDay, dateFormat } from '../data/time.js';
 import type { Activity } from '../data/types.js';
 import { html, info, platformLogo, platformPath, shell, sourceLabel, sparkline, timeAmount } from './pages.js';
 import { posterShelf } from './log.js';
-import { NOTICE_ICON, syncHeadline, syncState, type SyncFacts } from './sync-state.js';
+import { NOTICE_ICON, SYNC_LABEL, syncHeadline, syncState, type SyncFacts } from './sync-state.js';
 import { activityMeta } from './activity-meta.js';
 
 export interface HomepageData {
@@ -65,10 +65,10 @@ const homeStyles = `
 .home-platform-scroller{display:grid;gap:0 40px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .home-platform-tile{align-items:start;border-top:1px solid var(--line);color:inherit;display:grid;gap:4px 14px;grid-template-columns:44px minmax(0,1fr);padding:16px 0;text-decoration:none}
 .home-platform-tile>img{border-radius:11px;height:44px;object-fit:contain;width:44px}.home-platform-tile>img[src="/logos/healthconnect.png"]{background:#fff;border:1px solid var(--line);padding:6px}
-.home-platform-copy{min-width:0}.home-platform-source{align-items:baseline;color:var(--muted);display:flex;font-size:14px;gap:10px;justify-content:space-between}
+.home-platform-copy{min-width:0}.home-platform-source{align-items:baseline;color:var(--muted);display:flex;flex-wrap:wrap;font-size:14px;gap:0 10px;justify-content:space-between}
 .home-platform-title{color:var(--text);display:block;font-size:16.5px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}.home-platform-tile:hover .home-platform-title{color:var(--accent);text-decoration:underline}
 .home-platform-meta{color:var(--muted);display:block;font-size:14.5px;line-height:1.45}
-.home-platform-sync{color:var(--quiet);flex:none;font-size:13px;font-weight:400}.home-platform-sync.warn{color:var(--warn);font-weight:600}
+.home-platform-sync{color:var(--quiet);font-size:13px;font-weight:400}.home-platform-sync.warn{color:var(--warn);font-weight:600}
 .home-recent-item{color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:14.5px;line-height:1.45;margin-top:2px;overflow:hidden}.home-recent-item time{color:var(--quiet);font-variant-numeric:tabular-nums}.home-recent-title{margin:0 2px 0 4px}.home-recent-title{color:var(--text);font-weight:600}
 .cloud-more{display:contents}
 .today{border-block:1px solid var(--line);padding:18px 0 16px}.today .section-heading{margin-bottom:8px}.today .section-heading>div{align-items:baseline;gap:0 10px}.today-date{color:var(--muted);font-size:15.5px}
@@ -122,12 +122,12 @@ function profileAvatar(data: HomepageData): string {
 function syncLine(item: PlatformOverview): string {
   const sync = item.sync;
   if (!sync) return '';
-  if (syncState({ source: item.source, at: sync.at, delayed: false, error: sync.error ?? null }) === 'auth') return '<span class="home-platform-sync warn">Needs a new key</span>';
-  if (sync.state === 'never') return '<span class="home-platform-sync warn">Not synced yet</span>';
+  const state = syncState({ source: item.source, at: sync.at, delayed: sync.state === 'stale', error: sync.error ?? null });
   const when = sync.at ? `<time datetime="${html(sync.at)}">${html(syncAge(sync.at))}</time>` : '';
-  return sync.state === 'stale'
-    ? `<span class="home-platform-sync warn">Sync delayed · last good data ${when}</span>`
-    : `<span class="home-platform-sync">Synced ${when}</span>`;
+  if (state === 'fresh') return `<span class="home-platform-sync">Synced ${when}</span>`;
+  const label = state === 'delayed' ? (sync.error ? 'Sync delayed · refresh failed' : 'Sync delayed')
+    : state === 'never' && sync.error ? 'First sync failed' : SYNC_LABEL[state];
+  return `<span class="home-platform-sync warn">${label}${when ? ` · last good data ${when}` : ''}</span>`;
 }
 
 // "just now", "35 min ago", "5 h ago", "3 days ago": how long since the source synced.
@@ -296,7 +296,8 @@ export function homePage(data: HomepageData): string {
   for (const activity of data.recentActivities) if (!latest.has(activity.source)) latest.set(activity.source, activity);
   const facts = overviews.flatMap((item) => item.sync ? [{ source: item.source, at: item.sync.at, delayed: item.sync.state === 'stale', error: item.sync.error ?? null }] : []);
   const headline = syncHeadline(facts, (iso) => monthDay.format(new Date(iso)));
-  const notice = headline ? `<div class="notice home-status-sub">${NOTICE_ICON}<span><strong>Some numbers are not up to date.</strong> ${html(headline)}</span><a href="/status">Sync status</a></div>` : '';
+  const summary = facts.some((item) => !item.at || item.delayed) ? 'Some numbers are not up to date.' : 'Sync needs attention.';
+  const notice = headline ? `<div class="notice home-status-sub">${NOTICE_ICON}<span><strong>${summary}</strong> ${html(headline)}</span><a href="/status">Sync status</a></div>` : '';
   const inProgress = data.inProgress ?? [];
   const coverageDays = [...(data.coverage ?? [])].sort((a, b) => a.day.localeCompare(b.day));
   const recordedSeries = coverageDays.map((day) => day.recordedSeconds);

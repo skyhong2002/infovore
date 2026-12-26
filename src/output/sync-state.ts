@@ -62,16 +62,17 @@ export function fixLink(source: string): string {
   return ({ health: `${GUIDE}/tree/main/android`, dayflow: `${GUIDE}/blob/main/scripts/DAYFLOW.md`, computai: `${GUIDE}/blob/main/scripts/COMPUTAI.md`, pocketlog: `${GUIDE}#phone-activity` } as Record<string, string>)[source] ?? `${GUIDE}#sources`;
 }
 
-// What a visitor needs from the home page: which numbers are old. Keys and
-// failures are the owner's business and wait on /status.
+// Keep the last successful sync distinct from the latest attempt.
 export function syncHeadline(facts: SyncFacts[], when: (iso: string) => string): string {
   const old = facts.filter((item) => item.at && item.delayed);
   // A refused key with recent data: nothing is old yet, but nothing new will come.
   const stopped = facts.filter((item) => item.at && !item.delayed && syncState(item) === 'auth');
+  const retrying = facts.filter((item) => syncState(item) === 'retrying');
   const never = facts.filter((item) => !item.at);
   if (never.length === facts.length) return '';
   const list = (parts: string[]) => parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
   return [stopped.length ? `${list(stopped.map((item) => sourceLabel(item.source)))} cannot refresh, so ${stopped.length === 1 ? 'its' : 'their'} numbers will fall behind.` : '',
+    retrying.length ? `The last refresh failed for ${list(retrying.map((item) => sourceLabel(item.source)))}.` : '',
     old.length ? `${list(old.map((item) => `${sourceLabel(item.source)} is from ${when(item.at!)}`))}.` : '',
     never.length ? `${list(never.map((item) => sourceLabel(item.source)))} ${never.length === 1 ? 'has' : 'have'} no data yet.` : ''].filter(Boolean).join(' ');
 }
