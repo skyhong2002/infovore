@@ -1,3 +1,4 @@
+import { dayflowDay } from '../dayflow/types.js';
 import type { Activity } from '../data/types.js';
 import { dateFormat, taipeiDay } from '../data/time.js';
 import { activityMeta, mediaProgress } from './activity-meta.js';
@@ -114,7 +115,9 @@ export function activityRow(activity: Activity, options: LogOptions = {}, count 
   const day = date ? taipeiDay(date) : '';
   const now = options.now ?? new Date();
   // A daily total is still counting until the day is over.
-  const total = ['health', 'dayflow', 'pocketlog'].includes(activity.source) ? day === taipeiDay(now) ? 'So far' : 'All day' : '';
+  const today = activity.source === 'health' ? taipeiDay(now)
+    : activity.source === 'dayflow' || activity.source === 'pocketlog' ? dayflowDay(now) : null;
+  const total = today ? day === today ? 'So far' : 'All day' : '';
   const when = date && options.flat ? `<time datetime="${html(time ? instant(activity) : day)}">${shortDay(day, now)}</time>`
     : time ? `<time datetime="${html(instant(activity))}">${time}</time>`
     : date ? `<time datetime="${html(day)}">${total}</time>`

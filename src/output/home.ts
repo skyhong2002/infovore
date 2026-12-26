@@ -122,8 +122,8 @@ function profileAvatar(data: HomepageData): string {
 function syncLine(item: PlatformOverview): string {
   const sync = item.sync;
   if (!sync) return '';
-  if (sync.state === 'never') return '<span class="home-platform-sync warn">Not synced yet</span>';
   if (syncState({ source: item.source, at: sync.at, delayed: false, error: sync.error ?? null }) === 'auth') return '<span class="home-platform-sync warn">Needs a new key</span>';
+  if (sync.state === 'never') return '<span class="home-platform-sync warn">Not synced yet</span>';
   const when = sync.at ? `<time datetime="${html(sync.at)}">${html(syncAge(sync.at))}</time>` : '';
   return sync.state === 'stale'
     ? `<span class="home-platform-sync warn">Sync delayed · last good data ${when}</span>`

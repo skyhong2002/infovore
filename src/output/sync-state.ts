@@ -14,8 +14,8 @@ export interface SyncFacts { source: string; at: string | null; delayed: boolean
 const KEYED_SOURCES = new Set(['simkl', 'hardcover', 'pocketlog']);
 
 export function syncState({ source, at, delayed, error }: SyncFacts): SyncState {
-  if (!at) return 'never';
   if (KEYED_SOURCES.has(source) && /\bHTTP (401|403)\b/.test(error ?? '')) return 'auth';
+  if (!at) return 'never';
   if (delayed) return 'delayed';
   return error ? 'retrying' : 'fresh';
 }
@@ -47,8 +47,8 @@ export function syncNotice(facts: SyncFacts, when: (iso: string) => string): str
   const state = syncState(facts);
   if (state === 'fresh' || state === 'never') return '';
   const from = DEVICE_SOURCES[facts.source];
-  const age = `<strong>This data is from ${html(when(facts.at!))}.</strong>`;
-  const reason = state === 'auth' ? `${html(sourceLabel(facts.source))} refused the saved key, so nothing newer will arrive until it is replaced.`
+  const age = facts.at ? `<strong>This data is from ${html(when(facts.at))}.</strong>` : '';
+  const reason = state === 'auth' ? `${html(sourceLabel(facts.source))} refused the saved key. Replace it on the server to sync.`
     : state === 'retrying' ? 'The last attempt to refresh failed. It is tried again on the next run.'
     : from ? `Nothing newer has arrived from ${from}. Open it and check that it is syncing.`
     : 'Newer syncs have failed. It is tried again on every run.';
@@ -67,8 +67,8 @@ export function fixLink(source: string): string {
 export function syncHeadline(facts: SyncFacts[], when: (iso: string) => string): string {
   const old = facts.filter((item) => item.at && item.delayed);
   // A refused key with recent data: nothing is old yet, but nothing new will come.
-  const stopped = facts.filter((item) => !item.delayed && syncState(item) === 'auth');
-  const never = facts.filter((item) => syncState(item) === 'never');
+  const stopped = facts.filter((item) => item.at && !item.delayed && syncState(item) === 'auth');
+  const never = facts.filter((item) => !item.at);
   if (never.length === facts.length) return '';
   const list = (parts: string[]) => parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
   return [stopped.length ? `${list(stopped.map((item) => sourceLabel(item.source)))} cannot refresh, so ${stopped.length === 1 ? 'its' : 'their'} numbers will fall behind.` : '',

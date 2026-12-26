@@ -230,6 +230,8 @@ test('the PocketLog platform page, JSON and listings', async () => {
   }
   assert.match(await (await app.request('/platforms')).text(), /href="\/platforms\/pocketlog"/);
   const home = await (await app.request('/')).text();
+  assert.doesNotMatch(home, /Waiting for the first sync<\/p>/);
+  assert.match(gallery, /Last synced [^<]+GMT\+8/);
   assert.match(home, /h active this week/);
   assert.match(home, /data-source="pocketlog"/, 'phone time is listed by platform');
   assert.match(home, /Phone · active/);

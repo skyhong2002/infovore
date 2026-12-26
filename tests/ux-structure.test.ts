@@ -4,6 +4,7 @@ import { load } from 'cheerio';
 import { setCacheError } from '../src/data/cache.js';
 import { app, repository } from '../src/index.js';
 import { homePage, type HomepageData } from '../src/output/home.js';
+import { dayflowDetails } from '../src/output/dayflow.js';
 import { activityRow } from '../src/output/log.js';
 import { platformPage } from '../src/output/platforms.js';
 import { statusPage } from '../src/output/status.js';
@@ -23,7 +24,7 @@ test('a refused key is its own state: waiting will not fix it', () => {
   assert.equal(syncState({ source: 'backloggd', at: ago(1), delayed: false, error: 'backloggd: HTTP 403 for /u/x' }), 'retrying');
   assert.equal(syncState({ source: 'pocketlog', at: ago(1), delayed: false, error: 'HTTP 502' }), 'retrying');
   assert.equal(syncState({ source: 'pocketlog', at: ago(80), delayed: true, error: 'HTTP 502' }), 'delayed');
-  assert.equal(syncState({ source: 'pocketlog', at: null, delayed: true, error: 'HTTP 401' }), 'never');
+  assert.equal(syncState({ source: 'pocketlog', at: null, delayed: true, error: 'HTTP 401' }), 'auth');
   assert.equal(syncState({ source: 'pocketlog', at: ago(1), delayed: false, error: null }), 'fresh');
 });
 
@@ -47,7 +48,7 @@ test('Home and /status say the same thing about the same platforms', () => {
   assert.match(status('tbody tr').first().find('a[href*="phone-activity"]').text(), /How to fix/);
   assert.deepEqual(status('.status-chip').map((_, chip) => status(chip).attr('class')).get(), ['status-chip bad', 'status-chip warn', 'status-chip idle', 'status-chip ok']);
   // Nothing ever arrived: no claim about "last good data".
-  assert.deepEqual(syncProblems(facts.map((fact) => ({ ...fact, at: null }))), ['No platform has synced yet.']);
+  assert.deepEqual(syncProblems(facts.map((fact) => ({ ...fact, at: null, error: null }))), ['No platform has synced yet.']);
 });
 
 test('a healthy site says so on Home, with the way to check', () => {
@@ -176,6 +177,33 @@ test('retry wording leaves room for longer collector and PocketLog schedules', (
     sources: [{ source: 'pocketlog', lastFetched: ago(1), error: 'HTTP 502', json: '/api/pocketlog.json' }] }));
   assert.match(page('tbody').text(), /next run/);
   assert.match(page('.page-intro').text(), /PocketLog follows its own schedule/);
+});
+
+test('a refused first sync gives key guidance without inventing a data age', async () => {
+  setCacheError('data:simkl', 'HTTP 401');
+  const headers = { accept: 'text/html' };
+  const page = await app.request('/platforms/simkl', { headers });
+  assert.equal(page.status, 503);
+  const platform = load(await page.text());
+  assert.match(platform('.notice').text(), /refused the saved key/);
+  assert.doesNotMatch(platform('main').text(), /This data is from|Waiting for the first sync/);
+  const status = load(await (await app.request('/status', { headers })).text());
+  assert.match(status('tbody tr').first().text(), /Simkl[\s\S]*Needs a new key/);
+  assert.match(status('.status-summary').text(), /Simkl refused/);
+});
+
+test('phone and computer days keep every published topic and roll over at 4am Taipei', () => {
+  for (const source of ['dayflow', 'pocketlog'] as const) {
+    const day = '2026-10-03';
+    const keywords = Array.from({ length: 10 }, (_, i) => ({ name: 'Topic ' + (i + 1), mentions: 1 }));
+    const details = dayflowDetails({ timeZone: 'Asia/Taipei', dayBoundaryHour: 4, firstDay: day, lastDay: day,
+      lastSyncedAt: null, categories: [], daily: [{ day, trackedMinutes: 60, activeMinutes: 60, idleMinutes: 0, errorMinutes: 0, categories: [], keywords }] }, source);
+    assert.match(load(details)('.health-day').text(), /Topic 10/);
+    const item = activity('d', { source, occurredAt: day, occurredAtPrecision: 'day', extra: { activeMinutes: 60, idleMinutes: 0 } });
+    const row = (hour: string) => load(activityRow(item, { now: new Date('2026-10-04T' + hour + ':00+08:00') }))('.log-when').text();
+    assert.equal(row('03:59'), 'So far');
+    assert.equal(row('04:00'), 'All day');
+  }
 });
 
 test.after(() => repository.close());

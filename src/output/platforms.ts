@@ -286,10 +286,11 @@ export function platformIndexPage(ownerName: string, platforms: PlatformSummary[
 }
 
 // A configured platform with nothing to show yet, or a name that is not one.
-export function platformProblemPage(ownerName: string, definition: PlatformDefinition | null, slug = '', known: PlatformDefinition[] = []): string {
+export function platformProblemPage(ownerName: string, definition: PlatformDefinition | null, { slug = '', known = [], error = null }: { slug?: string; known?: PlatformDefinition[]; error?: string | null } = {}): string {
+  const notice = definition && error ? syncNotice({ source: definition.source, at: null, delayed: true, error }, syncAge) : '';
   const body = definition
     ? `<section class="platform-hero"><img class="platform-avatar" src="${platformLogo(definition.source)}" alt=""><div><h1>${html(definition.title)}</h1><p>${html(definition.description)}</p></div></section>
-      <div class="empty-state"><strong>Waiting for the first sync</strong><p>Nothing from ${html(definition.title)} has arrived yet, so there is no page to show. It fills in by itself once a sync succeeds.</p><a class="button" href="/status">See sync status</a></div>`
+      ${notice || `<div class="empty-state"><strong>Waiting for the first sync</strong><p>Nothing from ${html(definition.title)} has arrived yet, so there is no page to show. It fills in by itself once a sync succeeds.</p><a class="button" href="/status">See sync status</a></div>`}`
     : `<section class="page-intro"><div><h1>No such platform</h1><p>There is no platform called “${html(slug.slice(0, 60))}” here. These are the ones that exist.</p></div></section><ul class="platform-index">${known.map((item) => `<li><a class="platform-tile" href="${platformPath(item.source)}"><img src="${platformLogo(item.source)}" alt="" width="44" height="44"><div><h3>${html(item.title)}</h3><p>${html(item.description)}</p></div></a></li>`).join('')}</ul>`;
   return shell(`${ownerName} · ${definition?.title ?? 'platform not found'}`, `${definition ? platformNav(definition.source) : ''}${body}${inlineScript(CHIP_STRIP_SCRIPT)}`, 'platforms', '', { noindex: true });
 }

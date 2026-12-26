@@ -783,6 +783,8 @@ function lastUpdatedLabel(): string | null {
   if (dayflowSyncedAt) timestamps.push(Date.parse(dayflowSyncedAt));
   const computaiSyncedAt = computaiEnabled ? repository.computai.status().lastSyncedAt : null;
   if (computaiSyncedAt) timestamps.push(Date.parse(computaiSyncedAt));
+  const phoneSyncedAt = pocketlogEnabled ? repository.pocketlog.status().lastSuccessAt : null;
+  if (phoneSyncedAt) timestamps.push(Date.parse(phoneSyncedAt));
   return timestamps.length ? formatGmt8(Math.max(...timestamps)) : null;
 }
 
@@ -903,7 +905,7 @@ app.get('/platforms/:source', (c) => {
     : source === 'pocketlog' && pocketlogEnabled ? pocketlogPlatform
     : sections.find((section) => section.source === source);
   const readable = (c.req.header('accept') ?? '').includes('text/html');
-  if (!definition) return readable ? c.html(platformProblemPage(config.ownerName, null, slug, [...sections, ...(pocketlogEnabled ? [pocketlogPlatform] : []), ...(placesEnabled ? [placesPlatform] : []), manualPlatform]), 404) : c.text('Platform not found', 404);
+  if (!definition) return readable ? c.html(platformProblemPage(config.ownerName, null, { slug, known: [...sections, ...(pocketlogEnabled ? [pocketlogPlatform] : []), ...(placesEnabled ? [placesPlatform] : []), manualPlatform] }), 404) : c.text('Platform not found', 404);
   if (source === 'pocketlog') {
     c.header('Cache-Control', 'no-cache');
     const cardVersions = Object.fromEntries((definition.cards ?? []).map((name) => [name, version(name)]));
@@ -932,7 +934,7 @@ app.get('/platforms/:source', (c) => {
     ));
   }
   const cached = getCache<SourceSnapshot<unknown>>(`data:${source}`);
-  if (!cached?.data) return readable ? c.html(platformProblemPage(config.ownerName, definition), 503) : c.text('Platform has not completed its first sync yet', 503);
+  if (!cached?.data) return readable ? c.html(platformProblemPage(config.ownerName, definition, { error: sourceError(source) }), 503) : c.text('Platform has not completed its first sync yet', 503);
   c.header('Cache-Control', 'no-cache');
   const cardVersions = Object.fromEntries((definition.cards ?? []).map((name) => [name, version(name)]));
   const timeSpent = ['statsfm', 'simkl', 'kitsu', 'backloggd', 'hardcover', 'youtube', 'computai'].includes(source)

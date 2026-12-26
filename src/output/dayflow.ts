@@ -23,7 +23,7 @@ export function dayflowDetails(extra: DayflowExtra, source: 'dayflow' | 'pocketl
       <ul class="split-list">${extra.categories.map((c) => `<li><i style="background:${html(c.color)}" aria-hidden="true"></i>${html(c.name)}<strong>${html(duration(c.minutes))}</strong></li>`).join('')}</ul>`
     : '<p class="muted">No activity recorded this week.</p>';
   const rows = daily.map((d) => dayRow(d.day, d.categories.map((c) => `<span title="${html(c.name)}: ${html(duration(c.minutes))}" style="width:${c.minutes / max * 100}%;background:${html(c.color)}"></span>`).join(''),
-    duration(d.trackedMinutes), `${html(duration(d.activeMinutes))} active · ${d.idleMinutes ? html(duration(d.idleMinutes)) : 'no'} idle${d.errorMinutes ? ` · ${html(duration(d.errorMinutes))} analysis unavailable` : ''}${d.keywords?.length ? ` · ${d.keywords.slice(0, 5).map((k) => html(k.name)).join(', ')}` : ''}`));
+    duration(d.trackedMinutes), `${html(duration(d.activeMinutes))} active · ${d.idleMinutes ? html(duration(d.idleMinutes)) : 'no'} idle${d.errorMinutes ? ` · ${html(duration(d.errorMinutes))} analysis unavailable` : ''}${d.keywords?.length ? ` · ${d.keywords.map((k) => html(k.name)).join(', ')}` : ''}`));
   return `<section><div class="platform-section-heading"><h2>Categories this week</h2><span>From Monday, days start at 4am</span></div>${week}</section>
     <section><div class="platform-section-heading"><h2>Topics</h2><span>${phone && !ai ? 'Recognized labels' : 'Activities mentioning each, last 7 recorded days'}</span></div>
     <h3 class="sub-heading">Distinctive lately</h3>
