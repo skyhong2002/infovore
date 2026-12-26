@@ -100,6 +100,9 @@ const cards: Record<string, CardDefinition> = {
   dayflow: defineCard('dayflow', buildDayflowCard),
   'dayflow-keywords': defineCard('dayflow', buildDayflowKeywordsCard),
   'dayflow-categories': defineCard('dayflow', buildDayflowCategoriesCard),
+  pocketlog: defineCard('pocketlog', buildDayflowCard),
+  'pocketlog-keywords': defineCard('pocketlog', buildDayflowKeywordsCard),
+  'pocketlog-categories': defineCard('pocketlog', buildDayflowCategoriesCard),
   health: defineCard('health', buildHealthCard),
   'health-sleep': defineCard('health', buildHealthSleepCard),
   'health-sleep-stages': defineCard('health', buildHealthSleepStagesCard),
@@ -327,14 +330,15 @@ const dayflowEnabled = Boolean(config.dayflow.token) && config.sourceEnabled('da
 // keywords are public.
 const pocketlogEnabled = Boolean(config.pocketlog) && config.sourceEnabled('pocketlog');
 const pocketlogPlatform: PlatformDefinition = {
-  source: 'pocketlog', title: 'PocketLog', accent: '#7fb59a', jsonUrl: '/api/pocketlog.json', logo: '/logos/pocketlog.png',
-  description: 'Daily phone activity from PocketLog: time by category, active time and recognized topics. Card titles, summaries and apps stay private.',
+  source: 'pocketlog', title: 'PocketLog', accent: '#b5adff', cards: ['pocketlog', 'pocketlog-keywords', 'pocketlog-categories'],
+  jsonUrl: '/api/pocketlog.json', logo: '/logos/pocketlog.png',
+  description: 'Daily phone activity, category breakdowns and active time from PocketLog.',
 };
 const currentPocketlog = (now = new Date()) => repository.pocketlog.snapshot(config.ownerName, now);
 app.get('/api/pocketlog.json', (c) => {
   if (!pocketlogEnabled) return c.json({ error: 'PocketLog is not configured' }, 404);
   c.header('Cache-Control', 'no-cache');
-  return c.json(currentPocketlog());
+  return c.json({ fetchedAt: repository.pocketlog.status().lastSuccessAt, data: currentPocketlog() });
 });
 const computaiEnabled = Boolean(config.computai.token) && config.sourceEnabled('computai');
 
@@ -413,8 +417,31 @@ const FIVE_MINUTES = 5 * 60_000;
 let dayflowRevision = -1;
 let dayflowClock = -1;
 let dayflowRefresh: ReturnType<typeof setTimeout> | null = null;
-let dayflowRenderRevision = '';
-let dayflowRender: Promise<void> | null = null;
+const activityCards = {
+  dayflow: { revision: '', pending: null as Promise<void> | null },
+  pocketlog: { revision: '', pending: null as Promise<void> | null },
+};
+async function refreshActivityCards(source: keyof typeof activityCards, revision: number, snapshot: () => DayflowSnapshot) {
+  const state = activityCards[source];
+  if (state.pending) await state.pending;
+  const key = `${revision}:${Math.floor(Date.now() / QUARTER_HOUR)}`;
+  if (state.revision === key) return;
+  const render = async () => {
+    const data = snapshot();
+    const rendered = await Promise.all(Object.entries(cards).filter(([, card]) => card.source === source)
+      .map(async ([name, card]) => [name, await card.build(data)] as const));
+    for (const [name, svg] of rendered) setCache(`svg:${name}`, svg);
+    state.revision = key;
+  };
+  if (state.revision.startsWith(`${revision}:`) && getCache(`svg:${source}`)?.data) {
+    state.pending = new Promise((resolve) => setTimeout(resolve, 0)).then(render).catch((error) => {
+      console.error(`Could not refresh ${source} cards`, error);
+    }).finally(() => { state.pending = null; });
+  } else {
+    state.pending = render().finally(() => { state.pending = null; });
+    await state.pending;
+  }
+}
 function rebuildDayflow(status = repository.dayflow.status()): void {
   restoreCache('data:dayflow', repository.dayflow.snapshot(config.ownerName), status.lastSyncedAt ? Date.parse(status.lastSyncedAt) : 0);
   dayflowRevision = status.revision;
@@ -423,31 +450,17 @@ function rebuildDayflow(status = repository.dayflow.status()): void {
 app.use('*', async (c, next) => {
   if (dayflowEnabled && c.req.method === 'GET') {
     const status = repository.dayflow.status();
-    const renderRevision = `${status.revision}:${Math.floor(Date.now() / QUARTER_HOUR)}`;
     if (status.revision !== dayflowRevision || !getCache('data:dayflow')) rebuildDayflow(status);
     else if (Math.floor(Date.now() / FIVE_MINUTES) !== dayflowClock && !dayflowRefresh) {
       dayflowRefresh = setTimeout(() => { dayflowRefresh = null; rebuildDayflow(); }, 0);
     }
     if (c.req.path === '/cards' || c.req.path === '/platforms/dayflow' || /^\/card\/dayflow(?:-keywords|-categories)?\.(svg|png|webp)$/.test(c.req.path)) {
-      if (dayflowRender) await dayflowRender;
-      if (dayflowRenderRevision !== renderRevision) {
-        const snapshot = getCache<DayflowSnapshot>('data:dayflow')!.data!;
-        const render = async () => {
-          const rendered = await Promise.all(Object.entries(cards).filter(([, card]) => card.source === 'dayflow')
-            .map(async ([name, card]) => [name, await card.build(snapshot)] as const));
-          for (const [name, svg] of rendered) setCache(`svg:${name}`, svg);
-          dayflowRenderRevision = renderRevision;
-        };
-        // Same data, only the quarter-hour moved: serve the cards already
-        // rendered and refresh them after this response.
-        if (dayflowRenderRevision.startsWith(`${status.revision}:`) && getCache('svg:dayflow')?.data) {
-          dayflowRender = new Promise((resolve) => setTimeout(resolve, 0)).then(render).finally(() => { dayflowRender = null; });
-        } else {
-          dayflowRender = render();
-          try { await dayflowRender; } finally { dayflowRender = null; }
-        }
-      }
+      await refreshActivityCards('dayflow', status.revision, () => getCache<DayflowSnapshot>('data:dayflow')!.data!);
     }
+  }
+  if (pocketlogEnabled && c.req.method === 'GET' &&
+      (c.req.path === '/cards' || c.req.path === '/platforms/pocketlog' || /^\/card\/pocketlog(?:-keywords|-categories)?\.(svg|png|webp)$/.test(c.req.path))) {
+    await refreshActivityCards('pocketlog', repository.pocketlog.status().revision, currentPocketlog);
   }
   await next();
 });
@@ -696,6 +709,7 @@ const allSections: PlatformDefinition[] = [
 const sections = allSections.filter((s) =>
   config.sourceEnabled(s.source) && (s.source !== 'dayflow' || dayflowEnabled) && (s.source !== 'computai' || computaiEnabled) && (s.source !== 'health' || Boolean(config.healthConnect.token))
 );
+const cardSections = [...sections, ...(pocketlogEnabled ? [pocketlogPlatform] : [])].filter((s) => s.cards?.length);
 const manualPlatform: PlatformDefinition = {
   source: 'events', title: 'Manual events', description: 'Concerts, performances and real-world activities recorded by hand.',
   accent: '#c39bff', logo: '/logos/events.svg',
@@ -775,7 +789,9 @@ function dashboardView(now: Date) {
   const healthSnapshot = config.sourceEnabled('health') && config.healthConnect.token
     ? repository.healthConnectSnapshot(config.ownerName, now) : null;
   const dayflow = dayflowEnabled ? getCache<DayflowSnapshot>('data:dayflow')?.data : null;
-  const daily = dayflow?.entries.map((entry) => activityFromEntry(entry, `${entry.activityAt}T04:00:00+08:00`)) ?? [];
+  const pocketlog = pocketlogEnabled ? currentPocketlog(now) : null;
+  const daily = [...(dayflow?.entries ?? []), ...(pocketlog?.entries ?? [])]
+    .map((entry) => activityFromEntry(entry, `${entry.activityAt}T04:00:00+08:00`));
   const agents = computaiEnabled ? getCache<ComputaiSnapshot>('data:computai')?.data?.entries
     .map((entry) => activityFromEntry(entry, entry.activityAt.includes('T') ? entry.activityAt : `${entry.activityAt}T00:00:00+08:00`)) ?? [] : [];
   return { healthSnapshot, activities: dashboardActivities([...repository.listActivities(500), ...repository.latestPublicActivitiesBySource(now), ...daily, ...agents], healthSnapshot, now) };
@@ -893,7 +909,8 @@ app.get('/platforms/:source', (c) => {
   if (!definition) return readable ? c.html(platformProblemPage(config.ownerName, null, slug, [...sections, ...(pocketlogEnabled ? [pocketlogPlatform] : []), ...(placesEnabled ? [placesPlatform] : []), manualPlatform]), 404) : c.text('Platform not found', 404);
   if (source === 'pocketlog') {
     c.header('Cache-Control', 'no-cache');
-    return c.html(platformPage(config.ownerName, definition, currentPocketlog() as SourceSnapshot<unknown>, repository.pocketlog.status().lastSuccessAt, {}, null, '', '', platformFreshness('pocketlog')));
+    const cardVersions = Object.fromEntries((definition.cards ?? []).map((name) => [name, version(name)]));
+    return c.html(platformPage(config.ownerName, definition, currentPocketlog(), repository.pocketlog.status().lastSuccessAt, cardVersions, null, '', '', platformFreshness('pocketlog')));
   }
   if (source === 'places') {
     c.header('Cache-Control', 'no-cache');
@@ -946,13 +963,12 @@ app.get('/cards', (c) => {
     + card('activity-rhythm', 'Seven days of recording, hour by hour')
     + card('word-cloud', `What came up most in the last ${WORD_CLOUD_DAYS} days`)
     + card('word-cloud-plain', `The same ${WORD_CLOUD_DAYS} days without a frame`));
-  const groups = sections.filter((s) => s.cards?.length);
-  const body = across + groups.map((s) => group(s.source, s.title, `<a href="${platformPath(s.source)}">Open ${html(s.title)} →</a>`, s.cards!.map((name) => card(name)).join(''))).join('');
+  const body = across + cardSections.map((s) => group(s.source, s.title, `<a href="${platformPath(s.source)}">Open ${html(s.title)} →</a>`, s.cards!.map((name) => card(name)).join(''))).join('');
   const updated = lastUpdatedLabel();
   c.header('Cache-Control', 'no-cache');
   const intro = `<div class="context-line"><a href="/platforms">← Platforms</a></div><section class="page-intro"><div><h1>Share cards</h1>
     <p>Pictures of the same data, for a profile page or a README. They redraw after every sync, so an embedded card stays current.${updated ? ` Last synced ${html(updated)}.` : ''}</p></div></section>
-    <nav class="search-filters" aria-label="Jump to"><a href="#all">Across platforms</a>${groups.map((s) => `<a href="#${s.source}">${html(s.title)}</a>`).join('')}</nav>`;
+    <nav class="search-filters" aria-label="Jump to"><a href="#all">Across platforms</a>${cardSections.map((s) => `<a href="#${s.source}">${html(s.title)}</a>`).join('')}</nav>`;
   return c.html(shell(`${config.ownerName} · cards`, `${intro}${body}${inlineScript(COPY_SCRIPT)}`, 'cards', '', { path: '/cards' }));
 });
 
@@ -999,7 +1015,7 @@ function statusJson() {
       activities: repository.countPublicActivities(),
       latestRuns: repository.latestRuns().filter((run) => configured.has(run.source)).map((run) => ({ ...run, error: publicError(run.error) })),
     },
-    cards: sections.flatMap((s) => s.cards ?? []).map((n) => `/card/${n}.svg`),
+    cards: cardSections.flatMap((s) => s.cards ?? []).map((n) => `/card/${n}.svg`),
     sources,
   };
 }
@@ -1201,7 +1217,7 @@ app.get('/search', (c) => {
 app.get('/api', (c) => c.html(apiPage(config.ownerName, {
   baseUrl: config.publicBaseUrl,
   sources: [...activeSources, ...(config.healthConnect.token ? ['health'] : []), ...(dayflowEnabled ? ['dayflow'] : []), ...(computaiEnabled ? ['computai'] : []), ...(pocketlogEnabled ? ['pocketlog'] : []), ...(placesEnabled ? ['places'] : [])],
-  cards: sections.filter((s) => s.cards?.length).map((s) => ({ title: s.title, cards: s.cards!.map((name) => ({ name, title: cardTitle(name) })) })),
+  cards: cardSections.map((s) => ({ title: s.title, cards: s.cards!.map((name) => ({ name, title: cardTitle(name) })) })),
 })));
 
 // The per-platform time ledger plus ComputAI agent time, which lives in its

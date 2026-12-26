@@ -25,12 +25,12 @@ export function dayflowDetails(extra: DayflowExtra, source: 'dayflow' | 'pocketl
   const rows = daily.map((d) => dayRow(d.day, d.categories.map((c) => `<span title="${html(c.name)}: ${html(duration(c.minutes))}" style="width:${c.minutes / max * 100}%;background:${html(c.color)}"></span>`).join(''),
     duration(d.trackedMinutes), `${html(duration(d.activeMinutes))} active · ${d.idleMinutes ? html(duration(d.idleMinutes)) : 'no'} idle${d.errorMinutes ? ` · ${html(duration(d.errorMinutes))} analysis unavailable` : ''}${d.keywords?.length ? ` · ${d.keywords.slice(0, 5).map((k) => html(k.name)).join(', ')}` : ''}`));
   return `<section><div class="platform-section-heading"><h2>Categories this week</h2><span>From Monday, days start at 4am</span></div>${week}</section>
-    <section><div class="platform-section-heading"><h2>Topics</h2><span>${phone ? 'Recognized labels' : 'Activities mentioning each, last 7 recorded days'}</span></div>
+    <section><div class="platform-section-heading"><h2>Topics</h2><span>${phone && !ai ? 'Recognized labels' : 'Activities mentioning each, last 7 recorded days'}</span></div>
     <h3 class="sub-heading">Distinctive lately</h3>
     <div class="platform-tags strong-tags">${special.map((k) => `<span title="${k.historicalMentions} activities in the comparison period; ${k.lift}× the previous mention rate">${html(k.name)} <b>${k.mentions}</b></span>`).join('') || `<p class="muted">${pools?.status === 'insufficient_history' ? 'More historical activity is needed for comparison.' : 'No distinctly rising keywords in this period.'}</p>`}</div>
     <h3 class="sub-heading">All recent keywords</h3>
     <div class="platform-tags">${chips(keywords) || '<p class="muted">No keywords in this period.</p>'}</div>
-    <details class="how"><summary>How topics are counted</summary><p>${phone ? 'Only labels from a fixed vocabulary of tools, projects and activities are published; topics must recur on at least two days.' : ai ? 'Related activities are grouped into projects, topics and works. Tools and generic narration are excluded; recent topics must recur on at least two days. Topics may overlap.' : 'Tools, projects and topics found in activity descriptions. Repeated new words can appear alongside recognized tool names.'} Each activity counts once per keyword; counts are mentions, not time spent.</p><p>Distinctive topics are less habitual ones whose mention rate has risen.${pools ? ` Recent: ${pools.recentFrom}–${pools.recentTo} (${pools.recentDays} recorded days). Comparison: ${pools.baselineFrom}–${pools.baselineTo} (${pools.baselineDays} recorded days).` : ''}</p></details></section>
+    <details class="how"><summary>How topics are counted</summary><p>${ai ? 'Related activities are grouped into projects, topics and works. Tools and generic narration are excluded; recent topics must recur on at least two days. Topics may overlap.' : phone ? 'Labels come from a fixed vocabulary of projects and activities. Topics must recur on at least two days.' : 'Tools, projects and topics found in activity descriptions. Repeated new words can appear alongside recognized tool names.'} Each activity counts once per keyword; counts are mentions, not time spent.</p><p>Distinctive topics are less habitual ones whose mention rate has risen.${pools ? ` Recent: ${pools.recentFrom}–${pools.recentTo} (${pools.recentDays} recorded days). Comparison: ${pools.baselineFrom}–${pools.baselineTo} (${pools.baselineDays} recorded days).` : ''}</p></details></section>
     <section><div class="platform-section-heading"><h2>Day by day</h2><span>Taipei, 4am to 4am</span></div>
     ${reviewing}${rows.length ? foldedDays(rows) : `<div class="empty-state"><strong>No days yet</strong><p>${phone ? 'Waiting for the first PocketLog sync.' : 'Waiting for the first Dayflow sync.'}</p></div>`}
     <details class="how"><summary>What counts, and what stays private</summary><p>${phone ? 'Phone time is the Android app sessions PocketLog recorded, including idle time. It is a best-effort journal, not the system screen-time meter, and it can overlap computer, music and video time, so it is shown separately from cross-platform totals.' : 'Computer time includes idle time and excludes analysis errors. Active means non-idle, not a focus score. It may overlap music and video time, so it is shown separately from cross-platform totals.'} Full activity titles, summaries and app lists remain private; recognized keyword labels are public. Missing days are not treated as zero.</p></details></section>`;
@@ -52,6 +52,7 @@ const row = (children: unknown[], style: Record<string, unknown> = {}) => h('div
 const serif = { fontFamily: 'Instrument Serif', fontWeight: 400 };
 
 function dayflowShell(data: DayflowSnapshot, content: unknown[], note: string): Promise<string> {
+  const source = data.source === 'pocketlog' ? 'pocketlog' : 'dayflow';
   return renderCard(h('div', { style: {
     width: 520, height: '100%', display: 'flex', flexDirection: 'column', position: 'relative',
     backgroundColor: C.background, color: C.text, fontFamily: 'Figtree', padding: 24, gap: 20,
@@ -62,7 +63,7 @@ function dayflowShell(data: DayflowSnapshot, content: unknown[], note: string): 
     h('div', { style: { display: 'flex', position: 'absolute', top: 0, left: 0, width: 520, height: 180,
       backgroundImage: 'linear-gradient(180deg, rgba(251,247,242,0) 0%, #FBF7F2 100%)' } }),
     row([
-      row([h('img', { src: logo('dayflow'), width: 32, height: 32 }), text('Dayflow', { fontSize: 19, fontWeight: 700 })], { gap: 9, alignItems: 'center' }),
+      row([h('img', { src: logo(source), width: 32, height: 32 }), text(source === 'pocketlog' ? 'PocketLog' : 'Dayflow', { fontSize: 19, fontWeight: 700 })], { gap: 9, alignItems: 'center' }),
       text(truncate(data.profile.name, 28), { fontSize: 12, color: C.muted }),
     ], { justifyContent: 'space-between', alignItems: 'center' }),
     ...content,
@@ -74,13 +75,14 @@ function dayflowShell(data: DayflowSnapshot, content: unknown[], note: string): 
 }
 
 export function buildDayflowCard(data: DayflowSnapshot): Promise<string> {
+  const device = data.source === 'pocketlog' ? 'Phone' : 'Computer';
   const days = data.extra.daily.filter((d) => d.trackedMinutes + d.errorMinutes > 0).slice(0, 7).reverse();
   const max = Math.max(1, ...days.map((d) => d.trackedMinutes));
   return dayflowShell(data, [
     row([
       text('This week', { ...serif, fontSize: 34, lineHeight: 1.1 }),
       row([
-        row([text(`${data.stats.weeklyHours}h`, { ...serif, fontSize: 56, lineHeight: 1 }), text('Computer time', { fontSize: 12, color: C.muted, marginTop: 6 })], { flexDirection: 'column' }),
+        row([text(`${data.stats.weeklyHours}h`, { ...serif, fontSize: 56, lineHeight: 1 }), text(`${device} time`, { fontSize: 12, color: C.muted, marginTop: 6 })], { flexDirection: 'column' }),
         row([text(`${data.stats.weeklyActiveHours}h`, { ...serif, fontSize: 38, lineHeight: 1, color: C.accent }), text('Active time', { fontSize: 12, color: C.muted, marginTop: 6 })], { flexDirection: 'column', borderLeft: '1px solid #DFD3CA', paddingLeft: 28, marginLeft: 36 }),
       ], { alignItems: 'flex-end', marginTop: 12 }),
     ], { flexDirection: 'column' }),
@@ -94,7 +96,7 @@ export function buildDayflowCard(data: DayflowSnapshot): Promise<string> {
       ], { alignItems: 'center', gap: 10, marginBottom: 12 })),
       ...(!days.length ? [text('Your days will appear here after the first sync.', { color: C.muted, fontSize: 13, paddingTop: 8, paddingBottom: 16 })] : []),
     ], { flexDirection: 'column', backgroundColor: '#FFFCF9', border: `1px solid ${C.border}`, borderRadius: 12, padding: '16px 20px 6px', boxShadow: '0 2px 5px #EDE2D8' }),
-  ], 'Computer time may overlap other platforms.');
+  ], `${device} time may overlap other platforms.`);
 }
 
 export function buildDayflowKeywordsCard(data: DayflowSnapshot): Promise<string> {

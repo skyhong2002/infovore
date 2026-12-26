@@ -26,17 +26,11 @@ export function platformOverview(source: string, image: string, snapshot: Source
   const top = (key: string) => (extra[key] as Array<{ name: string; image?: string; thumbnailUrl?: string }> | undefined)?.[0];
   const current = snapshot.entries.filter(entry => entry.visibility !== 'private' && entry.visibility !== 'summary'
     && ['current', 'reading', 'watching', 'playing'].includes(entry.status ?? ''));
-  if (source === 'dayflow') {
-    if (!stats.recordedDays && !(extra.daily as unknown[] | undefined)?.length) return result('Waiting for the first sync', 'Computer time appears once the Mac has sent a day.');
+  if (source === 'dayflow' || source === 'pocketlog') {
+    if (!stats.recordedDays && !(extra.daily as unknown[] | undefined)?.length) return result('Waiting for the first sync', source === 'pocketlog' ? 'Phone time appears once PocketLog has been read.' : 'Computer time appears once the Mac has sent a day.');
     const pools = (snapshot as DayflowSnapshot).extra.keywordPools;
     const topics = pools?.distinctive.slice(0, 3).map(k => k.name).join(' · ');
     return result(`${count('weeklyActiveHours')}h active this week`, topics ? `Distinctive lately: ${topics}` : `${count('recordedDays')} recorded days`);
-  }
-  if (source === 'pocketlog') {
-    if (!stats.recordedDays && !(extra.daily as unknown[] | undefined)?.length) return result('Waiting for the first sync', 'Phone time appears once PocketLog has been read.');
-    const pools = (snapshot as DayflowSnapshot).extra.keywordPools;
-    const topics = pools?.distinctive.slice(0, 3).map(k => k.name).join(' · ');
-    return result(`${count('weeklyHours')}h on the phone this week`, topics ? `Distinctive lately: ${topics}` : `${count('recordedDays')} recorded days`);
   }
   if (source === 'computai') {
     const report = (snapshot as ComputaiSnapshot).extra.report;

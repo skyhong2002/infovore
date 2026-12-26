@@ -336,7 +336,7 @@ export function platformPage(
   const profileUrl = snapshot.profile.url || definition.url;
   const kitsuLibrary = source === 'kitsu' ? (snapshot.extra as Partial<KitsuExtra> | null)?.library : null;
   const coverage = kitsuLibrary ? `${number(kitsuLibrary.anime.length + kitsuLibrary.manga.length)} library entries`
-    : source === 'pocketlog' ? `${number(snapshot.stats.recordedDays ?? 0)} recorded days`
+    : source === 'pocketlog' || source === 'dayflow' ? `${number(snapshot.stats.recordedDays ?? 0)} recorded days`
     : `${number(snapshot.entries.length)} synced entries`;
   const waiting = source === 'places' ? 'Updated with every sync, shown after a delay' : source === 'events' ? 'Kept by hand' : 'Not synced yet';
   // Before the first sync there is nothing to total or to share.
@@ -345,7 +345,7 @@ export function platformPage(
     `<div class="platform-stat"><strong>${statValue(value)}${key === 'promptCachePercent' ? '%' : ''}</strong><span>${html(statLabel(key))}</span></div>`).join('');
   const recent = kitsuLibrary ? snapshot.entries.filter((entry) => entry.status !== 'planned')
     // Steps, sleep and agent totals already have day-by-day sections of their own.
-    : ['health', 'dayflow'].includes(source) ? [] : snapshot.entries;
+    : ['health', 'dayflow', 'pocketlog'].includes(source) ? [] : snapshot.entries;
   const kinds = [...new Set(recent.map((entry) => entry.kind))];
   const entries = kinds.map((kind) => {
     const items = recent.filter((entry) => entry.kind === kind);
@@ -402,6 +402,7 @@ const CARD_TITLES: Record<string, string> = {
   'ai-agents': 'AI agents, dark', 'ai-agents-light': 'AI agents, light', statsfm: 'stats.fm overview', 'statsfm-albums': 'Top albums', 'statsfm-artists': 'Top artists',
   simkl: 'Simkl overview', 'simkl-shows': 'Shows', 'simkl-movies': 'Movies', kitsu: 'Kitsu overview', 'kitsu-anime': 'Anime', 'kitsu-manga': 'Manga',
   youtube: 'urtube overview', 'youtube-channels': 'Top channels', 'youtube-topics': 'Topics', dayflow: 'Dayflow week', 'dayflow-keywords': 'Keywords', 'dayflow-categories': 'Categories',
+  pocketlog: 'PocketLog week', 'pocketlog-keywords': 'Phone topics', 'pocketlog-categories': 'Phone categories',
   health: 'Health overview', 'health-sleep': 'Sleep', 'health-sleep-stages': 'Sleep stages', 'health-exercise': 'Exercise', 'health-steps': 'Steps', backloggd: 'Recent games', hardcover: 'Bookshelf',
 };
 export const cardTitle = (name: string): string => CARD_TITLES[name] ?? label(name.replaceAll('-', ' '));
