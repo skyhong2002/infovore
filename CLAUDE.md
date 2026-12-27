@@ -15,39 +15,46 @@ verification results (tests + a spot-check of the live site) when done.
 ## Deploy
 
 Pushing to `main` does **not** auto-deploy (CI only runs checks). Production
-(https://infovore.skyhong.tw) runs on **sky-server**
-(`sky@sky-server.tailf76d1d.ts.net`, Tailscale), as Dokploy compose project
-`compose-calculate-online-port-oqidr1`. Nothing of infovore remains on the
-`skyhong.tw` box.
+(https://infovore.skyhong.tw) runs in a Dokploy Compose stack. Set
+`INFOVORE_SSH_TARGET` to the production SSH alias in your local shell.
+Keep private addresses and credential locations out of the repository.
 
-- Compose: `/etc/dokploy/compose/compose-calculate-online-port-oqidr1/code/docker-compose.yml`
-  (services `infovore` + `ingest`, image `blog-svc-infovore:production`; Dokploy's
-  stored copy in its Postgres uses the same fixed tag).
-- Env/secrets: `/srv/infovore/service.env` (root, mode 600; use `sudo -n`).
-  Dokploy's `/etc/dokploy/compose/compose-calculate-online-port-oqidr1/service.env`
-  is a symlink to this canonical file. Never print values or commit credentials.
-  It lives outside `code/`, so a Dokploy redeploy does not overwrite it.
-- Dayflow semantic topics use the dedicated `infovore` client key managed on
-  sky-mini by `~/Projects/ai-gateway/apply.py`. Set `DAYFLOW_AI_BASE_URL` to
-  `http://172.17.0.1:8317/v1` and `DAYFLOW_AI_MODEL=sky-quality`. sky-server
-  runs HA ingress only; never add a gateway engine there.
-- Data: `/srv/infovore/data/infovore.sqlite` (bind mount). Back up before a
-  migration with `VACUUM INTO '/data/infovore-pre-<change>-<UTC ts>.sqlite'`
-  run inside the container (`node:sqlite`).
-- Build source: `~/Projects/infovore` on sky-server (git checkout of this repo).
+- The deployment config in `scripts/deploy.sky-server.env` identifies the
+  Compose project, files and production image. Keep the tag in Dokploy in sync.
+- The service environment is root-only (mode 600). Keep the canonical file
+  outside the deployment checkout and link it from the Compose project so
+  redeploying preserves it. Never print values or commit credentials.
+- Dayflow uses the dedicated `infovore` client key. Configure
+  `DAYFLOW_AI_BASE_URL` with the private gateway ingress URL including `/v1`
+  and `DAYFLOW_AI_MODEL=sky-quality`. Keep gateway engines off the app host.
+- The database is bind-mounted at `/data/infovore.sqlite`. Before a migration,
+  use `node:sqlite` inside the container to run
+  `VACUUM INTO '/data/infovore-pre-<change>-<UTC ts>.sqlite'`.
 
-Deploy with the gapless rollout (builds `:production`, keeps the old image as
-`blog-svc-infovore:rollback-<ts>`, serves from a ready candidate while
-production is recreated; see README, "Production rollout without a gap"):
+Connect from the local shell.
 
 ```sh
-ssh sky@sky-server.tailf76d1d.ts.net 'cd ~/Projects/infovore && git pull --ff-only && sudo -n scripts/deploy.sh scripts/deploy.sky-server.env'
+ssh "${INFOVORE_SSH_TARGET:?Set the production SSH target}"
 ```
 
+On the remote host, set `INFOVORE_CHECKOUT` to the absolute checkout path
+from the operator's deployment configuration. Run the gapless rollout there.
+
+```sh
+cd "${INFOVORE_CHECKOUT:?Set the production checkout path}" &&
+  git pull --ff-only &&
+  sudo -n scripts/deploy.sh scripts/deploy.sky-server.env
+```
+
+The rollout builds `:production`, keeps the previous image as
+`blog-svc-infovore:rollback-<ts>` and serves from a ready candidate while
+production is recreated. See “Production rollout without a gap” in the README.
+
 If it refuses (production unhealthy, low memory, Traefik labels changed), fall
-back to the plain recreate, which has a ~1 min cold warm-up gap:
-`docker build -t blog-svc-infovore:production .` then
-`sudo -n docker compose -p compose-calculate-online-port-oqidr1 -f <compose above> up -d`.
+back to the plain recreate, which has a ~1 min cold warm-up gap.
+Build with `docker build -t blog-svc-infovore:production .`, then run
+`sudo -n docker compose` with `-p` and the project from `INFOVORE_COMPOSE_PROJECT`,
+the `-f` arguments from `INFOVORE_COMPOSE_FILES`, and finally `up -d`.
 Prune old `rollback-*` tags once a deploy has proven stable.
 
 Verify after deploying: `curl https://infovore.skyhong.tw/healthz` should be

@@ -24,10 +24,9 @@ opens that page and continues when you return. Android then shows its own
 install confirmation. Once Infovore has installed itself, later updates
 request `USER_ACTION_NOT_REQUIRED` and may install without a prompt. Android
 only accepts an update signed with the same key, so releases must be built with
-`scripts/release-android.sh`: it signs with sky-server's `~/.android/debug.keystore`
-(the key installed copies carry), refuses any other certificate, and creates the
-release. Bump `versionCode` and `versionName` first; the key never leaves the
-server.
+`scripts/release-android.sh`. It uses the release server's signing key,
+checks the APK certificate against its expected fingerprint, and creates the
+release. Bump `versionCode` and `versionName` first. The key stays on the server.
 
 ## Location history (0.7.0)
 
@@ -475,19 +474,19 @@ real Health Connect and TalkBack itself are not exercised.
 
 ### Private HTTP host
 
-The one host plain HTTP may reach is a build setting, `100.85.214.25` by
-default. The form validator and the HTTP client read it from
+The only host allowed to use plain HTTP defaults to the value in
+`app/build.gradle.kts`. The form validator and the HTTP client read it from
 `BuildConfig.TAILSCALE_HTTP_HOST`, set by the Gradle property
-`infovore.tailscaleHttpHost`; Android's network layer allows it in
+`infovore.tailscaleHttpHost`. Android's network layer allows it in
 `app/src/main/res/xml/network_security_config.xml`. To use another private
-host, change both, for example in `~/.gradle/gradle.properties` or on the
-command line:
+host, update the `<domain>` in that XML file and set the Gradle property
+in `~/.gradle/gradle.properties` or on the command line. For example, set
+`PRIVATE_HOST` to a bare hostname or IP address in your shell and run
 
 ```sh
-./gradlew -Pinfovore.tailscaleHttpHost=100.64.0.9 assembleDebug
+./gradlew -Pinfovore.tailscaleHttpHost="${PRIVATE_HOST:?Set the private host}" assembleDebug
 ```
 
-together with the `<domain>` in `network_security_config.xml`.
 `EndpointPolicyTest` fails when the two differ, so one cannot be changed
 without the other. Every other endpoint must use HTTPS.
 
