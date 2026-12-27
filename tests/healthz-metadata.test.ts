@@ -113,8 +113,25 @@ test('healthz reads metadata without entering cold snapshot/card middleware', as
     assert.equal(response.status, 200);
     assert.equal(body.status, 'degraded');
     assert.ok(body.sources.every((source) => source.fresh));
-    assert.equal(body.sources.filter((source) => source.error === 'synthetic upstream timeout').length, 5);
+    assert.equal(body.sources.filter((source) => source.error === 'Sync timed out').length, 5);
     assert.deepEqual(polled.map((source) => getCache(`data:${source}`)), before, 'probing preserves data, ages and errors');
+  });
+  await t.test('public probes keep HTTP failures but hide profile links, relative paths and query parameters', async () => {
+    seed(60_000);
+    const errors = {
+      kitsu: 'kitsu: HTTP 502 for https://example.test/users/private-fixture/profile',
+      simkl: 'simkl: HTTP 401 for /users/private-fixture/stats?client_id=sample-key',
+      backloggd: 'backloggd: HTTP 503 for /u/private-fixture/journal/',
+      hardcover: 'hardcover: unavailable ("/users/private-fixture?client_id=sample-key")',
+      youtube: 'youtube: urtube has no public dashboard for "private-fixture" (https://example.test/u/private-fixture)',
+    };
+    for (const [name, error] of Object.entries(errors)) restoreCache(`data:${name}`, { source: name }, now - 60_000, error);
+    const { body } = await probe();
+    assert.equal(body.status, 'degraded');
+    const result = JSON.stringify(body);
+    assert.doesNotMatch(result, /example\.test|private-fixture|sample-key|client_id/);
+    for (const code of [502, 401, 503, 404]) assert.ok(result.includes('HTTP ' + code));
+    assert.equal(getCache('data:simkl')?.error, errors.simkl);
   });
   await t.test('the age boundary stays inclusive and one stale source degrades health', async () => {
     seed(maxAge);

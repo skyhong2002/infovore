@@ -28,7 +28,7 @@ test('a refused key is its own state: waiting will not fix it', () => {
   assert.equal(syncState({ source: 'pocketlog', at: ago(1), delayed: false, error: null }), 'fresh');
 });
 
-test('Home and /status say the same thing about the same platforms', () => {
+test('Home dates only stale platforms while /status explains failures', () => {
   const facts = [
     { source: 'kitsu', at: ago(1), delayed: false, error: null }, { source: 'simkl', at: ago(80), delayed: true, error: null },
     { source: 'statsfm', at: null, delayed: true, error: null }, { source: 'pocketlog', at: ago(1), delayed: false, error: 'HTTP 401' }];
@@ -39,10 +39,10 @@ test('Home and /status say the same thing about the same platforms', () => {
   const sentence = syncProblems(facts).join(' ');
   assert.match(sentence, /PocketLog refused the saved key.*1 platform is showing older data: Simkl\..*stats\.fm has never synced\./);
   // Visitors read which numbers are old; keys and failures stay on /status.
-  assert.match(home('.notice').text(), /PocketLog cannot refresh, so its numbers will fall behind\. Simkl is from/);
-  assert.match(home('.notice').text(), /stats\.fm has no data yet\./);
-  assert.doesNotMatch(home('.notice').text(), /key|refused|HTTP/);
-  assert.equal(home('.notice a').attr('href'), '/status');
+  assert.match(home('.home-status-sub').text(), /^Simkl data as of /);
+  assert.doesNotMatch(home('.home-status-sub').text(), /PocketLog|stats\.fm|Kitsu/);
+  assert.doesNotMatch(home('main').text(), /key|refused|HTTP|cannot refresh|failed|Retrying/);
+  assert.equal(home('.home-status-sub a').attr('href'), '/status');
   assert.equal(status('.status-summary').text(), sentence);
   assert.match(status('tbody tr').first().text(), /PocketLog[\s\S]*Needs a new key[\s\S]*Waiting will not fix it/);
   assert.match(status('tbody tr').first().find('a[href*="phone-activity"]').text(), /How to fix/);
@@ -57,8 +57,8 @@ test('a healthy site says so on Home, with the way to check', () => {
     { source: 'kitsu', image: '', title: 'T', detail: 'D', sync: sync(ago(1)) }, { source: 'simkl', image: '', title: 'T', detail: 'D', sync: { state, at: ago(80) } }] }));
   assert.equal(page('fresh')('.home-fresh a').text(), 'All 2 sources up to date');
   assert.equal(page('fresh')('.home-fresh a').attr('href'), '/status');
-  assert.equal(page('stale')('.home-fresh a').length, 0, 'never next to the warning that some are not');
-  assert.equal(page('stale')('.notice').length, 1);
+  assert.equal(page('stale')('.home-fresh a').length, 0);
+  assert.equal(page('stale')('.home-status-sub').length, 1);
 });
 
 test('a platform page says how old its data is and what to do about it', () => {
@@ -96,7 +96,9 @@ test('a brand-new site shows one page of first steps', () => {
     { source: 'simkl', image: '', title: 'Waiting for sync', detail: '', sync: { state: 'never', at: null, error: 'HTTP 401' } },
   ] }));
   assert.match($('.waiting li').first().text(), /Kitsu.*Not synced yet/);
-  assert.match($('.waiting li').last().text(), /Simkl.*Needs a new key/);
+  assert.match($('.waiting li').last().text(), /Simkl.*Not synced yet/);
+  assert.equal($('.home-status-sub, .home-fresh a, .waiting time').length, 0);
+  assert.doesNotMatch($('.waiting').text(), /failed|key|HTTP|Retrying/);
   assert.equal($('.start').length, 1);
   assert.equal($('.today, .home-coverage-day, .home-metric').length, 0);
   assert.ok($('.start a[href="/status"]').length);
