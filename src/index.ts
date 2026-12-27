@@ -112,6 +112,11 @@ const cards: Record<string, CardDefinition> = {
   'ai-agents-light': defineCard('computai', buildAiAgentsLightCard),
 };
 
+// The ingest token can be shared with other sources. Publishing Health also requires opt-in via SOURCES when set.
+function healthEnabled(): boolean {
+  return Boolean(config.healthConnect.token) && config.sourceEnabled('health');
+}
+
 const repository = new Repository(config.databasePath, { dayflowQuality: Boolean(config.dayflow.quality) });
 
 async function renderCards(name: string, data: SourceSnapshot<unknown>): Promise<void> {
@@ -132,7 +137,7 @@ for (const saved of repository.loadSnapshots()) {
   restoreCache(`data:${saved.snapshot.source}`, saved.snapshot, Date.parse(saved.fetchedAt), saved.error ?? undefined);
   await renderCards(saved.snapshot.source, saved.snapshot);
 }
-if (config.healthConnect.token) {
+if (healthEnabled()) {
   await renderCards('health', repository.healthConnectSnapshot(config.ownerName));
 }
 
@@ -219,7 +224,7 @@ const activeSources = Object.keys(fetchers).filter((n) => config.sourceEnabled(n
 
 async function refreshAll(): Promise<void> {
   await Promise.allSettled(activeSources.map((n) => refreshSource(n)));
-  if (config.healthConnect.token) {
+  if (healthEnabled()) {
     await renderCards('health', repository.healthConnectSnapshot(config.ownerName));
   }
 }
@@ -362,7 +367,7 @@ app.get('/healthz', (c) => {
     const cached = getCache(`data:${name}`);
     return entry(name, cached?.data ? now - cached.fetchedAt : null, publicError(cached?.error));
   });
-  if (config.healthConnect.token && config.sourceEnabled('health')) {
+  if (healthEnabled()) {
     const lastSyncedAt = repository.healthConnectStatus().lastSyncedAt;
     sources.push(entry('health', lastSyncedAt ? now - Date.parse(lastSyncedAt) : null, null));
   }
@@ -497,7 +502,7 @@ app.use('*', async (c, next) => {
     if (rhythmRender) await rhythmRender;
     const now = roundedNow(QUARTER_HOUR);
     const days = repository.activityCoverage(now, { dayflow: dayflowEnabled, computai: computaiEnabled, pocketlog: pocketlogEnabled,
-      health: Boolean(config.healthConnect.token) && config.sourceEnabled('health') });
+      health: healthEnabled() });
     const key = JSON.stringify(days);
     if (key !== rhythmKey) {
       rhythmRender = (async () => {
@@ -563,7 +568,7 @@ function readCloudTerms(): CloudTerm[] {
       }
       extras.push(...dayflowCloudCache.terms);
     }
-    if (config.healthConnect.token && config.sourceEnabled('health')) {
+    if (healthEnabled()) {
       extras.push(...repository.healthExerciseSince(since)
         .map((exercise) => ({ source: 'health', kind: 'fitness' as const, label: exercise.title, count: exercise.sessions, seconds: exercise.seconds })));
     }
@@ -593,7 +598,7 @@ app.use('*', async (c, next) => {
 let healthCardRevision = '';
 let healthCardRefresh: Promise<void> | null = null;
 app.use('*', async (c, next) => {
-  if (config.healthConnect.token && (
+  if (healthEnabled() && (
     c.req.path === '/platforms/health' || c.req.path === '/cards' ||
     /^\/card\/health(?:-[a-z-]+)?\.(svg|png|webp)$/.test(c.req.path)
   )) {
@@ -706,7 +711,7 @@ const allSections: PlatformDefinition[] = [
 ];
 
 const sections = allSections.filter((s) =>
-  config.sourceEnabled(s.source) && (s.source !== 'dayflow' || dayflowEnabled) && (s.source !== 'computai' || computaiEnabled) && (s.source !== 'health' || Boolean(config.healthConnect.token))
+  config.sourceEnabled(s.source) && (s.source !== 'dayflow' || dayflowEnabled) && (s.source !== 'computai' || computaiEnabled) && (s.source !== 'health' || healthEnabled())
 );
 const cardSections = [...sections, ...(pocketlogEnabled ? [pocketlogPlatform] : [])].filter((s) => s.cards?.length);
 const manualPlatform: PlatformDefinition = {
@@ -750,7 +755,7 @@ function formatGmt8(ts: number): string {
 // When a source last synced successfully (cache time for fetched platforms,
 // the push timestamp for Health, Dayflow and ComputAI).
 function sourceSyncedAt(source: string): number | string | null {
-  if (source === 'health') return config.healthConnect.token ? repository.healthConnectStatus().lastSyncedAt : null;
+  if (source === 'health') return healthEnabled() ? repository.healthConnectStatus().lastSyncedAt : null;
   if (source === 'dayflow') return dayflowEnabled ? repository.dayflow.status().lastSyncedAt : null;
   if (source === 'computai') return computaiEnabled ? repository.computai.status().lastSyncedAt : null;
   if (source === 'pocketlog') return pocketlogEnabled ? repository.pocketlog.status().lastSuccessAt : null;
@@ -776,7 +781,7 @@ function lastUpdatedLabel(): string | null {
   const timestamps = activeSources
     .map(sourceSyncedAt)
     .filter((t): t is number => typeof t === 'number');
-  const healthSyncedAt = config.healthConnect.token ? repository.healthConnectStatus().lastSyncedAt : null;
+  const healthSyncedAt = healthEnabled() ? repository.healthConnectStatus().lastSyncedAt : null;
   if (healthSyncedAt) timestamps.push(Date.parse(healthSyncedAt));
   const dayflowSyncedAt = dayflowEnabled ? repository.dayflow.status().lastSyncedAt : null;
   if (dayflowSyncedAt) timestamps.push(Date.parse(dayflowSyncedAt));
@@ -788,7 +793,7 @@ function lastUpdatedLabel(): string | null {
 }
 
 function dashboardView(now: Date) {
-  const healthSnapshot = config.sourceEnabled('health') && config.healthConnect.token
+  const healthSnapshot = healthEnabled()
     ? repository.healthConnectSnapshot(config.ownerName, now) : null;
   const dayflow = dayflowEnabled ? getCache<DayflowSnapshot>('data:dayflow')?.data : null;
   const pocketlog = pocketlogEnabled ? currentPocketlog(now) : null;
@@ -982,7 +987,7 @@ function statusSources(now = Date.now()): StatusSource[] {
     const entry = getCache(`data:${name}`);
     return source(name, entry?.data ? new Date(entry.fetchedAt).toISOString() : null, publicError(entry?.error), `/api/${name}.json`);
   });
-  if (config.healthConnect.token) sources.push(source('health', repository.healthConnectStatus().lastSyncedAt, null, '/api/health.json'));
+  if (healthEnabled()) sources.push(source('health', repository.healthConnectStatus().lastSyncedAt, null, '/api/health.json'));
   if (dayflowEnabled) sources.push(source('dayflow', repository.dayflow.status().lastSyncedAt, null, '/api/dayflow.json'));
   if (computaiEnabled) sources.push(source('computai', repository.computai.status().lastSyncedAt, null, '/api/computai.json'));
   if (pocketlogEnabled) {
@@ -1133,7 +1138,7 @@ function ingestedActivityCounts(start: Date | null, end: Date | null): IngestedC
     bySource[source] = (bySource[source] ?? 0) + count;
     byKind[kind] = (byKind[kind] ?? 0) + count;
   };
-  if (config.healthConnect.token && config.sourceEnabled('health')) {
+  if (healthEnabled()) {
     const health = repository.healthActivityCounts(start?.toISOString(), end?.toISOString());
     add('health', 'fitness', health.sleep + health.workouts + health.stepDays);
   }
@@ -1148,7 +1153,7 @@ let ingestedAllTime: { key: string; counts: IngestedCounts } | null = null;
 function ingestedAllTimeCounts(): IngestedCounts {
   const key = [
     Math.floor(Date.now() / HOUR),
-    config.healthConnect.token ? repository.healthConnectStatus().lastSyncedAt : '',
+    healthEnabled() ? repository.healthConnectStatus().lastSyncedAt : '',
     dayflowEnabled ? repository.dayflow.status().revision : '',
     computaiEnabled ? repository.computai.status().revision : '',
   ].join(':');
@@ -1219,7 +1224,7 @@ app.get('/search', (c) => {
 
 app.get('/api', (c) => c.html(apiPage(config.ownerName, {
   baseUrl: config.publicBaseUrl,
-  sources: [...activeSources, ...(config.healthConnect.token ? ['health'] : []), ...(dayflowEnabled ? ['dayflow'] : []), ...(computaiEnabled ? ['computai'] : []), ...(pocketlogEnabled ? ['pocketlog'] : []), ...(placesEnabled ? ['places'] : [])],
+  sources: [...activeSources, ...(healthEnabled() ? ['health'] : []), ...(dayflowEnabled ? ['dayflow'] : []), ...(computaiEnabled ? ['computai'] : []), ...(pocketlogEnabled ? ['pocketlog'] : []), ...(placesEnabled ? ['places'] : [])],
   cards: cardSections.map((s) => ({ title: s.title, cards: s.cards!.map((name) => ({ name, title: cardTitle(name) })) })),
 })));
 
@@ -1259,7 +1264,7 @@ app.get('/api/dayflow.json', (c) => {
 });
 
 app.get('/api/health.json', (c) => {
-  if (!config.healthConnect.token) return c.json({ error: 'Health Connect is not configured' }, 404);
+  if (!healthEnabled()) return c.json({ error: 'Health Connect is not configured' }, 404);
   const status = repository.healthConnectStatus();
   c.header('Cache-Control', 'no-cache');
   return c.json({ fetchedAt: status.lastSyncedAt, data: repository.healthConnectSnapshot(config.ownerName) });
@@ -1350,6 +1355,7 @@ app.get('/card/:file{[a-z-]+\\.(svg|png|webp)}', async (c) => {
   const name = file.slice(0, dot);
   const ext = file.slice(dot + 1);
 
+  if (cards[name]?.source === 'health' && !healthEnabled()) return c.text('not found', 404);
   const svg = getCache<string>(`svg:${name}`)?.data;
   if (!svg) {
     const source = cards[name]?.source;
