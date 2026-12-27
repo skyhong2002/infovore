@@ -176,10 +176,17 @@ async function refreshSource(name: string, isRetry = false, deadlineMs = SOURCE_
     await withDeadline((async () => {
       const data = await fetchers[name]();
       if (settled) return;
-      const persisted = measureRead('source_persistence', () => repository.finishSync(id, data));
+      const fetchedAt = new Date();
+      const persisted = measureRead('source_persistence', () => repository.finishSync(id, data, fetchedAt.toISOString()));
       settled = true;
-      measureRead('time_ledger', () => repository.recordTimeLedger(data));
-      setCache(`data:${name}`, data);
+      // Publish the same snapshot and sync time a restart would restore.
+      // The separate time ledger can fail after the archive has committed.
+      restoreCache(`data:${name}`, data, fetchedAt.getTime());
+      try {
+        measureRead('time_ledger', () => repository.recordTimeLedger(data));
+      } catch {
+        console.error(`[refresh] ${name} time ledger failed`);
+      }
       await renderCards(name, data);
       console.log(`[refresh] ${name} ok (${persisted.inserted} new, ${persisted.updated} seen)`);
       if (name === 'backloggd') void refreshBackloggdLibrary();
