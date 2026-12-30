@@ -356,7 +356,8 @@ export function platformPage(
   const kinds = [...new Set(recent.map((entry) => entry.kind))];
   const entries = kinds.map((kind) => {
     const items = recent.filter((entry) => entry.kind === kind);
-    if (source === 'taiko') return entrySection('Dated results', items, now);
+    if (source === 'taiko') return entrySection('Dated results', items, now, Math.max(ENTRY_LIMIT,
+      items.filter(item => item.activityAt === items[0]?.activityAt).length));
     if (source === 'youtube') return rankedEntries('Most watched videos · last 28 days', items);
     const title = kindLabels[kind] ?? kind;
     return entrySection(kitsuLibrary ? `Recent ${title.toLowerCase()}` : title, items, now, kitsuLibrary ? 6 : undefined);

@@ -1,4 +1,4 @@
-const courses = [null, 'easy', 'normal', 'hard', 'oni', 'ura'];
+export const courses = [null, 'easy', 'normal', 'hard', 'oni', 'ura'];
 const chart = row => JSON.stringify([row.songTitle, row.genre, row.level]);
 
 // Hiroba's first read is an undated baseline. The owner can identify known

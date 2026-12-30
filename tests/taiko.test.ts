@@ -100,3 +100,19 @@ test('the chart archive survives partial and quiet reads without manufacturing d
   assert.match(body, /練習 &lt;I&gt;/);
   assert.doesNotMatch(body, /練習 <I>/);
 });
+
+test('a Dan song keeps its own judgements and labels the course total separately', async () => {
+  const before = repository.queryActivities({ source: 'taiko' }).total;
+  const song = { day, dateBasis: 'confirmed', title: 'Exam song', difficulty: 'hard', stars: 6,
+    good: 209, ok: 87, bad: 9, plays: 1, dan: 5, courseScore: 2442500 };
+  for (const invalid of [{ dan: 0 }, { dan: 16 }, { courseScore: null }, { score: 2442500 },
+    { updatedAt: day + 'T18:00' }, { player: 'private' }]) {
+    assert.equal((await post([{ ...song, ...invalid }])).status, 400);
+  }
+  assert.equal((await post([song, song])).status, 200);
+  assert.equal((await post([song])).status, 200);
+  assert.equal(repository.queryActivities({ source: 'taiko' }).total, before + 1);
+  const body = await (await app.request('/platforms/taiko')).text();
+  assert.match(body, /一級 · 困難 ★6 · 良 209 · 可 87 · 不可 9 · 段位總分 2,442,500/);
+  assert.doesNotMatch(body, /NaN pts|· 0 pts/);
+});

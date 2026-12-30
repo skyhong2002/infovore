@@ -63,6 +63,7 @@ const platformName = (value: unknown) => {
   return /^[A-Z]{5,}$/.test(name) ? name.slice(0, 1) + name.slice(1).toLowerCase() : name;
 };
 
+const danNames = ['五級', '四級', '三級', '二級', '一級', '初段', '二段', '三段', '四段', '五段', '六段', '七段', '八段', '九段', '十段'];
 const taikoCourses: Record<string, string> = { easy: '簡單', normal: '普通', hard: '困難', oni: '鬼', ura: '裏鬼' };
 export function taikoCourse(difficulty: string, stars?: number): string {
   return taikoCourses[difficulty] + (stars ? ` ★${stars}` : '');
@@ -72,9 +73,11 @@ export function activityMeta(activity: Activity, now = new Date()): string {
   if (activity.source === 'taiko') {
     const e = activity.extra;
     return html([
+      e.dan ? danNames[Number(e.dan) - 1] : '',
       taikoCourse(String(e.difficulty), Number(e.stars)),
-      `${Number(e.score).toLocaleString('en')} pts`,
+      e.score == null ? '' : `${Number(e.score).toLocaleString('en')} pts`,
       `良 ${e.good} · 可 ${e.ok} · 不可 ${e.bad}`,
+      e.dan ? `段位總分 ${Number(e.courseScore).toLocaleString('en')}` : '',
       Number(e.plays) > 1 ? `${e.plays} plays` : '',
       e.dateBasis === 'observed' ? 'observed' : '',
     ].filter(Boolean).join(' · '));
