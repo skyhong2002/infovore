@@ -5,6 +5,7 @@ import { join, dirname } from 'node:path';
 import { measureRead } from './data/read-timing.js';
 import { buildNowCard } from './output/now.js';
 import { buildCloudTerms, buildWordCloudCard, type CloudEntry, type CloudTerm } from './output/cloud.js';
+import { taikoArchive } from './output/taiko.js';
 import { platformOverview, platformSync } from './output/overview.js';
 import { notFoundPage, problemPage, publicError, statusPage, type StatusSource } from './output/status.js';
 import { securityHeaders } from './security-headers.js';
@@ -354,7 +355,7 @@ app.get('/api/pocketlog.json', (c) => {
 });
 const taikoEnabled = Boolean(config.taiko.token) && config.sourceEnabled('taiko');
 const taikoPlatform: PlatformDefinition = {
-  source: 'taiko', title: '太鼓の達人 · Taiko no Tatsujin', accent: '#ff7254', logo: '/logos/taiko.svg',
+  source: 'taiko', title: '太鼓の達人 · Taiko no Tatsujin', accent: '#ff7254', logo: '/logos/taiko.png',
   jsonUrl: '/api/taiko.json', url: 'https://donderhiroba.jp/',
   description: 'Arcade scores and hit counts from Donder Hiroba. Repeat plays can share one chart record. Dates marked “observed” are the day the change was first seen in Taipei.',
 };
@@ -943,7 +944,9 @@ app.get('/platforms/:source', (c) => {
   if (!definition) return readable ? c.html(platformProblemPage(config.ownerName, null, { slug, known: [...sections, ...(taikoEnabled ? [taikoPlatform] : []), ...(pocketlogEnabled ? [pocketlogPlatform] : []), ...(placesEnabled ? [placesPlatform] : []), manualPlatform] }), 404) : c.text('Platform not found', 404);
   if (source === 'taiko') {
     c.header('Cache-Control', 'no-cache');
-    return c.html(platformPage(config.ownerName, definition, currentTaiko(), repository.taikoSyncedAt(), {}, null, '', '', platformFreshness('taiko')));
+    const snapshot = currentTaiko();
+    return c.html(platformPage(config.ownerName, definition, snapshot, repository.taikoSyncedAt(), {}, null,
+      taikoArchive(snapshot.extra.charts), '', platformFreshness('taiko')));
   }
   if (source === 'pocketlog') {
     c.header('Cache-Control', 'no-cache');

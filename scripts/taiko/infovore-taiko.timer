@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Donder Hiroba every 15 minutes
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

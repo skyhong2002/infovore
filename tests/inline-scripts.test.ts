@@ -3,10 +3,12 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { load, type CheerioAPI } from 'cheerio';
 import type { AnyNode } from 'domhandler';
-import { app } from '../src/index.js';
 import { INLINE_SCRIPTS, TIME_TABLE_SCRIPT } from '../src/output/scripts.js';
-import { statsPage } from '../src/output/stats.js';
 import { scriptHash, securityHeaders } from '../src/security-headers.js';
+
+process.env.TAIKO_TOKEN = 'test-taiko-token-with-at-least-32-characters';
+const { app, repository } = await import('../src/index.js');
+const { statsPage } = await import('../src/output/stats.js');
 
 const csp = securityHeaders['Content-Security-Policy']!;
 const scriptSrc = csp.split(';').map((part) => part.trim()).find((part) => part.startsWith('script-src '))!;
@@ -50,7 +52,9 @@ async function htmlPages(): Promise<Map<string, { csp: string | null; html: stri
 }
 
 test('every inline script on every page is covered by the CSP, and no page uses inline handlers', async () => {
+  repository.ingestTaiko([], [{ title: 'Fixture', genre: 1, difficulty: 'oni', score: 1, good: 1, ok: 0, bad: 0 }]);
   const pages = await htmlPages();
+  assert.ok(pages.has('/platforms/taiko'));
   assert.ok(pages.size >= 10, `only ${pages.size} pages`);
   assert.ok([...pages.keys()].some((path) => path.startsWith('/platforms/')), 'platform pages are crawled');
   const seen = new Set<string>();

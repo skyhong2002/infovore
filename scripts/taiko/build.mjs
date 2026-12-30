@@ -22,3 +22,8 @@ await build({
 });
 copyFileSync('manifest.json', 'dist/manifest.json');
 copyFileSync(resolve(repo, 'LICENSE'), 'dist/ABTH-LICENSE.txt');
+await build({
+  entryPoints: ['server.js'], bundle: true, outfile: 'dist/server.mjs', platform: 'node',
+  format: 'esm', target: 'node22', external: ['playwright-core', 'node-html-parser'],
+  alias: { abth: resolve(repo, 'core/src') }, legalComments: 'eof',
+});

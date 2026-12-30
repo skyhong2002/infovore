@@ -82,7 +82,7 @@ the platforms are put into words in `src/output/activity-meta.ts`.
 | Dayflow | macOS companion reads bundled MCP and pushes daily snapshots |
 | [PocketLog](https://github.com/skyhong2002/PocketLog) | The ingest service reads derived phone activity cards from the owner's PocketLog server with a journal device key (`/platforms/pocketlog`) |
 | [ComputAI](https://github.com/Sean-Hawks/computai) | macOS companion pushes a rolling 30-day report of AI agent usage (aggregates only) |
-| [Taiko no Tatsujin](scripts/taiko/README.md) | Brave extension reads changes to arcade chart records from Donder Hiroba and pushes dated results to `/platforms/taiko` |
+| [Taiko no Tatsujin](scripts/taiko/README.md) | A Linux timer or Brave extension syncs arcade chart records from Donder Hiroba to `/platforms/taiko`, with undated scores listed separately |
 | [Backloggd](https://backloggd.com/u/skychopath/) | HTML scrape (no public API) |
 | [Kitsu](https://kitsu.app/users/skyhong2002) | Official JSON:API |
 | [stats.fm](https://stats.fm/skyhong2002) | Public API |

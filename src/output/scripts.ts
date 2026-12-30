@@ -212,10 +212,36 @@ export const COPY_SCRIPT = `(() => {
   }
 })()`;
 
+export const TAIKO_FILTER = `(() => {
+  const root = document.getElementById('taiko-charts');
+  const search = root.querySelector('input');
+  const course = root.querySelector('select');
+  const norm = value => value.normalize('NFKC').toLowerCase().trim();
+  function filter() {
+    const query = norm(search.value);
+    let total = 0;
+    for (const group of root.querySelectorAll('[data-chart-group]')) {
+      let count = 0;
+      for (const row of group.querySelectorAll('[data-course]')) {
+        row.hidden = (course.value && course.value !== row.dataset.course) || !norm(row.querySelector('h4').textContent).includes(query);
+        if (!row.hidden) count++;
+      }
+      group.hidden = count === 0;
+      group.querySelector('small').textContent = count;
+      total += count;
+    }
+    root.querySelector('[aria-live]').textContent = total === 1 ? '1 chart' : total + ' charts';
+  }
+  search.addEventListener('input', filter);
+  course.addEventListener('change', filter);
+  root.querySelector('.taiko-filter').hidden = false;
+  filter();
+})()`;
+
 // Every inline script body, in the order pages may include them.
 export const INLINE_SCRIPTS: readonly string[] = [
   THEME_INIT_SCRIPT, THEME_TOGGLE_SCRIPT, ADAPTIVE_MEDIA_SCRIPT, INFO_SCRIPT, TIME_TABLE_SCRIPT, SCROLL_REGION_SCRIPT,
-  CHIP_STRIP_SCRIPT, COPY_SCRIPT,
+  CHIP_STRIP_SCRIPT, COPY_SCRIPT, TAIKO_FILTER,
 ];
 
 export function inlineScript(body: string): string {

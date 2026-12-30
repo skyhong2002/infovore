@@ -1,3 +1,4 @@
+import { mergeCharts, publicCharts, type TaikoChart, type PublicChart } from '../sources/taiko.js';
 import { recordedCoverage, type RecordedInterval } from './coverage.js';
 import { LocationStore, migrateLocation } from '../location/store.js';
 import { FogStore, migrateFog } from '../fog/store.js';
@@ -1012,7 +1013,9 @@ export class Repository {
 
   loadSnapshots(): Array<{ snapshot: SourceSnapshot<unknown>; fetchedAt: string; error: string | null }> {
     const rows = this.db.prepare(
-      'SELECT payload_json, fetched_at, error FROM snapshots WHERE payload_json IS NOT NULL'
+      // Taiko keeps the undated chart archive here. Its current public view
+      // is read directly from SQLite alongside the separately dated results.
+      "SELECT payload_json, fetched_at, error FROM snapshots WHERE payload_json IS NOT NULL AND source!='taiko'"
     ).all() as Array<{ payload_json: string; fetched_at: string; error: string | null }>;
     return rows.map((row) => ({
       snapshot: JSON.parse(row.payload_json) as SourceSnapshot<unknown>,
@@ -1156,15 +1159,17 @@ export class Repository {
   // Keep the heartbeat separate from play dates. A quiet poll advances the
   // source's freshness without changing any play. A retry after midnight
   // must not redate a result, including after a lost HTTP response.
-  ingestTaiko(entries: SourceSnapshot['entries'], at = new Date().toISOString()): PersistResult {
+  ingestTaiko(entries: SourceSnapshot['entries'], charts?: TaikoChart[], at = new Date().toISOString()): PersistResult {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const known = this.db.prepare('SELECT 1 FROM activities WHERE id=?');
       const fresh = new Map(entries.map(entry => [activityFromEntry(entry).id, entry]));
       for (const id of fresh.keys()) if (known.get(id)) fresh.delete(id);
       const result = this.upsertEntries([...fresh.values()], taipeiDay(at));
-      this.db.prepare(`INSERT INTO snapshots(source, fetched_at, updated_at) VALUES ('taiko', ?, ?)
-        ON CONFLICT(source) DO UPDATE SET fetched_at=excluded.fetched_at, updated_at=excluded.updated_at`).run(at, at);
+      const archive = charts?.length ? JSON.stringify(mergeCharts(this.taikoCharts(), charts)) : null;
+      this.db.prepare(`INSERT INTO snapshots(source, fetched_at, updated_at, payload_json) VALUES ('taiko', ?, ?, ?)
+        ON CONFLICT(source) DO UPDATE SET fetched_at=excluded.fetched_at, updated_at=excluded.updated_at,
+        payload_json=coalesce(excluded.payload_json, snapshots.payload_json)`).run(at, at, archive);
       this.db.exec('COMMIT');
       return result;
     } catch (error) {
@@ -1178,7 +1183,12 @@ export class Repository {
     return row?.fetched_at ? String(row.fetched_at) : null;
   }
 
-  taikoSnapshot(ownerName: string): SourceSnapshot {
+  private taikoCharts(): TaikoChart[] {
+    const row = this.db.prepare("SELECT payload_json FROM snapshots WHERE source='taiko'").get();
+    return row?.payload_json ? JSON.parse(String(row.payload_json)) : [];
+  }
+
+  taikoSnapshot(ownerName: string): SourceSnapshot<{ charts: PublicChart[] }> {
     return this.cached('taiko:' + ownerName, () => {
       const stats = this.db.prepare(`SELECT coalesce(sum(json_extract(extra_json, '$.plays')), 0) plays,
         count(*) results, count(DISTINCT title) songs FROM activities WHERE source='taiko' AND visibility='public'`)
@@ -1187,7 +1197,15 @@ export class Repository {
         source: 'taiko', kind: 'game' as const, title: activity.title, status: 'played',
         activityAt: activity.occurredAt!.slice(0, 10), image: '', rating: null, extra: activity.extra,
       }));
-      return { source: 'taiko', profile: { name: ownerName, id: '', avatar: '', url: '' }, stats, entries, extra: {} };
+      const confirmed = this.db.prepare(`SELECT * FROM activities WHERE source='taiko' AND visibility='public'
+        AND json_extract(extra_json, '$.dateBasis')='confirmed' ORDER BY occurred_at`).all().map(row => {
+        const item = this.rowToActivity(row);
+        return { source: 'taiko', kind: 'game' as const, title: item.title, activityAt: item.occurredAt!,
+          image: '', rating: null, extra: item.extra };
+      });
+      const charts = publicCharts(this.taikoCharts(), confirmed);
+      if (charts.length) stats.charts = charts.length;
+      return { source: 'taiko', profile: { name: ownerName, id: '', avatar: '', url: '' }, stats, entries, extra: { charts } };
     });
   }
 

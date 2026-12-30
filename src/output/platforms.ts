@@ -117,7 +117,10 @@ function label(value: string): string {
   const words = value.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replaceAll('_', ' ').toLowerCase();
   return words.slice(0, 1).toUpperCase() + words.slice(1);
 }
-const statLabel = (key: string) => statLabels[key] ?? label(key);
+const taikoLabels: Record<string, string> = {
+  plays: 'Logged plays', results: 'Dated results', songs: 'Logged songs', charts: 'Archived charts',
+};
+const statLabel = (key: string, source: string) => (source === 'taiko' ? taikoLabels[key] : statLabels[key]) ?? label(key);
 // Billions of tokens in full digits help nobody.
 const statValue = (value: number) => value >= 1e7 ? new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value) : number(value);
 
@@ -339,27 +342,28 @@ export function platformPage(
   const profileUrl = snapshot.profile.url || definition.url;
   const kitsuLibrary = source === 'kitsu' ? (snapshot.extra as Partial<KitsuExtra> | null)?.library : null;
   const coverage = kitsuLibrary ? `${number(kitsuLibrary.anime.length + kitsuLibrary.manga.length)} library entries`
+    : source === 'taiko' ? `${number(snapshot.stats.charts ?? 0)} archived charts · ${number(snapshot.stats.results)} dated results`
     : source === 'pocketlog' || source === 'dayflow' ? `${number(snapshot.stats.recordedDays ?? 0)} recorded days`
     : `${number(snapshot.entries.length)} synced entries`;
   const waiting = source === 'places' ? 'Updated with every sync, shown after a delay' : source === 'events' ? 'Kept by hand' : 'Not synced yet';
   // Before the first sync there is nothing to total or to share.
   const blank = !fetchedAt && !['places', 'events'].includes(source);
   const stats = Object.entries(snapshot.stats).filter(([key]) => !hiddenStats.has(key)).map(([key, value]) =>
-    `<div class="platform-stat"><strong>${statValue(value)}${key === 'promptCachePercent' ? '%' : ''}</strong><span>${html(statLabel(key))}</span></div>`).join('');
+    `<div class="platform-stat"><strong>${statValue(value)}${key === 'promptCachePercent' ? '%' : ''}</strong><span>${html(statLabel(key, source))}</span></div>`).join('');
   const recent = kitsuLibrary ? snapshot.entries.filter((entry) => entry.status !== 'planned')
     // Steps, sleep and agent totals already have day-by-day sections of their own.
     : ['health', 'dayflow', 'pocketlog'].includes(source) ? [] : snapshot.entries;
   const kinds = [...new Set(recent.map((entry) => entry.kind))];
   const entries = kinds.map((kind) => {
     const items = recent.filter((entry) => entry.kind === kind);
-    if (source === 'taiko') return entrySection('Recent chart records', items, now);
+    if (source === 'taiko') return entrySection('Dated results', items, now);
     if (source === 'youtube') return rankedEntries('Most watched videos · last 28 days', items);
     const title = kindLabels[kind] ?? kind;
     return entrySection(kitsuLibrary ? `Recent ${title.toLowerCase()}` : title, items, now, kitsuLibrary ? 6 : undefined);
   }).join('');
   const nothing = `<div class="empty-state"><strong>Nothing collected yet</strong><p>${source === 'events' ? 'Concerts, exhibitions and other outings appear here once they are logged.' : `Entries from ${html(definition.title)} appear here after the next sync.`}</p></div>`;
   const platformEntries = kitsuLibrary ? kitsuShowboard(kitsuLibrary, entries)
-    : entries || (['dayflow', 'places', 'pocketlog', 'health', 'computai'].includes(source) ? '' : nothing);
+    : entries || (source === 'taiko' && libraryHtml ? '' : ['dayflow', 'places', 'pocketlog', 'health', 'computai'].includes(source) ? '' : nothing);
   const extra = (snapshot.extra && typeof snapshot.extra === 'object' ? snapshot.extra : {}) as Record<string, unknown>;
   const extras = [
     source === 'dayflow' || source === 'pocketlog' ? dayflowDetails(extra as unknown as DayflowExtra, source) : '',
@@ -388,7 +392,7 @@ export function platformPage(
   ];
   const about = `<section class="about-copy"><h2>About this copy</h2><dl class="fact-list">${facts.map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join('')}</dl></section>`;
   const body = `${platformNav(source)}
-    <section class="platform-hero"><img class="platform-avatar" src="${platformLogo(source)}" alt="">
+    <section class="platform-hero"><img class="platform-avatar" src="${source === 'taiko' ? '/logos/taikologo.png' : platformLogo(source)}" alt="">
       <div><h1>${html(definition.title)}</h1><p>${html(definition.description)}</p></div>
       <div class="platform-actions">${profileUrl ? `<a class="button" href="${html(profileUrl)}">${source === 'youtube' ? 'Open on urtube' : 'View original'} ↗</a>` : ''}<span class="platform-freshness">${fetchedAt ? `Synced <time datetime="${html(fetchedAt)}">${html(syncAge(fetchedAt, now))}</time>` : waiting}</span></div>
     </section>

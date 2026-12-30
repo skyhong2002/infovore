@@ -1,0 +1,12 @@
+[Unit]
+Description=Sync Taiko arcade charts to Infovore
+ConditionPathExists=%h/.local/state/infovore-taiko/config.json
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Projects/infovore/scripts/taiko
+ExecStart=%h/.local/bin/node dist/server.mjs
+TimeoutStartSec=12min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true

@@ -14,3 +14,8 @@ shareable card. The page is an infovore mirror, not an official Google app.
 - `computai.svg`: drawn for infovore (ComputAI has no logo): three rising bars in the AI agents card's GitHub palette. Not an official ComputAI mark.
 - `urtube.svg` and `urtube.png`: urtube's favicon and extension icon, used on the platform index, detail page and share cards.
 - `events.svg`: infovore's calendar icon for manually logged events.
+
+The Taiko no Tatsujin arcade assets are unmodified PNGs from Bandai Namco's
+Traditional Chinese site, retrieved 2026-12-30. The square [site icon](https://taiko.namco-ch.net/taiko/tc/apple-touch-icon.png)
+is served as `taiko.png`. The platform heading uses the [official wordmark](https://taiko.namco-ch.net/taiko/tc/images/common/logo_nijiiro.png)
+as `taikologo.png`.

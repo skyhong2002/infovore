@@ -68,3 +68,35 @@ test('a dated scorecard and the same result confirmed by Hiroba count once', asy
   assert.equal((await post([card])).status, 200);
   assert.deepEqual(await (await post([{ ...card, stageCount, genre }])).json(), { ok: true, inserted: 0, updated: 0 });
 });
+
+test('the chart archive survives partial and quiet reads without manufacturing dated activities', async () => {
+  assert.equal((await post([{ ...row, title: 'Confirmed', dateBasis: 'confirmed' }])).status, 200);
+  const before = repository.queryActivities({ source: 'taiko' }).total;
+  const { day: _date, dateBasis: _basis, plays: _plays, stageCount: _count, ...chart } = row;
+  const confirmed = { ...chart, title: 'Confirmed' };
+  const postCharts = (charts: unknown[]) => ingest.request('/api/ingest/taiko', {
+    method: 'POST', headers: { authorization: 'Bearer ' + config.taiko.token, 'content-type': 'application/json' },
+    body: JSON.stringify({ results: [], charts }),
+  });
+  assert.equal((await postCharts([{ ...chart, shop: 'private' }])).status, 400);
+  assert.equal((await postCharts([chart, confirmed, { ...chart, difficulty: 'hard' }])).status, 200);
+  assert.equal((await postCharts([{ ...chart, score: 1, stars: undefined }])).status, 200);
+  assert.equal((await post([])).status, 200);
+  assert.equal(repository.queryActivities({ source: 'taiko' }).total, before);
+  assert.equal(repository.loadSnapshots().some(row => row.snapshot.source === 'taiko'), false);
+  const snapshot = repository.taikoSnapshot('Sky');
+  const { platformOverview } = await import('../src/output/overview.js');
+  const overview = platformOverview('taiko', '', { ...snapshot, stats: { charts: 3, plays: 0 }, entries: [] });
+  assert.match(overview.title, /3 archived charts/);
+  const { extra: { charts } } = snapshot;
+  assert.equal(charts.length, 3);
+  assert.equal(charts.filter(row => row.day === null).length, 2);
+  assert.equal(charts.find(row => row.title === 'Confirmed')?.day, day);
+  assert.equal(charts.find(row => row.score === 1)?.stars, 6);
+  assert.ok(charts.every(row => !('genre' in row) && !('stageCount' in row)));
+  const body = await (await app.request('/platforms/taiko')).text();
+  assert.match(body, /Date unknown <small>2/);
+  assert.match(body, /Confirmed dates <small>1/);
+  assert.match(body, /練習 &lt;I&gt;/);
+  assert.doesNotMatch(body, /練習 <I>/);
+});
