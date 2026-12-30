@@ -352,6 +352,18 @@ app.get('/api/pocketlog.json', (c) => {
   c.header('Cache-Control', 'no-cache');
   return c.json({ fetchedAt: repository.pocketlog.status().lastSuccessAt, data: currentPocketlog() });
 });
+const taikoEnabled = Boolean(config.taiko.token) && config.sourceEnabled('taiko');
+const taikoPlatform: PlatformDefinition = {
+  source: 'taiko', title: '太鼓の達人 · Taiko no Tatsujin', accent: '#ff7254', logo: '/logos/taiko.svg',
+  jsonUrl: '/api/taiko.json', url: 'https://donderhiroba.jp/',
+  description: 'Arcade scores and hit counts from Donder Hiroba. Repeat plays can share one chart record. Dates marked “observed” are the day the change was first seen in Taipei.',
+};
+const currentTaiko = () => repository.taikoSnapshot(config.ownerName);
+app.get('/api/taiko.json', (c) => {
+  if (!taikoEnabled) return c.json({ error: 'Taiko is not configured' }, 404);
+  c.header('Cache-Control', 'no-cache');
+  return c.json({ data: currentTaiko() });
+});
 const computaiEnabled = Boolean(config.computai.token) && config.sourceEnabled('computai');
 
 // Health inspects sync metadata only. Register it before snapshot/card
@@ -390,6 +402,10 @@ app.get('/healthz', (c) => {
     const status = repository.pocketlog.status();
     sources.push(entry('pocketlog', status.lastSuccessAt ? now - Date.parse(status.lastSuccessAt) : null, status.lastError ? 'sync failed' : null));
   }
+  if (taikoEnabled) {
+    const synced = repository.taikoSyncedAt();
+    sources.push(entry('taiko', synced ? now - Date.parse(synced) : null, null));
+  }
   const freshCount = sources.filter((source) => source.fresh).length;
   const status = freshCount === 0 ? 'unhealthy' : sources.every((source) => source.fresh && !source.error) ? 'healthy' : 'degraded';
   return c.json({ status, maxSourceAgeHours: config.maxSourceAgeHours, sources }, status === 'unhealthy' ? 503 : 200);
@@ -405,6 +421,7 @@ app.get('/sitemap.xml', (c) => {
   if (sitemapCache?.hour !== hour) {
     const platforms = sections.filter((s) => s.source === 'health' || getCache(`data:${s.source}`)?.data).map((s) => s.source);
     if (repository.countBySource().events) platforms.push('events');
+    if (taikoEnabled) platforms.push('taiko');
     if (placesEnabled) platforms.push('places');
     if (pocketlogEnabled) platforms.push('pocketlog');
     sitemapCache = { hour, body: sitemapXml(config.publicBaseUrl, [
@@ -762,6 +779,7 @@ function formatGmt8(ts: number): string {
 // When a source last synced successfully (cache time for fetched platforms,
 // the push timestamp for Health, Dayflow and ComputAI).
 function sourceSyncedAt(source: string): number | string | null {
+  if (source === 'taiko') return taikoEnabled ? repository.taikoSyncedAt() : null;
   if (source === 'health') return healthEnabled() ? repository.healthConnectStatus().lastSyncedAt : null;
   if (source === 'dayflow') return dayflowEnabled ? repository.dayflow.status().lastSyncedAt : null;
   if (source === 'computai') return computaiEnabled ? repository.computai.status().lastSyncedAt : null;
@@ -794,6 +812,8 @@ function lastUpdatedLabel(): string | null {
   if (dayflowSyncedAt) timestamps.push(Date.parse(dayflowSyncedAt));
   const computaiSyncedAt = computaiEnabled ? repository.computai.status().lastSyncedAt : null;
   if (computaiSyncedAt) timestamps.push(Date.parse(computaiSyncedAt));
+  const taikoSyncedAt = taikoEnabled ? repository.taikoSyncedAt() : null;
+  if (taikoSyncedAt) timestamps.push(Date.parse(taikoSyncedAt));
   const phoneSyncedAt = pocketlogEnabled ? repository.pocketlog.status().lastSuccessAt : null;
   if (phoneSyncedAt) timestamps.push(Date.parse(phoneSyncedAt));
   return timestamps.length ? formatGmt8(Math.max(...timestamps)) : null;
@@ -822,7 +842,7 @@ app.get('/', (c) => measureRead('homepage', () => {
   const profileSnapshot = getCache<SourceSnapshot>('data:statsfm')?.data;
   const sourceCounts = repository.countBySource();
   const publicActivityCount = repository.countPublicActivities() + youtubeLifetimeWatches() + ingestedAllTimeCounts().total;
-  const connectedSources = sections.length + (sourceCounts.events ? 1 : 0) + (placesEnabled ? 1 : 0) + (pocketlogEnabled ? 1 : 0);
+  const connectedSources = sections.length + Number(taikoEnabled) + (sourceCounts.events ? 1 : 0) + (placesEnabled ? 1 : 0) + (pocketlogEnabled ? 1 : 0);
   c.header('Cache-Control', 'no-cache');
   return c.html(homePage({
     ownerName: config.ownerName,
@@ -834,6 +854,8 @@ app.get('/', (c) => measureRead('homepage', () => {
       ...sections.map(section => ({ ...platformOverview(section.source, section.logo ?? `/logos/${section.source}.png`,
         section.source === 'health' ? healthSnapshot : getCache<SourceSnapshot<unknown>>(`data:${section.source}`)?.data, now),
         sync: { ...platformSync(sourceSyncedAt(section.source), config.delayAfterHours(section.source), now), error: sourceError(section.source) } })),
+      ...(taikoEnabled ? [{ ...platformOverview('taiko', taikoPlatform.logo!, currentTaiko(), now),
+        sync: platformSync(repository.taikoSyncedAt(), config.delayAfterHours('taiko'), now) }] : []),
       ...(pocketlogEnabled ? [{ ...platformOverview('pocketlog', pocketlogPlatform.logo!, currentPocketlog(now) as SourceSnapshot<unknown>, now),
         sync: { ...platformSync(sourceSyncedAt('pocketlog'), config.delayAfterHours('pocketlog'), now), error: sourceError('pocketlog') } }] : []),
       ...(placesEnabled ? [platformOverview('places', placesPlatform.logo!, currentPlaces(now) as SourceSnapshot<unknown>, now)] : []),
@@ -899,6 +921,7 @@ app.get('/platforms', (c) => {
       fetchedAt: cached?.data ? new Date(cached.fetchedAt).toISOString() : null,
     };
   });
+  if (taikoEnabled) connected.push({ definition: taikoPlatform, snapshot: currentTaiko(), fetchedAt: repository.taikoSyncedAt() });
   if (pocketlogEnabled) connected.push({ definition: pocketlogPlatform, snapshot: currentPocketlog() as SourceSnapshot<unknown>, fetchedAt: repository.pocketlog.status().lastSuccessAt });
   if (placesEnabled) connected.push({ definition: placesPlatform, snapshot: currentPlaces() as SourceSnapshot<unknown>, fetchedAt: null });
   connected.push({ definition: manualPlatform, snapshot: manualEventsSnapshot(), fetchedAt: null });
@@ -913,10 +936,15 @@ app.get('/platforms/:source', (c) => {
   const slug = c.req.param('source');
   const source = slug === 'urtube' ? 'youtube' : slug;
   const definition = source === 'events' ? manualPlatform : source === 'places' && placesEnabled ? placesPlatform
+    : source === 'taiko' && taikoEnabled ? taikoPlatform
     : source === 'pocketlog' && pocketlogEnabled ? pocketlogPlatform
     : sections.find((section) => section.source === source);
   const readable = (c.req.header('accept') ?? '').includes('text/html');
-  if (!definition) return readable ? c.html(platformProblemPage(config.ownerName, null, { slug, known: [...sections, ...(pocketlogEnabled ? [pocketlogPlatform] : []), ...(placesEnabled ? [placesPlatform] : []), manualPlatform] }), 404) : c.text('Platform not found', 404);
+  if (!definition) return readable ? c.html(platformProblemPage(config.ownerName, null, { slug, known: [...sections, ...(taikoEnabled ? [taikoPlatform] : []), ...(pocketlogEnabled ? [pocketlogPlatform] : []), ...(placesEnabled ? [placesPlatform] : []), manualPlatform] }), 404) : c.text('Platform not found', 404);
+  if (source === 'taiko') {
+    c.header('Cache-Control', 'no-cache');
+    return c.html(platformPage(config.ownerName, definition, currentTaiko(), repository.taikoSyncedAt(), {}, null, '', '', platformFreshness('taiko')));
+  }
   if (source === 'pocketlog') {
     c.header('Cache-Control', 'no-cache');
     const cardVersions = Object.fromEntries((definition.cards ?? []).map((name) => [name, version(name)]));
@@ -994,6 +1022,7 @@ function statusSources(now = Date.now()): StatusSource[] {
     const entry = getCache(`data:${name}`);
     return source(name, entry?.data ? new Date(entry.fetchedAt).toISOString() : null, publicError(entry?.error), `/api/${name}.json`);
   });
+  if (taikoEnabled) sources.push(source('taiko', repository.taikoSyncedAt(), null, '/api/taiko.json'));
   if (healthEnabled()) sources.push(source('health', repository.healthConnectStatus().lastSyncedAt, null, '/api/health.json'));
   if (dayflowEnabled) sources.push(source('dayflow', repository.dayflow.status().lastSyncedAt, null, '/api/dayflow.json'));
   if (computaiEnabled) sources.push(source('computai', repository.computai.status().lastSyncedAt, null, '/api/computai.json'));
@@ -1231,7 +1260,7 @@ app.get('/search', (c) => {
 
 app.get('/api', (c) => c.html(apiPage(config.ownerName, {
   baseUrl: config.publicBaseUrl,
-  sources: [...activeSources, ...(healthEnabled() ? ['health'] : []), ...(dayflowEnabled ? ['dayflow'] : []), ...(computaiEnabled ? ['computai'] : []), ...(pocketlogEnabled ? ['pocketlog'] : []), ...(placesEnabled ? ['places'] : [])],
+  sources: [...activeSources, ...(taikoEnabled ? ['taiko'] : []), ...(healthEnabled() ? ['health'] : []), ...(dayflowEnabled ? ['dayflow'] : []), ...(computaiEnabled ? ['computai'] : []), ...(pocketlogEnabled ? ['pocketlog'] : []), ...(placesEnabled ? ['places'] : [])],
   cards: cardSections.map((s) => ({ title: s.title, cards: s.cards!.map((name) => ({ name, title: cardTitle(name) })) })),
 })));
 

@@ -26,7 +26,7 @@ export function publicError(error: string | null | undefined): string | null {
 
 // These sources are pushed by devices, so the server only knows the last
 // successful push; a failing device shows up here as "Delayed" once stale.
-const PUSHED_SOURCES = new Set(['health', 'dayflow', 'computai']);
+const PUSHED_SOURCES = new Set(['health', 'dayflow', 'computai', 'taiko']);
 
 // delayAfterHours: after how long without a successful sync the source counts
 // as delayed (shorter for device-pushed Health); `delayed` is that verdict.

@@ -18,6 +18,7 @@ export const platformColors: Record<string, string> = {
   backloggd: 'light-dark(#497b9c,#badefc)',
   simkl: 'var(--text)',
   kitsu: '#fd755c',
+  taiko: '#ff7254',
   hardcover: '#6366f1',
 };
 const row = (children: unknown[], style: Record<string, unknown> = {}) => h('div', { style: { display: 'flex', ...style } }, ...children);

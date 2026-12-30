@@ -4,3 +4,7 @@ node_modules
 *.log
 npm-debug.log*
 register-dokploy.sql*
+scripts/taiko/.abth
+scripts/taiko/dist
+scripts/taiko/config.json
+scripts/taiko/node_modules

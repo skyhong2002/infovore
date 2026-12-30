@@ -64,6 +64,17 @@ const platformName = (value: unknown) => {
 };
 
 export function activityMeta(activity: Activity, now = new Date()): string {
+  if (activity.source === 'taiko') {
+    const e = activity.extra;
+    const course: Record<string, string> = { easy: '簡單', normal: '普通', hard: '困難', oni: '鬼', ura: '裏鬼' };
+    return html([
+      course[String(e.difficulty)] + (e.stars ? ` ★${e.stars}` : ''),
+      `${Number(e.score).toLocaleString('en')} pts`,
+      `良 ${e.good} · 可 ${e.ok} · 不可 ${e.bad}`,
+      Number(e.plays) > 1 ? `${e.plays} plays` : '',
+      e.dateBasis === 'observed' ? 'observed' : '',
+    ].filter(Boolean).join(' · '));
+  }
   if (activity.source === 'health') return html(healthActivityMeta(activity));
   if (activity.source === 'dayflow' || activity.source === 'pocketlog') return html(`${timeAmount(Number(activity.extra.activeMinutes) * 60)} active · ${timeAmount(Number(activity.extra.idleMinutes) * 60)} idle`);
   if (activity.source === 'computai') return html(computaiMeta(activity));

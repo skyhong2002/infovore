@@ -1,3 +1,4 @@
+import { taikoBatch, taikoEntry } from './sources/taiko.js';
 import { startDayflowQualityWorker } from './dayflow/quality-worker.js';
 import { bodyLimit } from 'hono/body-limit';
 import { dayflowBatchSchema } from './dayflow/types.js';
@@ -46,6 +47,21 @@ export function createIngestApp(repository: Repository): Hono {
     { status: config.ingestToken ? 'healthy' : 'unhealthy', service: 'infovore-ingest' },
     config.ingestToken ? 200 : 503
   ));
+  app.post('/api/ingest/taiko', bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
+    if (!config.taiko.token || !config.sourceEnabled('taiko')) return c.json({ error: 'Taiko is not configured' }, 503);
+    if (!authorized(c.req.header('authorization'), config.taiko.token)) return c.json({ error: 'Unauthorized' }, 401);
+    let batch;
+    try {
+      batch = taikoBatch.parse(await c.req.json());
+    } catch {
+      return c.json({ error: 'Invalid Taiko results' }, 400);
+    }
+    try {
+      return c.json({ ok: true, ...store(() => repository.ingestTaiko(batch.results.map(taikoEntry))) });
+    } catch {
+      return c.json(storageUnavailable, 503);
+    }
+  });
   app.use('/api/ingest/dayflow/*', async (c, next) => {
     if (!config.dayflow.token) return c.json({ error: 'Dayflow ingestion is not configured', retryable: false }, 503);
     if (!authorized(c.req.header('authorization'), config.dayflow.token)) return c.json({ error: 'Unauthorized' }, 401);

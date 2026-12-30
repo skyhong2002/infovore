@@ -64,6 +64,8 @@ export function platformOverview(source: string, image: string, snapshot: Source
     `${count('animeEpisodes')} episodes · ${count('mangaChapters')} manga chapters · lifetime`);
   if (source === 'simkl') return result(`${count('showsWatching')} shows in progress`,
     `${count('moviesCompleted')} movies · ${count('showsCompleted')} shows completed`);
+  if (source === 'taiko') return result(snapshot.entries[0]?.title ?? 'Waiting for a play',
+    `${count('plays')} plays · ${count('songs')} songs`);
   if (source === 'backloggd') return result(`${count('playedThisYear')} games played this year`,
     `${count('gamesPlayed')} played · ${count('backlog')} in backlog`);
   if (source === 'places') {

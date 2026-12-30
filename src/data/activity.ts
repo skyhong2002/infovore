@@ -23,8 +23,9 @@ export function activityFromEntry(entry: MediaEntry, seenAt = new Date().toISOSt
   const occurred = parseOccurredAt(entry.activityAt);
   // A manually recorded event is one durable item: editing its date or moving
   // it from upcoming to attended updates the same entry. Synced media sources
-  // still retain distinct progress/completion moments.
-  const identity = entry.source === 'events' && entry.sourceItemId
+  // still retain distinct progress/completion moments. Taiko has its own
+  // per-chart revision key, independent of the day it was first observed.
+  const identity = (entry.source === 'events' || entry.source === 'taiko') && entry.sourceItemId
     ? [entry.source, entry.sourceItemId]
     : entry.sourceItemId
     ? [entry.source, entry.sourceItemId, entry.activityAt, entry.status ?? '']

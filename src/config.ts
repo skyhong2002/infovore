@@ -11,7 +11,7 @@ const sources = [...new Set((process.env.SOURCES ?? '')
   .filter(Boolean)
   .map((s) => (s === 'goodreads' ? 'hardcover' : s)))];
 
-const knownSources = ['backloggd', 'kitsu', 'statsfm', 'simkl', 'hardcover', 'youtube', 'health', 'dayflow', 'computai', 'places', 'pocketlog'] as const;
+const knownSources = ['backloggd', 'kitsu', 'statsfm', 'simkl', 'hardcover', 'youtube', 'health', 'dayflow', 'computai', 'places', 'pocketlog', 'taiko'] as const;
 const port = Number(process.env.PORT ?? 3000);
 const maxSourceAgeHours = Number(process.env.MAX_SOURCE_AGE_HOURS ?? 36);
 const refreshIntervalMinutes = Number(process.env.REFRESH_INTERVAL_MINUTES ?? 60);
@@ -35,6 +35,8 @@ export function parsePushedDelayHours(text: string, fallbackHours: number): Reco
   return hours;
 }
 const ingestToken = process.env.INGEST_TOKEN ?? '';
+const taikoToken = process.env.TAIKO_TOKEN ?? '';
+if (taikoToken && taikoToken.length < 32) throw new Error('TAIKO_TOKEN must contain at least 32 characters');
 const dayflowToken = process.env.DAYFLOW_TOKEN ?? '';
 if (dayflowToken && dayflowToken.length < 32) throw new Error('DAYFLOW_TOKEN must contain at least 32 characters');
 const computaiToken = process.env.COMPUTAI_TOKEN ?? '';
@@ -99,6 +101,7 @@ export const config = {
   databasePath: process.env.DATABASE_PATH ?? './data/infovore.sqlite',
   publicBaseUrl,
   ingestToken,
+  taiko: { token: taikoToken },
   healthConnect: { token: healthConnectToken },
   location: { token: locationToken },
   fog: { dropbox: fogDropbox },

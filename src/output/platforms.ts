@@ -1,3 +1,4 @@
+import { config } from '../config.js';
 import { dayflowDetails } from './dayflow.js';
 import { computaiDetails } from './computai.js';
 import { placesDetails } from './places.js';
@@ -246,6 +247,7 @@ function healthDetails(extra: HealthConnectExtra, entries: MediaEntry[], workout
 function platformNav(active?: string): string {
   const sources = [
     ['backloggd', 'Backloggd'],
+    ...(config.taiko.token && config.sourceEnabled('taiko') ? [['taiko', 'Taiko']] : []),
     ['kitsu', 'Kitsu'],
     ['statsfm', 'stats.fm'],
     ['simkl', 'Simkl'],
@@ -264,7 +266,7 @@ function platformNav(active?: string): string {
 }
 
 const GROUPS: Array<{ title: string; note: string; sources: string[] }> = [
-  { title: 'Media', note: 'Read from the accounts themselves', sources: ['backloggd', 'kitsu', 'statsfm', 'simkl', 'hardcover', 'youtube'] },
+  { title: 'Media', note: 'Read from the accounts themselves', sources: ['backloggd', 'taiko', 'kitsu', 'statsfm', 'simkl', 'hardcover', 'youtube'] },
   { title: 'Body, computer and places', note: 'Sent by the phone and the Mac', sources: ['health', 'dayflow', 'pocketlog', 'computai', 'places'] },
   { title: 'By hand', note: '', sources: ['events'] },
 ];
@@ -350,6 +352,7 @@ export function platformPage(
   const kinds = [...new Set(recent.map((entry) => entry.kind))];
   const entries = kinds.map((kind) => {
     const items = recent.filter((entry) => entry.kind === kind);
+    if (source === 'taiko') return entrySection('Recent chart records', items, now);
     if (source === 'youtube') return rankedEntries('Most watched videos · last 28 days', items);
     const title = kindLabels[kind] ?? kind;
     return entrySection(kitsuLibrary ? `Recent ${title.toLowerCase()}` : title, items, now, kitsuLibrary ? 6 : undefined);

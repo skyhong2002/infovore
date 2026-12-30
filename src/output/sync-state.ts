@@ -24,7 +24,7 @@ export const SYNC_LABEL: Record<SyncState, string> = {
 };
 
 // Sent by a phone or a Mac: the server cannot fetch these itself.
-export const DEVICE_SOURCES: Record<string, string> = { health: 'the Infovore app on the phone', dayflow: 'the sync companion on the Mac', computai: 'the sync companion on the Mac' };
+export const DEVICE_SOURCES: Record<string, string> = { taiko: 'the Taiko browser extension', health: 'the Infovore app on the phone', dayflow: 'the sync companion on the Mac', computai: 'the sync companion on the Mac' };
 
 const names = (items: SyncFacts[]) => items.map((item) => sourceLabel(item.source)).join(', ');
 const are = (items: SyncFacts[]) => items.length === 1 ? 'platform is' : 'platforms are';

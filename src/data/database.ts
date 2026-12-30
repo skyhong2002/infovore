@@ -1144,13 +1144,51 @@ export class Repository {
       sourceItemId: row.source_item_id === null ? null : String(row.source_item_id),
       type: String(row.type), mediaKind: row.media_kind as Activity['mediaKind'], title: String(row.title),
       image: String(row.image), status: row.status === null ? null : String(row.status),
-      occurredAt: row.occurred_at === null ? null : String(row.occurred_at),
+      occurredAt: row.occurred_at === null ? null : row.source === 'taiko' ? String(row.occurred_at).slice(0, 10) : String(row.occurred_at),
       occurredAtPrecision: row.occurred_precision as Activity['occurredAtPrecision'],
       rating: row.rating_value === null ? null : { value: Number(row.rating_value), scale: Number(row.rating_scale) },
       visibility: row.visibility as Activity['visibility'],
       extra: JSON.parse(String(row.extra_json)) as Activity['extra'],
       firstSeenAt: String(row.first_seen_at), lastSeenAt: String(row.last_seen_at),
     };
+  }
+
+  // Keep the heartbeat separate from play dates. A quiet poll advances the
+  // source's freshness without changing any play. A retry after midnight
+  // must not redate a result, including after a lost HTTP response.
+  ingestTaiko(entries: SourceSnapshot['entries'], at = new Date().toISOString()): PersistResult {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const known = this.db.prepare('SELECT 1 FROM activities WHERE id=?');
+      const fresh = new Map(entries.map(entry => [activityFromEntry(entry).id, entry]));
+      for (const id of fresh.keys()) if (known.get(id)) fresh.delete(id);
+      const result = this.upsertEntries([...fresh.values()], taipeiDay(at));
+      this.db.prepare(`INSERT INTO snapshots(source, fetched_at, updated_at) VALUES ('taiko', ?, ?)
+        ON CONFLICT(source) DO UPDATE SET fetched_at=excluded.fetched_at, updated_at=excluded.updated_at`).run(at, at);
+      this.db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      this.rollbackKeeping();
+      throw error;
+    }
+  }
+
+  taikoSyncedAt(): string | null {
+    const row = this.db.prepare("SELECT fetched_at FROM snapshots WHERE source='taiko'").get();
+    return row?.fetched_at ? String(row.fetched_at) : null;
+  }
+
+  taikoSnapshot(ownerName: string): SourceSnapshot {
+    return this.cached('taiko:' + ownerName, () => {
+      const stats = this.db.prepare(`SELECT coalesce(sum(json_extract(extra_json, '$.plays')), 0) plays,
+        count(*) results, count(DISTINCT title) songs FROM activities WHERE source='taiko' AND visibility='public'`)
+        .get() as Record<string, number>;
+      const entries = this.queryActivities({ source: 'taiko', limit: 100 }).data.map(activity => ({
+        source: 'taiko', kind: 'game' as const, title: activity.title, status: 'played',
+        activityAt: activity.occurredAt!.slice(0, 10), image: '', rating: null, extra: activity.extra,
+      }));
+      return { source: 'taiko', profile: { name: ownerName, id: '', avatar: '', url: '' }, stats, entries, extra: {} };
+    });
   }
 
   ingestEntries(entries: SourceSnapshot['entries'], seenAt = new Date().toISOString()): PersistResult {

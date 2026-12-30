@@ -130,12 +130,12 @@ export function platformPath(source: string): string {
 
 // The brand mark of a platform; self-hosted, so it always loads.
 export function platformLogo(source: string): string {
-  const file = ({ youtube: 'urtube.svg', computai: 'computai.svg', events: 'events.svg', health: 'healthconnect.png' } as Record<string, string>)[source] ?? `${source}.png`;
+  const file = ({ youtube: 'urtube.svg', computai: 'computai.svg', events: 'events.svg', taiko: 'taiko.svg', health: 'healthconnect.png' } as Record<string, string>)[source] ?? `${source}.png`;
   return `/logos/${file}`;
 }
 
 export function sourceLabel(source: string): string {
-  return ({ backloggd: 'Backloggd', kitsu: 'Kitsu', statsfm: 'stats.fm', simkl: 'Simkl', hardcover: 'Hardcover', youtube: 'urtube', health: 'Health', dayflow: 'Dayflow', pocketlog: 'PocketLog', computai: 'ComputAI', places: 'Places', events: 'Manual' } as Record<string, string>)[source] ?? source;
+  return ({ backloggd: 'Backloggd', kitsu: 'Kitsu', statsfm: 'stats.fm', simkl: 'Simkl', hardcover: 'Hardcover', youtube: 'urtube', health: 'Health', dayflow: 'Dayflow', pocketlog: 'PocketLog', computai: 'ComputAI', places: 'Places', events: 'Manual', taiko: 'Taiko no Tatsujin' } as Record<string, string>)[source] ?? source;
 }
 
 // Coarse relative age for the present view: "today", "12 days ago", "4 months ago".

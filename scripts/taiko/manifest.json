@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Infovore · Taiko",
+  "version": "1.0.0",
+  "description": "Sync arcade chart results from your signed-in Donder Hiroba to Infovore.",
+  "permissions": ["alarms", "storage"],
+  "host_permissions": ["https://donderhiroba.jp/*", "https://taiko.wiki/*", "https://infovore.skyhong.tw/*"],
+  "background": { "service_worker": "worker.js" },
+  "action": { "default_title": "Sync Taiko now" }
+}
