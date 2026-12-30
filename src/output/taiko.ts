@@ -17,7 +17,7 @@ export function taikoArchive(charts: PublicChart[]): string {
   };
   const courses = ['easy', 'normal', 'hard', 'oni', 'ura'].filter(course => charts.some(row => row.difficulty === course));
   return `<section id="taiko-charts"><div class="platform-section-heading"><h2>Chart archive</h2><span aria-live="polite">${charts.length} charts</span></div>
-    <p class="platform-note">One score per chart. Records without a confirmed play date stay out of the dated log.</p>
+    <p class="platform-note">One score per regular chart. Dan Dojo songs appear in the dated log with individual judgements and a shared course score.</p>
     <div class="taiko-filter" hidden><input type="search" placeholder="Find a song" aria-label="Find a song"><select aria-label="Difficulty"><option value="">All difficulties</option>
     ${courses.map(course => `<option value="${course}">${taikoCourse(course)}</option>`).join('')}</select></div>
     ${section('Confirmed dates', charts.filter(chart => chart.day))}${section('Date unknown', unknown)}

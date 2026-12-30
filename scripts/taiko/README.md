@@ -12,6 +12,12 @@ Both collectors use the MIT-licensed [A Better Taiko Hiroba](https://github.com/
 2. Run `npm ci --ignore-scripts && npm run build && npm test` in this directory.
 3. Use a private `config.json` with `{"token":"<dedicated token>","archive":true}`. Omit `archive` to publish only dated results. Enabling it publishes the entire available chart history, including the initial baseline. Keep the configured folder outside the checkout.
 
+## Dan Dojo
+
+To check Dan Dojo alongside regular plays, set `"danRanks":[5,6,7]` in the private configuration. Each selected rank adds one detail request per check. Ranks 1–5 run from 五級 to 一級, and 6–15 from 初段 to 十段. Hiroba provides the stored course result and update date. Failed runs include only songs with recorded judgements. Repeated reads of the same result count once.
+
+These songs appear in the dated log, separately from the regular chart archive. They carry `dan` and a shared `courseScore` in place of an individual `score`. The collector converts the official update time from Japan to Taipei and sends only the date.
+
 ## Linux timer
 
 Use Node 22 or newer. The service runs once per activation and needs no display, installed browser or account password. It uses Playwright’s HTTP client, with redirects disabled. The host retains the session between runs and saves rotated cookies.

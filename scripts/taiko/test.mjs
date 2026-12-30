@@ -30,7 +30,7 @@ test('bundled ABTH parser syncs only safe fields, retries the same batch and sto
   const state = {};
   const posts = [];
   const badges = [];
-  let launch, click, badge, archive = true, card = '000000000001';
+  let launch, click, badge, danRanks, archive = true, card = '000000000001';
   const event = { addListener() {} };
   const chrome = {
     runtime: { getURL: () => 'config', onInstalled: { addListener(fn) { launch = fn; } }, onStartup: event },
@@ -47,10 +47,18 @@ test('bundled ABTH parser syncs only safe fields, retries the same batch and sto
     ${Object.entries(fields).map(([field, n]) => `<div class="playDataArea"><img class="score_name" src="score_name_${field}_640.png"><div class="playDataScore">${n}回</div></div>`).join('')}
     </div></div>`;
   const fetch = async (url, options) => {
-    if (url === 'config') return Response.json({ token: 'x'.repeat(32), confirmed: [confirmed], archive });
+    if (url === 'config') return Response.json({ token: 'x'.repeat(32), confirmed: [confirmed], archive, danRanks });
     if (url.endsWith('mypage_top.php')) return new Response(`<div class="detail"><p>region</p><p>太鼓番：${card}</p></div><input id="_tckt" value="fake">`);
     if (url.endsWith('update_score.php')) return Response.json({ result: 0 });
     if (url.endsWith('history_recent_score.php')) return new Response(html);
+    if (url.endsWith('dan_detail.php?dan=6')) {
+      const counts = { good: 52, ok: 11, ng: 4, pound: 3, combo: 23, hit: 66 };
+      return new Response(`<div class="head_update_day">スコア更新日時：2026/01/02 00:19:00</div>
+        <span class="total_score_score">123456</span><div class="songLisrAreanamco"><span class="songName">Course song</span>
+        <img src="level_icon_4_640.png"><div class="scoreDetailTable">
+        ${Object.entries(counts).map(([field, value]) => `<div><img src="score_name_${field}_640.png">${value}回</div>`).join('')}
+        </div></div><div class="songLisrArea"><span class="songName">Unplayed</span><img src="level_icon_4_640.png"></div>`);
+    }
     if (url.includes('taiko.wiki')) return Response.json([]);
     assert.equal(url, 'https://infovore.skyhong.tw/api/ingest/taiko');
     posts.push(JSON.parse(options.body));
@@ -87,4 +95,10 @@ test('bundled ABTH parser syncs only safe fields, retries the same batch and sto
   archive = true;
   await click();
   assert.deepEqual(posts[5], { results: [], charts: chartRecords([chart]) });
+  danRanks = [6];
+  await click();
+  assert.deepEqual(posts[6], { results: [{ title: 'Course song', difficulty: 'oni', day, dateBasis: 'confirmed',
+    plays: 1, dan: 6, courseScore: 123456, good: 52, ok: 11, bad: 4 }] });
+  await click();
+  assert.deepEqual(posts[7], { results: [] });
 });

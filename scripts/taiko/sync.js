@@ -3,6 +3,7 @@ import { parseRefreshToken } from 'abth/hiroba-dom-parser/refresh-token';
 import { inMaintenance } from 'abth/hiroba-writes/maintenance';
 import { readRecentPlays } from 'abth/recent-plays/read';
 import { parse } from 'node-html-parser';
+import { danSongs } from './dan.js';
 import { chartRecords, newResults, withStars } from './results.js';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -30,7 +31,7 @@ export async function synchronize({ config, local, hiroba, badge }) {
 
   async function sync() {
     if (!config.token || config.token.length < 32) throw Error();
-    const { owner, previous, pending, archived } = await local.get(['owner', 'previous', 'pending', 'archived']);
+    const { owner, previous, pending, archived, danRecords } = await local.get(['owner', 'previous', 'pending', 'archived', 'danRecords']);
     if (pending) return send(pending);
     if (inMaintenance(new Date())) return badge('Zz', 'Maintenance, will retry');
     step = 'AUTH';
@@ -60,10 +61,27 @@ export async function synchronize({ config, local, hiroba, badge }) {
       },
     });
     if (!batch.ok) throw Error();
+    // Course results live outside the recent chart feed. A missing course
+    // page must not prevent regular scores from being saved.
+    const nextDan = { ...danRecords };
+    const changed = [];
+    for (const rank of new Set(config.danRanks ?? [])) {
+      if (!Number.isInteger(rank) || rank < 1 || rank > 15) continue;
+      try {
+        const rows = danSongs(await hiroba('/dan_detail.php?dan=' + rank), rank);
+        if (rows.length && JSON.stringify(rows) !== JSON.stringify(nextDan[rank])) {
+          changed.push(...rows);
+          nextDan[rank] = rows;
+        }
+      } catch {
+        await badge('DAN', 'Course unavailable, will retry');
+      }
+    }
     step = 'CARD';
     if (current !== await account(await hiroba('/mypage_top.php'))) throw Error();
     let results = newResults(batch.value, previous, day(), config.confirmed);
     if (!previous && config.confirmed?.length && !results.length) throw Error();
+    results.push(...changed);
     let charts = archive && (!archived || batch.value.fresh.length)
       ? chartRecords(batch.value.plays) : undefined;
     if (results.length || charts?.length) {
@@ -74,11 +92,12 @@ export async function synchronize({ config, local, hiroba, badge }) {
         if (charts) charts = withStars(charts, songs);
       } catch { /* Missing stars are preferable to losing a chart. */ }
     }
-    const next = { results, charts, previous: batch.value.plays, owner: current };
+    const next = { results, charts, previous: batch.value.plays, owner: current, danRecords: nextDan };
     await local.set({ pending: next });
     await send(next);
   }
-  async function send({ results, charts, previous, owner }) {
+  async function send({ results, charts, previous, owner, danRecords }) {
+    results = results.filter(row => !row.dan || config.danRanks?.includes(row.dan));
     if (!archive) charts = undefined;
     step = 'SEND';
     await badge('…', 'Sending records to Infovore');
@@ -87,7 +106,8 @@ export async function synchronize({ config, local, hiroba, badge }) {
       body: JSON.stringify({ results, charts }),
     });
     if (!response.ok || !(await response.json()).ok) throw Error();
-    await local.set({ previous, owner, pending: null, ...(!archive || charts?.length ? { archived: archive } : {}) });
+    const enabled = Object.fromEntries(Object.entries(danRecords ?? {}).filter(([rank]) => config.danRanks?.includes(Number(rank))));
+    await local.set({ previous, owner, danRecords: enabled, pending: null, ...(!archive || charts?.length ? { archived: archive } : {}) });
     await badge('OK', day() + ' · ' + results.length + ' new records');
   }
 }

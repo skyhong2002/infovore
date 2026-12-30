@@ -14,7 +14,7 @@ const scorecard = z.object({
 const chart = scorecard.extend({ genre: z.number().int().min(0).max(8) }).strict();
 export type TaikoChart = z.infer<typeof chart>;
 export type PublicChart = Omit<TaikoChart, 'genre'> & { day: string | null };
-const result = scorecard.extend({
+const regularResult = scorecard.extend({
   day: z.string().date().refine(day => day <= taipeiDay(new Date())),
   dateBasis: z.enum(['confirmed', 'observed']),
   // The cumulative count identifies a chart revision, even when the score
@@ -24,6 +24,15 @@ const result = scorecard.extend({
 }).strict().refine(row => row.dateBasis === 'confirmed'
   ? row.plays === 1
   : row.stageCount !== undefined && row.genre !== undefined && row.plays <= row.stageCount);
+
+// Dan Dojo reports one score for the whole course, even when it ended early.
+// Per-song judgements are real, but a per-song score is unavailable.
+const danResult = scorecard.omit({ score: true }).extend({
+  day: z.string().date().refine(day => day <= taipeiDay(new Date())),
+  dateBasis: z.literal('confirmed'), plays: z.literal(1),
+  dan: z.number().int().min(1).max(15), courseScore: scorecard.shape.score,
+}).strict();
+const result = z.union([regularResult, danResult]);
 
 export const taikoBatch = z.object({
   results: z.array(result).max(1000),
@@ -47,9 +56,12 @@ export function publicCharts(charts: TaikoChart[], confirmed: MediaEntry[]): Pub
 }
 
 export function taikoEntry(row: z.infer<typeof result>): MediaEntry {
-  const { title, day, stageCount, genre, ...extra } = row;
+  const { title, day, ...fields } = row;
+  const { stageCount, genre, ...extra } = { stageCount: undefined, genre: undefined, ...fields };
   // A confirmed result can also be seeded from an exact dated scorecard.
-  const key = JSON.stringify(row.dateBasis === 'confirmed'
+  const key = JSON.stringify('dan' in row
+    ? ['dan', row.dan, day, row.courseScore, title, row.difficulty, row.good, row.ok, row.bad]
+    : row.dateBasis === 'confirmed'
     ? [title, day, row.difficulty, row.score, row.good, row.ok, row.bad]
     : [title, genre, row.difficulty, stageCount]);
   return {
