@@ -1,3 +1,4 @@
+import { taikoCover } from './taiko-cover.js';
 import { dayflowDay } from '../dayflow/types.js';
 import type { Activity } from '../data/types.js';
 import { dateFormat, taipeiDay } from '../data/time.js';
@@ -107,7 +108,7 @@ export function activityRow(activity: Activity, options: LogOptions = {}, count 
   const href = count > 1 && link ? html(link) : rowHref(activity);
   const query = options.query?.trim() ?? '';
   const title = highlight(activity.title, query);
-  const art = activity.image
+  const art = activity.source === 'taiko' ? taikoCover(activity.title, activity.image) : activity.image
     ? `<img data-adaptive-media src="${html(activity.image)}" alt="" loading="lazy">`
     : `<span class="log-blank">${kindIcon(activity.mediaKind)}</span>`;
   const source = options.hideSource ? '' : `<span class="log-source" style="--dot:${platformColors[activity.source] ?? 'var(--quiet)'}">${html(sourceLabel(activity.source))}</span>`;

@@ -5,7 +5,7 @@ import { join, dirname } from 'node:path';
 import { measureRead } from './data/read-timing.js';
 import { buildNowCard } from './output/now.js';
 import { buildCloudTerms, buildWordCloudCard, type CloudEntry, type CloudTerm } from './output/cloud.js';
-import { taikoArchive } from './output/taiko.js';
+import { taikoArchive, taikoRanking } from './output/taiko.js';
 import { platformOverview, platformSync } from './output/overview.js';
 import { notFoundPage, problemPage, publicError, statusPage, type StatusSource } from './output/status.js';
 import { securityHeaders } from './security-headers.js';
@@ -946,7 +946,7 @@ app.get('/platforms/:source', (c) => {
     c.header('Cache-Control', 'no-cache');
     const snapshot = currentTaiko();
     return c.html(platformPage(config.ownerName, definition, snapshot, repository.taikoSyncedAt(), {}, null,
-      taikoArchive(snapshot.extra.charts), '', platformFreshness('taiko')));
+      taikoArchive(snapshot.extra.charts), taikoRanking(snapshot.extra.ranking), platformFreshness('taiko')));
   }
   if (source === 'pocketlog') {
     c.header('Cache-Control', 'no-cache');

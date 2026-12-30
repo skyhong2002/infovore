@@ -57,7 +57,7 @@ export function createIngestApp(repository: Repository): Hono {
       return c.json({ error: 'Invalid Taiko results' }, 400);
     }
     try {
-      return c.json({ ok: true, ...store(() => repository.ingestTaiko(batch.results.map(taikoEntry), batch.charts)) });
+      return c.json({ ok: true, ...store(() => repository.ingestTaiko(batch.results.map(taikoEntry), batch.charts, batch.artwork)) });
     } catch {
       return c.json(storageUnavailable, 503);
     }

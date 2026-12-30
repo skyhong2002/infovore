@@ -1,4 +1,4 @@
-import { mergeCharts, publicCharts, type TaikoChart, type PublicChart } from '../sources/taiko.js';
+import { mergeCharts, publicCharts, rankedSongs, type RankedSong, type TaikoArtwork, type TaikoChart, type PublicChart } from '../sources/taiko.js';
 import { recordedCoverage, type RecordedInterval } from './coverage.js';
 import { LocationStore, migrateLocation } from '../location/store.js';
 import { FogStore, migrateFog } from '../fog/store.js';
@@ -1159,14 +1159,29 @@ export class Repository {
   // Keep the heartbeat separate from play dates. A quiet poll advances the
   // source's freshness without changing any play. A retry after midnight
   // must not redate a result, including after a lost HTTP response.
-  ingestTaiko(entries: SourceSnapshot['entries'], charts?: TaikoChart[], at = new Date().toISOString()): PersistResult {
+  ingestTaiko(entries: SourceSnapshot['entries'], charts?: TaikoChart[], artwork?: TaikoArtwork[], at = new Date().toISOString()): PersistResult {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const known = this.db.prepare('SELECT 1 FROM activities WHERE id=?');
       const fresh = new Map(entries.map(entry => [activityFromEntry(entry).id, entry]));
       for (const id of fresh.keys()) if (known.get(id)) fresh.delete(id);
       const result = this.upsertEntries([...fresh.values()], taipeiDay(at));
-      const archive = charts?.length ? JSON.stringify(mergeCharts(this.taikoCharts(), charts)) : null;
+      let archive = null;
+      if (charts?.length || artwork?.length) {
+        const rows = mergeCharts(this.taikoCharts(), charts ?? []);
+        if (artwork?.length) {
+          const key = (row: { title: string; difficulty: string }) => JSON.stringify([row.title, row.difficulty]);
+          const images = new Map(artwork.map(item => [key(item), item.image]));
+          const update = this.db.prepare(`UPDATE activities SET image=? WHERE source='taiko'
+            AND title=? AND json_extract(extra_json, '$.difficulty')=? AND image!=?`);
+          for (const item of artwork) update.run(item.image, item.title, item.difficulty, item.image);
+          for (const row of rows) {
+            const image = images.get(key(row));
+            if (image) row.image = image;
+          }
+        }
+        archive = JSON.stringify(rows);
+      }
       this.db.prepare(`INSERT INTO snapshots(source, fetched_at, updated_at, payload_json) VALUES ('taiko', ?, ?, ?)
         ON CONFLICT(source) DO UPDATE SET fetched_at=excluded.fetched_at, updated_at=excluded.updated_at,
         payload_json=coalesce(excluded.payload_json, snapshots.payload_json)`).run(at, at, archive);
@@ -1188,14 +1203,14 @@ export class Repository {
     return row?.payload_json ? JSON.parse(String(row.payload_json)) : [];
   }
 
-  taikoSnapshot(ownerName: string): SourceSnapshot<{ charts: PublicChart[] }> {
+  taikoSnapshot(ownerName: string): SourceSnapshot<{ charts: PublicChart[]; ranking: RankedSong[] }> {
     return this.cached('taiko:' + ownerName, () => {
       const stats = this.db.prepare(`SELECT coalesce(sum(json_extract(extra_json, '$.plays')), 0) plays,
         count(*) results, count(DISTINCT title) songs FROM activities WHERE source='taiko' AND visibility='public'`)
         .get() as Record<string, number>;
       const entries = this.queryActivities({ source: 'taiko', limit: 100 }).data.map(activity => ({
         source: 'taiko', kind: 'game' as const, title: activity.title, status: 'played',
-        activityAt: activity.occurredAt!.slice(0, 10), image: '', rating: null, extra: activity.extra,
+        activityAt: activity.occurredAt!.slice(0, 10), image: activity.image, rating: null, extra: activity.extra,
       }));
       const confirmed = this.db.prepare(`SELECT * FROM activities WHERE source='taiko' AND visibility='public'
         AND json_extract(extra_json, '$.dateBasis')='confirmed' ORDER BY occurred_at`).all().map(row => {
@@ -1203,9 +1218,10 @@ export class Repository {
         return { source: 'taiko', kind: 'game' as const, title: item.title, activityAt: item.occurredAt!,
           image: '', rating: null, extra: item.extra };
       });
-      const charts = publicCharts(this.taikoCharts(), confirmed);
+      const archive = this.taikoCharts();
+      const charts = publicCharts(archive, confirmed);
       if (charts.length) stats.charts = charts.length;
-      return { source: 'taiko', profile: { name: ownerName, id: '', avatar: '', url: '' }, stats, entries, extra: { charts } };
+      return { source: 'taiko', profile: { name: ownerName, id: '', avatar: '', url: '' }, stats, entries, extra: { charts, ranking: rankedSongs(archive) } };
     });
   }
 

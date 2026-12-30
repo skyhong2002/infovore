@@ -217,23 +217,45 @@ export const TAIKO_FILTER = `(() => {
   const search = root.querySelector('input');
   const course = root.querySelector('select');
   const norm = value => value.normalize('NFKC').toLowerCase().trim();
+  let exact = false;
   function filter() {
     const query = norm(search.value);
     let total = 0;
     for (const group of root.querySelectorAll('[data-chart-group]')) {
       let count = 0;
+      const more = group.querySelector('button');
+      const collapsed = !query && !course.value && more.getAttribute('aria-expanded') !== 'true';
       for (const row of group.querySelectorAll('[data-course]')) {
-        row.hidden = (course.value && course.value !== row.dataset.course) || !norm(row.querySelector('h4').textContent).includes(query);
-        if (!row.hidden) count++;
+        const title = norm(row.querySelector('h4').textContent);
+        const matches = (!course.value || course.value === row.dataset.course) && (exact ? title === query : title.includes(query));
+        if (matches) count++;
+        row.hidden = !matches || (count > 8 && collapsed);
       }
+      more.hidden = !!query || !!course.value || count <= 8;
+      more.textContent = collapsed ? 'Show ' + (count - 8) + ' more' : 'Show fewer';
       group.hidden = count === 0;
       group.querySelector('small').textContent = count;
       total += count;
     }
     root.querySelector('[aria-live]').textContent = total === 1 ? '1 chart' : total + ' charts';
   }
-  search.addEventListener('input', filter);
+  search.addEventListener('input', () => { exact = false; filter(); });
   course.addEventListener('change', filter);
+  for (const more of root.querySelectorAll('.taiko-more')) {
+    more.setAttribute('aria-expanded', 'false');
+    more.addEventListener('click', () => {
+      more.setAttribute('aria-expanded', String(more.getAttribute('aria-expanded') !== 'true'));
+      filter();
+    });
+  }
+  for (const link of document.querySelectorAll('#taiko-ranking [data-song]')) {
+    link.addEventListener('click', () => {
+      exact = true;
+      search.value = link.dataset.song;
+      course.value = '';
+      filter();
+    });
+  }
   root.querySelector('.taiko-filter').hidden = false;
   filter();
 })()`;

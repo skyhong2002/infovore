@@ -6,6 +6,7 @@ import { parse } from 'node-html-parser';
 import { danSongs } from './dan.js';
 import { chartRecords, newResults, withStars } from './results.js';
 
+export const infovoreOrigin = 'https://infovore.skyhong.tw';
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const day = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
 export const request = (url, options) => fetch(url, {
@@ -21,6 +22,7 @@ async function account(html) {
 // Only allowlisted score fields leave the collector. Save each batch before sending it.
 export async function synchronize({ config, local, hiroba, badge }) {
   const archive = config.archive === true;
+  const counts = config.rankings === true;
   let step = 'CFG';
   try {
     return await sync();
@@ -82,8 +84,8 @@ export async function synchronize({ config, local, hiroba, badge }) {
     let results = newResults(batch.value, previous, day(), config.confirmed);
     if (!previous && config.confirmed?.length && !results.length) throw Error();
     results.push(...changed);
-    let charts = archive && (!archived || batch.value.fresh.length)
-      ? chartRecords(batch.value.plays) : undefined;
+    let charts = archive && (!archived || (counts && archived !== 'plays') || batch.value.fresh.length)
+      ? chartRecords(batch.value.plays, counts) : undefined;
     if (results.length || charts?.length) {
       // Only the public catalogue is fetched. No personal query or cookies.
       try {
@@ -94,20 +96,25 @@ export async function synchronize({ config, local, hiroba, badge }) {
     }
     const next = { results, charts, previous: batch.value.plays, owner: current, danRecords: nextDan };
     await local.set({ pending: next });
-    await send(next);
+    return send(next);
   }
   async function send({ results, charts, previous, owner, danRecords }) {
     results = results.filter(row => !row.dan || config.danRanks?.includes(row.dan));
     if (!archive) charts = undefined;
+    else if (!counts && charts) charts = charts.map(({ plays, ...row }) => row);
     step = 'SEND';
     await badge('…', 'Sending records to Infovore');
-    const response = await request('https://infovore.skyhong.tw/api/ingest/taiko', {
+    const response = await request(infovoreOrigin + '/api/ingest/taiko', {
       method: 'POST', headers: { Authorization: 'Bearer ' + config.token, 'Content-Type': 'application/json' },
       body: JSON.stringify({ results, charts }),
     });
     if (!response.ok || !(await response.json()).ok) throw Error();
     const enabled = Object.fromEntries(Object.entries(danRecords ?? {}).filter(([rank]) => config.danRanks?.includes(Number(rank))));
-    await local.set({ previous, owner, danRecords: enabled, pending: null, ...(!archive || charts?.length ? { archived: archive } : {}) });
+    // Upgrade older baselines once, even when the player has not played again.
+    const saved = !archive ? { archived: false }
+      : charts?.length ? { archived: charts[0].plays != null ? 'plays' : true } : {};
+    await local.set({ previous, owner, danRecords: enabled, pending: null, ...saved });
     await badge('OK', day() + ' · ' + results.length + ' new records');
+    return true;
   }
 }

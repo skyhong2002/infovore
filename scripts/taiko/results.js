@@ -19,23 +19,28 @@ export function newResults({ fresh }, previous, day, confirmed = []) {
   });
 }
 
-export function chartRecords(rows) {
+export function chartRecords(rows, counts = true) {
   return rows.map(({ songTitle: title, genre, level, record }) => ({
     title, genre: genre ?? 0, difficulty: courses[level], score: record.highScore,
+    ...(counts ? { plays: record.stageCount } : {}),
     good: record.good, ok: record.ok, bad: record.bad,
   }));
 }
 
+export function catalogueSong(row, catalogue) {
+  const songs = catalogue.filter(song => song.title === row.title);
+  // Identical titles can refer to different songs. For a fixed chart the
+  // three judgement counts add up to its exact note count.
+  const matches = songs.length > 1 ? songs.filter(song => {
+    const course = song.courses?.[row.difficulty];
+    return course?.isBranched === 0 && course.maxCombo === row.good + row.ok + row.bad;
+  }) : songs;
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 export function withStars(results, catalogue) {
   return results.map(row => {
-    const songs = catalogue.filter(song => song.title === row.title);
-    // Identical titles can refer to different songs. For a fixed chart the
-    // three judgement counts add up to its exact note count.
-    const matches = songs.length > 1 ? songs.filter(song => {
-      const course = song.courses?.[row.difficulty];
-      return course?.isBranched === 0 && course.maxCombo === row.good + row.ok + row.bad;
-    }) : songs;
-    const stars = matches.length === 1 ? matches[0].courses?.[row.difficulty]?.level : null;
+    const stars = catalogueSong(row, catalogue)?.courses?.[row.difficulty]?.level;
     return Number.isInteger(stars) && stars >= 1 && stars <= 10 ? { ...row, stars } : row;
   });
 }
