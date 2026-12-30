@@ -19,9 +19,22 @@ export function newResults({ fresh }, previous, day, confirmed = []) {
   });
 }
 
+export function chartRecords(rows) {
+  return rows.map(({ songTitle: title, genre, level, record }) => ({
+    title, genre: genre ?? 0, difficulty: courses[level], score: record.highScore,
+    good: record.good, ok: record.ok, bad: record.bad,
+  }));
+}
+
 export function withStars(results, catalogue) {
   return results.map(row => {
-    const matches = catalogue.filter(song => song.title === row.title);
+    const songs = catalogue.filter(song => song.title === row.title);
+    // Identical titles can refer to different songs. For a fixed chart the
+    // three judgement counts add up to its exact note count.
+    const matches = songs.length > 1 ? songs.filter(song => {
+      const course = song.courses?.[row.difficulty];
+      return course?.isBranched === 0 && course.maxCombo === row.good + row.ok + row.bad;
+    }) : songs;
     const stars = matches.length === 1 ? matches[0].courses?.[row.difficulty]?.level : null;
     return Number.isInteger(stars) && stars >= 1 && stars <= 10 ? { ...row, stars } : row;
   });

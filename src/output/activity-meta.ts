@@ -63,12 +63,16 @@ const platformName = (value: unknown) => {
   return /^[A-Z]{5,}$/.test(name) ? name.slice(0, 1) + name.slice(1).toLowerCase() : name;
 };
 
+const taikoCourses: Record<string, string> = { easy: '簡單', normal: '普通', hard: '困難', oni: '鬼', ura: '裏鬼' };
+export function taikoCourse(difficulty: string, stars?: number): string {
+  return taikoCourses[difficulty] + (stars ? ` ★${stars}` : '');
+}
+
 export function activityMeta(activity: Activity, now = new Date()): string {
   if (activity.source === 'taiko') {
     const e = activity.extra;
-    const course: Record<string, string> = { easy: '簡單', normal: '普通', hard: '困難', oni: '鬼', ura: '裏鬼' };
     return html([
-      course[String(e.difficulty)] + (e.stars ? ` ★${e.stars}` : ''),
+      taikoCourse(String(e.difficulty), Number(e.stars)),
       `${Number(e.score).toLocaleString('en')} pts`,
       `良 ${e.good} · 可 ${e.ok} · 不可 ${e.bad}`,
       Number(e.plays) > 1 ? `${e.plays} plays` : '',

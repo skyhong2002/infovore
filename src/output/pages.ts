@@ -130,7 +130,7 @@ export function platformPath(source: string): string {
 
 // The brand mark of a platform; self-hosted, so it always loads.
 export function platformLogo(source: string): string {
-  const file = ({ youtube: 'urtube.svg', computai: 'computai.svg', events: 'events.svg', taiko: 'taiko.svg', health: 'healthconnect.png' } as Record<string, string>)[source] ?? `${source}.png`;
+  const file = ({ youtube: 'urtube.svg', computai: 'computai.svg', events: 'events.svg', health: 'healthconnect.png' } as Record<string, string>)[source] ?? `${source}.png`;
   return `/logos/${file}`;
 }
 

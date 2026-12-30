@@ -171,6 +171,7 @@ const platforms = `
 .platform-tile img[src="/logos/healthconnect.png"],.platform-avatar[src="/logos/healthconnect.png"],.source-row img[src="/logos/healthconnect.png"],.time-row img[src="/logos/healthconnect.png"],.platform-nav img[src="/logos/healthconnect.png"],.status-table img[src="/logos/healthconnect.png"]{background:#fff}
 .platform-hero{align-items:center;display:grid;gap:12px 20px;grid-template-columns:auto minmax(0,1fr) auto;margin-bottom:26px}
 .platform-avatar{border-radius:18px;height:72px;object-fit:contain;width:72px}
+.platform-hero .platform-avatar[src="/logos/taikologo.png"]{width:clamp(94px,14vw,170px);height:auto;border-radius:0;box-shadow:none}
 .platform-hero h1{font-family:var(--display);font-size:clamp(40px,5vw,54px);font-weight:400;letter-spacing:-.02em;line-height:1;margin:0 0 6px}.platform-hero p{color:var(--muted);font-size:16px;margin:0;max-width:60ch}
 .platform-actions{align-items:flex-end;display:flex;flex-direction:column;gap:6px}.platform-freshness{color:var(--quiet);font-size:14px}
 .platform-section-heading{align-items:baseline;display:flex;flex-wrap:wrap;gap:2px 16px;justify-content:space-between;margin:0 0 14px}.platform-section-heading span{color:var(--quiet);font-size:14px}.platform-section-heading a{color:var(--accent);font-size:14.5px;font-weight:600;padding:6px 0;text-decoration:none}.platform-section-heading a:hover{text-decoration:underline}
@@ -180,6 +181,13 @@ const platforms = `
 .platform-stats{display:grid;gap:18px 24px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
 .platform-stat strong{display:block;font-size:28px;font-variant-numeric:tabular-nums;letter-spacing:-.025em;line-height:1.15}.platform-stat span{color:var(--muted);display:block;font-size:14.5px;line-height:1.35;margin-top:2px}.platform-stat small{color:var(--quiet);display:block;font-size:13.5px}
 .platform-totals{border-block:1px solid var(--line);padding:18px 0}
+#taiko-charts .log-row{grid-template-columns:minmax(0,1fr) auto}
+#taiko-charts [hidden]{display:none}
+#taiko-charts h3{margin:20px 0 6px;font-size:16px}
+#taiko-charts small{font-weight:400;color:var(--muted);margin-left:6px}
+.taiko-filter{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+.taiko-filter input,.taiko-filter select{font:inherit;color:var(--text);background:var(--surface-raised);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+.taiko-filter input{flex:1 1 170px}
 .platform-note{color:var(--muted);font-size:14.5px;margin-top:14px;max-width:72ch}
 .how{margin-top:14px}.how>summary{color:var(--muted);cursor:pointer;display:inline-block;font-size:14.5px;padding:9px 0;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}.how>summary:hover{color:var(--text)}.how p{color:var(--muted);font-size:14.5px;margin:4px 0 8px;max-width:72ch}
 .platform-tags{display:flex;flex-wrap:wrap;gap:6px}.platform-tags>span{background:var(--surface-raised);border-radius:8px;color:var(--text);font-size:14.5px;padding:4px 10px}.platform-tags b{color:var(--muted);font-variant-numeric:tabular-nums;font-weight:400;margin-left:3px}.strong-tags>span{background:var(--accent-soft)}.platform-tags p{margin:0}

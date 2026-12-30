@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { newResults, withStars } from './results.js';
+import { chartRecords, newResults, withStars } from './results.js';
 
 const day = '2026-01-01';
 const chart = { songTitle: 'Test', genre: 1, level: 4, record: { good: 52, ok: 11, bad: 4, highScore: 820000, stageCount: 6 } };
@@ -10,6 +10,7 @@ const confirmed = { day, title: 'Test', difficulty: 'oni', score: 820000, good: 
 test('baseline excludes older rows, count changes keep repeats without inventing judgements', () => {
   const batch = { fresh: [chart] };
   assert.deepEqual(newResults(batch, undefined, day), []);
+  assert.deepEqual(chartRecords([chart]), [{ title: 'Test', difficulty: 'oni', genre: 1, score: 820000, good: 52, ok: 11, bad: 4 }]);
   assert.deepEqual(newResults(batch, undefined, day, [confirmed]), [
     { ...confirmed, genre: 1, stageCount: 6, dateBasis: 'confirmed', plays: 1 },
   ]);
@@ -20,13 +21,16 @@ test('baseline excludes older rows, count changes keep repeats without inventing
   const song = { title: 'Test', courses: { oni: { level: 7 } } };
   assert.equal(withStars(updates, [song])[0].stars, 7);
   assert.equal(withStars(updates, [song, song])[0].stars, undefined);
+  const other = { title: 'Test', courses: { oni: { level: 8, maxCombo: 67, isBranched: 0 } } };
+  assert.equal(withStars(updates, [song, other])[0].stars, 8);
+  assert.equal(withStars(updates, [other, other])[0].stars, undefined);
 });
 
 test('bundled ABTH parser syncs only safe fields, retries the same batch and stops on a different card', async () => {
   const state = {};
   const posts = [];
   const badges = [];
-  let launch, click, badge, card = '000000000001';
+  let launch, click, badge, archive = true, card = '000000000001';
   const event = { addListener() {} };
   const chrome = {
     runtime: { getURL: () => 'config', onInstalled: { addListener(fn) { launch = fn; } }, onStartup: event },
@@ -43,7 +47,7 @@ test('bundled ABTH parser syncs only safe fields, retries the same batch and sto
     ${Object.entries(fields).map(([field, n]) => `<div class="playDataArea"><img class="score_name" src="score_name_${field}_640.png"><div class="playDataScore">${n}回</div></div>`).join('')}
     </div></div>`;
   const fetch = async (url, options) => {
-    if (url === 'config') return Response.json({ token: 'x'.repeat(32), confirmed: [confirmed] });
+    if (url === 'config') return Response.json({ token: 'x'.repeat(32), confirmed: [confirmed], archive });
     if (url.endsWith('mypage_top.php')) return new Response(`<div class="detail"><p>region</p><p>太鼓番：${card}</p></div><input id="_tckt" value="fake">`);
     if (url.endsWith('update_score.php')) return Response.json({ result: 0 });
     if (url.endsWith('history_recent_score.php')) return new Response(html);
@@ -61,9 +65,10 @@ test('bundled ABTH parser syncs only safe fields, retries the same batch and sto
   assert.equal(badge, 'SEND');
   assert.ok(state.pending);
   assert.equal(state.previous, undefined);
+  const retry = state.pending;
   await click();
   assert.deepEqual(posts[0], posts[1]);
-  assert.deepEqual(posts[0], { results: [{ ...confirmed, genre: 1, stageCount: 6, dateBasis: 'confirmed', plays: 1 }] });
+  assert.deepEqual(posts[0], { charts: chartRecords([chart]), results: [{ ...confirmed, genre: 1, stageCount: 6, dateBasis: 'confirmed', plays: 1 }] });
   assert.equal(badge, 'OK');
   await click();
   assert.deepEqual(posts[2], { results: [] });
@@ -71,4 +76,15 @@ test('bundled ABTH parser syncs only safe fields, retries the same batch and sto
   await click();
   assert.equal(badge, 'CARD');
   assert.equal(posts.length, 3);
+  card = '000000000001';
+  archive = 'false';
+  state.pending = retry;
+  await click();
+  assert.deepEqual(posts[3], { results: posts[0].results });
+  assert.equal(state.archived, false);
+  await click();
+  assert.deepEqual(posts[4], { results: [] });
+  archive = true;
+  await click();
+  assert.deepEqual(posts[5], { results: [], charts: chartRecords([chart]) });
 });
