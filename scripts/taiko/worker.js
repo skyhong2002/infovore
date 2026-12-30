@@ -37,6 +37,7 @@ async function sync() {
   if (pending) return send(pending, config.token);
   if (inMaintenance(new Date())) return badge('Zz', 'Maintenance, will retry');
   step = 'AUTH';
+  await badge('…', 'Checking Donder Hiroba');
   const top = await hiroba('/mypage_top.php');
   const current = await account(top);
   step = 'CARD';
@@ -53,6 +54,9 @@ async function sync() {
   const batch = await readRecentPlays({
     previous: previous ?? null,
     async fetchPage(page) {
+      // A first walk can exceed the MV3 worker idle timeout. Reporting
+      // progress via the action API keeps it active between page reads.
+      await badge(String(page), 'Reading recent charts · page ' + page);
       if (page > 1) await wait(900);
       const suffix = page === 1 ? '' : '?page=' + page;
       return parseRecentPlaysPage(await hiroba('/history_recent_score.php' + suffix));
@@ -76,6 +80,7 @@ async function sync() {
 }
 async function send({ results, previous, owner }, token) {
   step = 'SEND';
+  await badge('…', 'Sending records to Infovore');
   const response = await request('https://infovore.skyhong.tw/api/ingest/taiko', {
     method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ results }),

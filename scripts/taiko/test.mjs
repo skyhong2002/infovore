@@ -25,11 +25,12 @@ test('baseline excludes older rows, count changes keep repeats without inventing
 test('bundled ABTH parser syncs only safe fields, retries the same batch and stops on a different card', async () => {
   const state = {};
   const posts = [];
+  const badges = [];
   let launch, click, badge, card = '000000000001';
   const event = { addListener() {} };
   const chrome = {
     runtime: { getURL: () => 'config', onInstalled: { addListener(fn) { launch = fn; } }, onStartup: event },
-    action: { onClicked: { addListener(fn) { click = fn; } }, setBadgeText({ text }) { badge = text; }, setTitle() {} },
+    action: { onClicked: { addListener(fn) { click = fn; } }, setBadgeText({ text }) { badge = text; badges.push(text); }, setTitle() {} },
     alarms: { create() {}, onAlarm: event },
     storage: { local: { get: () => state, set: obj => Object.assign(state, obj) } },
   };
@@ -56,6 +57,7 @@ test('bundled ABTH parser syncs only safe fields, retries the same batch and sto
     chrome, crypto, fetch, atob, URLSearchParams, TextEncoder, AbortSignal, Date: Clock, setTimeout, console,
   });
   await launch();
+  assert.deepEqual(badges, ['…', '1', '…', 'SEND']);
   assert.equal(badge, 'SEND');
   assert.ok(state.pending);
   assert.equal(state.previous, undefined);
