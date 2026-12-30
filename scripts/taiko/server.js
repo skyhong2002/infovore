@@ -4,7 +4,8 @@ import { request } from 'playwright-core';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { synchronize } from './sync.js';
+import { infovoreOrigin, request as publicRequest, synchronize } from './sync.js';
+import { syncArtwork } from './artwork.js';
 
 const origin = 'https://donderhiroba.jp';
 const home = join(homedir(), '.local/state/infovore-taiko');
@@ -36,6 +37,7 @@ async function run() {
     storageState: session,
     userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36',
   });
+  let ok;
   try {
     // Never pass session data to the catalogue, upload endpoint or a redirect.
     const hiroba = async (path, options) => {
@@ -58,7 +60,7 @@ async function run() {
     const badge = async code => {
       if (code === 'OK' || code === 'Zz' || /^[A-Z]+$/.test(code)) console.log('Taiko:', code);
     };
-    const ok = await synchronize({ config, local, hiroba, badge });
+    ok = await synchronize({ config, local, hiroba, badge });
     if (ok === false) process.exitCode = 1;
   } finally {
     const { cookies } = await api.storageState();
@@ -68,6 +70,13 @@ async function run() {
     if (updated.length === 1) {
       await writeFile(session + '.tmp', JSON.stringify({ cookies: updated, origins: [] }), { mode: 0o600 });
       await rename(session + '.tmp', session);
+    }
+  }
+  if (ok && config.artwork === true) {
+    try {
+      await syncArtwork(local, config.token, publicRequest, infovoreOrigin);
+    } catch {
+      console.warn('Taiko: artwork unavailable, will retry');
     }
   }
 }

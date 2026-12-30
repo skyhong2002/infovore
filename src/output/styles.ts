@@ -181,7 +181,27 @@ const platforms = `
 .platform-stats{display:grid;gap:18px 24px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
 .platform-stat strong{display:block;font-size:28px;font-variant-numeric:tabular-nums;letter-spacing:-.025em;line-height:1.15}.platform-stat span{color:var(--muted);display:block;font-size:14.5px;line-height:1.35;margin-top:2px}.platform-stat small{color:var(--quiet);display:block;font-size:13.5px}
 .platform-totals{border-block:1px solid var(--line);padding:18px 0}
-#taiko-charts .log-row{grid-template-columns:minmax(0,1fr) auto}
+.taiko-cover{display:inline-grid;place-items:center;position:relative;isolation:isolate;overflow:hidden;border-radius:7px;width:48px;height:48px;background:var(--base);box-shadow:0 0 0 1px var(--line)}
+.taiko-cover::before{content:"";position:absolute;inset:-20%;background:repeating-conic-gradient(from 8deg,var(--ink) 0deg 10deg,transparent 10deg 22.5deg)}
+.taiko-cover.print-1::before{background:radial-gradient(circle at 50% 100%,transparent 20%,var(--ink) 21% 32%,transparent 33% 47%,var(--ink) 48% 57%,transparent 58%) 0 0/16px 10px}
+.taiko-cover.print-2::before{background:repeating-linear-gradient(45deg,var(--ink) 0 4px,transparent 4px 9px)}
+.taiko-cover.print-3::before{background:conic-gradient(var(--ink) 25%,transparent 0 50%,var(--ink) 0 75%,transparent 0) 0 0/14px 14px;transform:rotate(15deg)}
+.taiko-cover b{display:grid;place-items:center;position:relative;border-radius:50%;width:65%;height:65%;background:#fff2d6;color:var(--base);font:bold 19px/1 var(--display);box-shadow:0 0 0 2px var(--base);transform:rotate(-8deg)}
+.taiko-cover>img,.log-art .taiko-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.taiko-cover>img.img-failed{display:none}
+#taiko-charts{scroll-margin-top:76px}
+#taiko-charts .log-row{grid-template-columns:auto minmax(0,1fr) auto}
+#taiko-charts .taiko-cover{width:38px;height:38px}
+#taiko-charts .taiko-cover b{font-size:16px}
+#taiko-ranking .platform-note{margin:0 0 12px}
+#taiko-ranking .taiko-ranks li{grid-template-columns:28px auto minmax(0,1fr) auto;gap:12px}
+.taiko-ranks h3{overflow-wrap:anywhere}
+.taiko-ranks .play-bar{height:4px;background:var(--line);border-radius:4px;margin-top:7px}
+.taiko-ranks .play-bar i{display:block;background:#ed7259;border-radius:inherit;height:100%}
+.taiko-ranks .platform-rank{font-family:inherit;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+#taiko-ranking>ol>li:first-child .platform-rank{color:var(--gold)}
+#taiko-ranking summary{padding-block:16px}
+.taiko-more{font:inherit;font-weight:600;font-size:15px;color:var(--accent);background:none;border:0;border-top:1px solid var(--line);width:100%;padding:14px 0;cursor:pointer;text-align:left}
 #taiko-charts [hidden]{display:none}
 #taiko-charts h3{margin:20px 0 6px;font-size:16px}
 #taiko-charts small{font-weight:400;color:var(--muted);margin-left:6px}

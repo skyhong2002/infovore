@@ -116,3 +116,34 @@ test('a Dan song keeps its own judgements and labels the course total separately
   assert.match(body, /一級 · 困難 ★6 · 良 209 · 可 87 · 不可 9 · 段位總分 2,442,500/);
   assert.doesNotMatch(body, /NaN pts|· 0 pts/);
 });
+
+test('Taiko ranks cumulative chart plays across difficulties and backfills art without changing history', async () => {
+  const image = 'https://is1-ssl.mzstatic.com/image/thumb/Music/v4/cover.png/200x200bb.jpg';
+  const { day: _day, plays: _plays, stageCount: _count, dateBasis: _basis, ...base } = row;
+  const chart = { ...base, title: 'Rank <one>', plays: 10 };
+  const song = { ...row, title: chart.title, dateBasis: 'confirmed' };
+  const sync = (fields: object) => ingest.request('/api/ingest/taiko', {
+    method: 'POST', headers: { authorization: 'Bearer ' + config.taiko.token, 'content-type': 'application/json' },
+    body: JSON.stringify({ results: [], ...fields }),
+  });
+  const art = { title: chart.title, difficulty: 'oni', image };
+  for (const url of ['https://other.example/200x200bb.jpg', image + '?secret=abc', 'javascript:alert(1)']) {
+    assert.equal((await sync({ artwork: [{ ...art, image: url }] })).status, 400);
+  }
+  assert.equal((await sync({ results: [song], charts: [chart, { ...chart, difficulty: 'hard', plays: 5 },
+    { ...chart, title: 'Tie B' }, { ...chart, title: 'Tie A' }] })).status, 200);
+  const before = repository.queryActivities({ source: 'taiko' }).total;
+  assert.equal((await sync({ artwork: [art] })).status, 200);
+  assert.equal((await sync({ charts: [chart] })).status, 200);
+  const snapshot = repository.taikoSnapshot('Sky');
+  const ranking = snapshot.extra.ranking;
+  assert.deepEqual(ranking.map(r => [r.title, r.plays, r.rank]), [['Rank <one>', 15, 1], ['Tie A', 10, 2], ['Tie B', 10, 2]]);
+  assert.equal(ranking[0]?.image, image);
+  assert.equal(snapshot.entries.find(e => e.title === chart.title)?.image, image);
+  assert.equal(repository.queryActivities({ source: 'taiko' }).total, before);
+  const page = await (await app.request('/platforms/taiko')).text();
+  assert.match(page, /data-song="Rank &lt;one&gt;"/);
+  assert.match(page, /class="taiko-cover print-/);
+  assert.ok(page.includes(image));
+  assert.doesNotMatch(page, /class="log-blank"/);
+});

@@ -12,6 +12,14 @@ Both collectors use the MIT-licensed [A Better Taiko Hiroba](https://github.com/
 2. Run `npm ci --ignore-scripts && npm run build && npm test` in this directory.
 3. Use a private `config.json` with `{"token":"<dedicated token>","archive":true}`. Omit `archive` to publish only dated results. Enabling it publishes the entire available chart history, including the initial baseline. Keep the configured folder outside the checkout.
 
+## Automatic ranking and artwork
+
+Set `"archive":true,"rankings":true` to publish the cumulative play count for each regular chart. The next check upgrades an older baseline, even without a new play. The leaderboard combines difficulties for a title within its genre. It excludes Dan Dojo and never adds the dated log to the cumulative counts. The upstream history can omit older charts.
+
+The Linux collector also supports `"artwork":true`. After successful syncs it checks the public archive and recent results for covers. It looks up metadata in the Japanese iTunes Search API using catalogue titles and artist names. No player identifiers, cookies or scores go to Apple. Matching requires the song title and a credited artist or Taiko soundtrack. Visitors load matching covers from Apple’s image CDN. Unmatched songs get a patterned initial based on the title.
+
+The collector caches matches for 90 days, tries alternate queries after an hour, and revisits unresolved tracks every two weeks. It makes up to eight searches per run, spaced at least 3.2 seconds apart. New records and missing covers are handled without manual imports. Disabling a setting stops future uploads and keeps already published data.
+
 ## Dan Dojo
 
 To check Dan Dojo alongside regular plays, set `"danRanks":[5,6,7]` in the private configuration. Each selected rank adds one detail request per check. Ranks 1–5 run from 五級 to 一級, and 6–15 from 初段 to 十段. Hiroba provides the stored course result and update date. Failed runs include only songs with recorded judgements. Repeated reads of the same result count once.
@@ -54,6 +62,6 @@ Verify the log or badge and [platform page](https://infovore.skyhong.tw/platform
 
 Both collectors can match known scorecards against the first read by setting `confirmed` in the private configuration to the same array. Matching uses title, difficulty, score and judgements. Only exact matches receive a confirmed date. Subsequent results use `dateBasis: "observed"` with the first observed Taipei date and include `genre` (0–8) and `stageCount` for deduplication. The activity log retains only an opaque revision ID from those two fields. Difficulty is one of `easy`, `normal`, `hard`, `oni`, `ura`. Stars are optional.
 
-The optional `charts` array accepts up to 1,000 scorecards per request with title, difficulty, score, good, ok, bad, optional stars and a private genre key. A new score replaces the previous one for the same title, genre and difficulty. Missing charts stay in the archive.
+The optional `charts` array accepts up to 1,000 scorecards per request with title, difficulty, score, good, ok, bad, optional stars an optional cumulative `plays` count and a private genre key. A new score replaces the previous one for the same title, genre and difficulty. Missing charts stay in the archive.
 
-`GET /api/taiko.json` returns totals, the most recent 100 dated results and the complete archive in `data.extra.charts`. Each chart has a confirmed `day` or `null`. Observed dates appear only in the activity log. Use `GET /api/activities.json?source=taiko&limit=100&offset=0` for the paginated dated log. Sync freshness is available on `/status`. A sync time describes a collector check, independent of the dates on the records.
+`GET /api/taiko.json` returns totals, the most recent 100 dated results and the complete archive in `data.extra.charts`. Song totals and shared ranks are in `data.extra.ranking`. Each chart has a confirmed `day` or `null`. Observed dates appear only in the activity log. Use `GET /api/activities.json?source=taiko&limit=100&offset=0` for the paginated dated log. Sync freshness is available on `/status`. A sync time describes a collector check, independent of the dates on the records.

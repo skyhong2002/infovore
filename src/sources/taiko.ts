@@ -11,14 +11,21 @@ const scorecard = z.object({
   score: z.number().int().min(0).max(10_000_000),
   good: count, ok: count, bad: count,
 });
-const chart = scorecard.extend({ genre: z.number().int().min(0).max(8) }).strict();
-export type TaikoChart = z.infer<typeof chart>;
+const chart = scorecard.extend({
+  genre: z.number().int().min(0).max(8), plays: count.optional(),
+}).strict();
+const artwork = z.object({
+  title: scorecard.shape.title, difficulty: scorecard.shape.difficulty,
+  image: z.string().max(600).regex(/^https:\/\/is\d+-ssl\.mzstatic\.com\/image\/thumb\/(?:[\w.%~+@=-]+\/)+200x200bb\.jpg$/),
+}).strict();
+export type TaikoArtwork = z.infer<typeof artwork>;
+export type TaikoChart = z.infer<typeof chart> & { image?: string };
 export type PublicChart = Omit<TaikoChart, 'genre'> & { day: string | null };
 const regularResult = scorecard.extend({
   day: z.string().date().refine(day => day <= taipeiDay(new Date())),
   dateBasis: z.enum(['confirmed', 'observed']),
   // The cumulative count identifies a chart revision, even when the score
-  // hasn't changed. Never publish the lifetime counter or the genre key.
+  // hasn't changed. Keep the raw revision and genre off the activity log.
   stageCount: count.positive().optional(), genre: z.number().int().min(0).max(8).optional(),
   plays: count.positive(),
 }).strict().refine(row => row.dateBasis === 'confirmed'
@@ -37,6 +44,7 @@ const result = z.union([regularResult, danResult]);
 export const taikoBatch = z.object({
   results: z.array(result).max(1000),
   charts: z.array(chart).max(1000).optional(),
+  artwork: z.array(artwork).max(1000).optional(),
 }).strict();
 
 // The upstream list is capped. A shorter or empty read must never delete
@@ -69,4 +77,31 @@ export function taikoEntry(row: z.infer<typeof result>): MediaEntry {
     sourceItemId: createHash('sha256').update(key).digest('hex'),
     image: '', rating: null, extra,
   };
+}
+
+export interface RankedSong {
+  title: string;
+  plays: number;
+  image?: string;
+  rank: number;
+}
+
+// The chart counter already includes the plays in the dated log. Count each
+// chart once and keep different songs with the same title in separate genres.
+export function rankedSongs(charts: TaikoChart[]): RankedSong[] {
+  const songs = new Map<string, RankedSong>();
+  for (const { title, genre, image, plays } of charts) {
+    if (!plays) continue;
+    const key = JSON.stringify([title, genre]);
+    const song = songs.get(key) ?? { title, plays: 0, rank: 0, image };
+    song.plays += plays;
+    if (image && !song.image) song.image = image;
+    songs.set(key, song);
+  }
+  const ordered = [...songs.values()].sort((a, b) => b.plays - a.plays || a.title.localeCompare(b.title, 'ja'));
+  ordered.forEach((song, i) => {
+    const prev = ordered[i - 1];
+    song.rank = prev?.plays === song.plays ? prev.rank : i + 1;
+  });
+  return ordered;
 }

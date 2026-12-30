@@ -10,7 +10,7 @@ const confirmed = { day, title: 'Test', difficulty: 'oni', score: 820000, good: 
 test('baseline excludes older rows, count changes keep repeats without inventing judgements', () => {
   const batch = { fresh: [chart] };
   assert.deepEqual(newResults(batch, undefined, day), []);
-  assert.deepEqual(chartRecords([chart]), [{ title: 'Test', difficulty: 'oni', genre: 1, score: 820000, good: 52, ok: 11, bad: 4 }]);
+  assert.deepEqual(chartRecords([chart]), [{ title: 'Test', difficulty: 'oni', genre: 1, score: 820000, plays: 6, good: 52, ok: 11, bad: 4 }]);
   assert.deepEqual(newResults(batch, undefined, day, [confirmed]), [
     { ...confirmed, genre: 1, stageCount: 6, dateBasis: 'confirmed', plays: 1 },
   ]);
@@ -30,7 +30,7 @@ test('bundled ABTH parser syncs only safe fields, retries the same batch and sto
   const state = {};
   const posts = [];
   const badges = [];
-  let launch, click, badge, danRanks, archive = true, card = '000000000001';
+  let launch, click, badge, danRanks, rankings = true, archive = true, card = '000000000001';
   const event = { addListener() {} };
   const chrome = {
     runtime: { getURL: () => 'config', onInstalled: { addListener(fn) { launch = fn; } }, onStartup: event },
@@ -47,7 +47,7 @@ test('bundled ABTH parser syncs only safe fields, retries the same batch and sto
     ${Object.entries(fields).map(([field, n]) => `<div class="playDataArea"><img class="score_name" src="score_name_${field}_640.png"><div class="playDataScore">${n}回</div></div>`).join('')}
     </div></div>`;
   const fetch = async (url, options) => {
-    if (url === 'config') return Response.json({ token: 'x'.repeat(32), confirmed: [confirmed], archive, danRanks });
+    if (url === 'config') return Response.json({ token: 'x'.repeat(32), confirmed: [confirmed], rankings, archive, danRanks });
     if (url.endsWith('mypage_top.php')) return new Response(`<div class="detail"><p>region</p><p>太鼓番：${card}</p></div><input id="_tckt" value="fake">`);
     if (url.endsWith('update_score.php')) return Response.json({ result: 0 });
     if (url.endsWith('history_recent_score.php')) return new Response(html);
@@ -78,6 +78,7 @@ test('bundled ABTH parser syncs only safe fields, retries the same batch and sto
   assert.deepEqual(posts[0], posts[1]);
   assert.deepEqual(posts[0], { charts: chartRecords([chart]), results: [{ ...confirmed, genre: 1, stageCount: 6, dateBasis: 'confirmed', plays: 1 }] });
   assert.equal(badge, 'OK');
+  assert.equal(state.archived, 'plays');
   await click();
   assert.deepEqual(posts[2], { results: [] });
   card = '000000000002';
@@ -101,4 +102,45 @@ test('bundled ABTH parser syncs only safe fields, retries the same batch and sto
     plays: 1, dan: 6, courseScore: 123456, good: 52, ok: 11, bad: 4 }] });
   await click();
   assert.deepEqual(posts[7], { results: [] });
+  // Upgrade a pre-ranking baseline on a quiet day, exactly once.
+  state.archived = true;
+  await click();
+  assert.deepEqual(posts[8], { results: [], charts: chartRecords([chart]) });
+  await click();
+  assert.deepEqual(posts[9], { results: [] });
+  state.pending = retry;
+  rankings = false;
+  await click();
+  assert.equal('plays' in posts[10].charts[0], false);
+});
+
+test('artwork matches official titles and credits, rejects unrelated covers and only sends changes', async () => {
+  const { matchArtwork, syncArtwork } = await import('./artwork.js');
+  const artworkUrl100 = 'https://is1-ssl.mzstatic.com/image/thumb/Music/v4/jacket.jpg/100x100bb.jpg';
+  const song = { title: '春！', titleEn: 'Spring', artists: ['Official Artist'] };
+  const hit = { trackName: '春! - Spring', artistName: 'Official Artist', artworkUrl100 };
+  const image = artworkUrl100.replace('100x100', '200x200');
+  assert.equal(matchArtwork(song, [hit]), image);
+  assert.equal(matchArtwork(song, [{ ...hit, artistName: 'Another Artist' }]), undefined);
+  assert.equal(matchArtwork(song, [{ ...hit, trackName: '春！ (Cover)' }]), undefined);
+  assert.equal(matchArtwork(song, [{ ...hit, artworkUrl100: 'https://unrelated.example/100x100bb.jpg' }]), undefined);
+  const row = { title: song.title, difficulty: 'oni' };
+  const local = { get: () => ({ songIds: { [JSON.stringify([row.title, row.difficulty])]: 1 },
+    artwork: { 1: { image, retry: Date.now() + 60000 } } }) };
+  const batches = [];
+  const charts = [row, row];
+  const request = async (url, options) => {
+    if (url.endsWith('/api/taiko.json')) return Response.json({ data: { entries: [], extra: { charts } } });
+    assert.equal(url, 'https://custom.example/api/ingest/taiko');
+    batches.push(JSON.parse(options.body));
+    return Response.json({ ok: true });
+  };
+  const refresh = () => syncArtwork(local, 'token', request, 'https://custom.example');
+  await refresh();
+  assert.equal(batches.length, 0);
+  charts.pop();
+  await refresh();
+  row.image = image;
+  await refresh();
+  assert.deepEqual(batches, [{ results: [], artwork: [row] }]);
 });
